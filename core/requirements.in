@@ -23,7 +23,7 @@
 # the hashes will not satisfy a macOS or Windows install — develop against
 # this file there.
 
-fastapi>=0.115
-uvicorn[standard]>=0.32
-httpx>=0.28
+fastapi>=0.165.1
+uvicorn[standard]>=0.55.0
+httpx>=0.29.0
 pydantic>=2.9
