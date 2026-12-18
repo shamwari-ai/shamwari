@@ -16,10 +16,10 @@
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261123.1",
     "typescript": "^6.0.3",
-    "vitest": "^5.1.1",
-    "wrangler": "^4.166.0"
+    "vitest": "^5.1.2",
+    "wrangler": "^4.173.1"
   },
   "dependencies": {
-    "jose": "^6.2.18"
+    "jose": "^6.3.1"
   }
 }
