@@ -1,4 +1,4 @@
-# Shamwari mobile (Expo SDK 58)
+# Shamwari mobile (Expo SDK 59)
 
 iOS and Android app for Shamwari (R1 chat), per `docs/tiered-access-design.md`
 and issue #86. ArkTS for HarmonyOS is a separate app and not here.
@@ -21,7 +21,7 @@ Settings and kept in the OS keystore (`expo-secure-store`) as a fallback.
 
 ```
 cd mobile && npm ci
-npx expo start          # open in Expo Go (SDK 58) on a phone
+npx expo start          # open in Expo Go (SDK 59) on a phone
 npm run typecheck && npm test
 ```
 
