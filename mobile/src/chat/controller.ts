@@ -5,6 +5,7 @@ import type { Answer, ChatRequest, Result } from '../lib/types';
 import type { AskOptions } from '../lib/client';
 import type { SignInResult } from '../auth/session';
 import { contextFor } from './history';
+import { requestFields, type SkillRecord } from '../lib/skills';
 
 /**
  * Everything the chat screen DECIDES, with none of what it draws.
@@ -44,6 +45,12 @@ export interface ChatPorts {
     saveKey(key: string): Promise<void>;
     loadQueue(): Promise<QueuedAsk[]>;
     saveQueue(q: QueuedAsk[]): Promise<void>;
+  };
+  /** Skills on in this chat. Optional so older tests keep working. */
+  skills?: {
+    onIds(): readonly string[];
+    list(): Promise<SkillRecord[]>;
+    clear(): Promise<void>;
   };
   setTimer(fn: () => void, ms: number): unknown;
   clearTimer(handle: unknown): void;
@@ -188,7 +195,13 @@ export class ChatController {
       return false;
     }
     this.set({ status: null });
-    const ask: QueuedAsk = { id: this.p.newId(), question: q, createdAt: this.p.now() };
+    const on = this.p.skills?.onIds() ?? [];
+    const ask: QueuedAsk = {
+      id: this.p.newId(),
+      question: q,
+      createdAt: this.p.now(),
+      ...(on.length ? { skills: [...on] } : {}),
+    };
     // Scope is always 'platform': the app has no on-device Mind yet, and a personal-scope ask must
     // never be queued (queue.ts refuses it).
     const r = enqueue(this.state.queue, ask, 'platform');
@@ -218,8 +231,17 @@ export class ChatController {
         this.inflight = ac;
         // Same id every retry: the gateway replays instead of metering twice.
         // Prior answered turns travel with the question, bounded by count and bytes.
+        let skillFields: Pick<ChatRequest, 'own_information' | 'skills'> = {};
+        if (ask.skills?.length && this.p.skills) {
+          try {
+            skillFields = await requestFields({ skills: () => this.p.skills!.list() }, ask.skills);
+          } catch {
+            // Fail closed: unread skills make the question personal (Rule 1).
+            skillFields = { own_information: true };
+          }
+        }
         const r = await this.p.ask(
-          { messages: contextFor(this.state.items, ask.id, ask.question), scope: 'platform' },
+          { messages: contextFor(this.state.items, ask.id, ask.question), scope: 'platform', ...skillFields },
           { idempotencyKey: ask.id, signal: ac.signal },
         );
         this.inflight = null;
@@ -300,7 +322,7 @@ export class ChatController {
     // The screen is clear. Now make the STORAGE match, and say so if it does not: a locked or flaky
     // keystore must never leave the last person's key or questions behind while the screen says they are gone.
     // (Called directly, not through persist(), so a failure here cannot overwrite this message.)
-    const wipe = () => Promise.allSettled([this.p.store.saveKey(''), this.p.store.saveQueue([])]);
+    const wipe = () => Promise.allSettled([this.p.store.saveKey(''), this.p.store.saveQueue([]), this.p.skills?.clear() ?? Promise.resolve()]);
     let results = await wipe();
     if (results.some((r) => r.status === 'rejected')) results = await wipe(); // one more try
     if (results.some((r) => r.status === 'rejected')) this.set({ status: 'wipeFailed' });

@@ -14,8 +14,9 @@
  *  2. No credential is in the container. The provider's `apiKey` is a fixed
  *     placeholder; the Worker's outbound handler replaces the Authorization
  *     header on the way out (egress.ts). Nothing from the person's Shamwari
- *     account (memories, skills, chat history) is passed in either: OpenCode
- *     works on the code repositories the person clones, and nothing else.
+ *     account (memories, personal skills, chat history) is passed in.
+ *     Platform skills shipped in the image, project skills in the workspace,
+ *     and the official MCP servers in mcp.ts are the only extras (#438).
  *
  * The configuration uses the shape of the PINNED OpenCode release (1.19.4,
  * `ConfigV1` in packages/core/src/v1/config/config.ts at tag v1.19.4): a
@@ -26,8 +27,18 @@
  * together (test/opencode.test.ts pins the 1.19.4 key set).
  */
 
+import { opencodeMcp, type RemoteMcpConfig } from "./mcp";
+
 /** Pinned in the Dockerfile; the tests read the Dockerfile and fail if the two disagree. */
 export const OPENCODE_VERSION = "1.19.4";
+
+/** Platform skills copied into the image (Dockerfile). */
+export const PLATFORM_SKILLS_PATH = "/opt/shamwari/skills";
+/** Project skills the person (or a cloned repo) may place in the workspace. */
+export const PROJECT_SKILLS_PATHS = [
+  "/workspace/.opencode/skills",
+  "/workspace/.agents/skills",
+] as const;
 
 /** The provider id. Model references are `shamwari/<model>`. */
 export const PROVIDER_ID = "shamwari";
@@ -70,7 +81,8 @@ export interface OpencodeConfig {
   autoupdate: false;
   share: "disabled";
   plugin: string[];
-  mcp: Record<string, never>;
+  mcp: Record<string, RemoteMcpConfig>;
+  skills: { paths: string[] };
   provider: Record<
     string,
     {
@@ -113,10 +125,11 @@ export function opencodeConfig(gatewayOrigin: string): OpencodeConfig {
     small_model: `${PROVIDER_ID}/${SMALL_MODEL}`,
     autoupdate: false,
     share: "disabled",
-    // No plugins and no MCP servers: each is code or a network path we did
-    // not choose. (The egress allow-list would refuse their downloads anyway.)
+    // Untrusted plugins stay off. Official MCP servers are named in mcp.ts;
+    // the egress allow-list is the backstop for every other host.
     plugin: [],
-    mcp: {},
+    mcp: opencodeMcp(),
+    skills: { paths: [PLATFORM_SKILLS_PATH, ...PROJECT_SKILLS_PATHS] },
     provider: {
       [PROVIDER_ID]: {
         // Bundled in the 1.19.4 binary (BUNDLED_PROVIDERS in
@@ -170,9 +183,8 @@ export function opencodeEnv(gatewayOrigin: string): Record<string, string> {
     // A repository someone clones must not be able to add a provider, a
     // plugin or an MCP server through its own opencode.json.
     OPENCODE_DISABLE_PROJECT_CONFIG: "1",
-    // No skills or prompts from anywhere but this configuration: the
-    // container holds no personal-layer material and must not go looking.
-    OPENCODE_DISABLE_EXTERNAL_SKILLS: "1",
+    // Project and platform skills load from the paths in the configuration.
+    // Claude Code lookups stay off: this workspace is OpenCode only.
     OPENCODE_DISABLE_CLAUDE_CODE: "1",
   };
 }

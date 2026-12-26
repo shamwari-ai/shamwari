@@ -803,6 +803,34 @@ describe('sign-out when storage misbehaves, and races at the edges', () => {
     expect(h.asks[1].req.messages.at(-1)).toEqual({ role: 'user', content: 'two' });
   });
 
+  it('sends platform skill text, and a personal skill as own_information with no skill text', async () => {
+    const platform = {
+      id: 'g', source: 'platform' as const, scope: 'platform' as const,
+      skillMd: '---\nname: skill-g\ndescription: Does g.\n---\nInstructions for g.',
+      createdAt: 1, updatedAt: 1,
+    };
+    const personal = { ...platform, id: 'p', source: 'personal' as const, scope: 'personal' as const,
+      skillMd: '---\nname: skill-p\ndescription: Does p.\n---\nSecret instructions.' };
+    let on: string[] = ['g'];
+    const h = make({ key: 'k' });
+    (h.ctl as unknown as { p: ChatPorts }).p.skills = {
+      onIds: () => on,
+      list: async () => [platform, personal],
+      clear: async () => { on = []; },
+    };
+    await h.ctl.start();
+    h.ctl.send('with platform');
+    await idle();
+    expect(h.asks[0].req.skills).toEqual([{ name: 'skill-g', description: 'Does g.', instructions: 'Instructions for g.' }]);
+    expect(h.asks[0].req.own_information).toBeUndefined();
+    on = ['p'];
+    h.ctl.send('with personal');
+    await idle();
+    expect(h.asks[1].req.own_information).toBe(true);
+    expect(h.asks[1].req.skills).toBeUndefined();
+    expect(JSON.stringify(h.asks[1].req)).not.toContain('Secret instructions');
+  });
+
   it('a patch that changes nothing does not re-render the screen', async () => {
     const h = make({ key: 'k' });
     await h.ctl.start();

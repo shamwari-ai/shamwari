@@ -5,7 +5,10 @@ Design: [`docs/factory.md`](../docs/factory.md). Tracking: #330.
 The factory is [OpenCode](https://opencode.ai) with its web UI, one server per
 signed-in person, each in its own Cloudflare Container run by that person's own
 Durable Object. OpenCode calls models only through the Shamwari gateway. It
-works on the code repositories the person clones into it, and on nothing else.
+works on the code repositories the person clones into it. Official MCP
+servers and platform/project skills are loaded (#438); untrusted plugins stay
+off, and a cloned repository still cannot add a provider, plugin or MCP
+server through its own `opencode.json`.
 
 **Nothing here is live.** `wrangler.jsonc` declares no route, custom domain,
 `workers.dev` or preview URL, and `npm test` fails if one appears
@@ -32,6 +35,7 @@ browser ── https://factory.shamwari.ai/... ──▶ shamwari-factory Worker
      api.shamwari.ai  POST /v1/chat/completions, /v1/responses
                       → Authorization: the person's token, X-Shamwari-Channel: factory
      github.com       → passed through (clone, push)
+     official MCP     → passed through (docs, GitHub, Kweli, Mukoko, Mzizi)
      anything else    → 403, never fetched
 ```
 
@@ -57,11 +61,12 @@ npm test
 
 The tests run in Node against fakes (no container, no WorkOS):
 unauthenticated access is refused and reaches no workspace; the allow-list
-refuses everything but the gateway's two inference paths and `github.com`; no
-credential is in the container's environment or configuration; one person
-cannot reach another's workspace; OpenCode's configuration uses only keys the
-pinned release reads and enables only the `shamwari` provider; and the
-configuration cannot switch anything on.
+refuses everything but the gateway's two inference paths, `github.com` and
+the official MCP hosts; no credential is in the container's environment or
+configuration; one person cannot reach another's workspace; OpenCode's
+configuration uses only keys the pinned release reads, enables only the
+`shamwari` provider, loads platform and project skills, and names only the
+official MCP servers; and untrusted plugins stay off.
 
 ## Versions and where they were checked (2026-11-18)
 

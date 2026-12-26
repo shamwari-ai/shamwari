@@ -21,6 +21,8 @@ Settings and kept in the OS keystore (`expo-secure-store`) as a fallback.
   Shamwari brand accent (`#283593` / `#3D5AFE`).
 - **Multi-turn.** Each ask sends a bounded window of earlier answered turns plus the current question (`src/chat/history.ts`).
 - **Answers.** Assistant text is drawn as Markdown with selectable text, and can be copied or shared. An in-flight answer can be stopped.
+- **Skills and plugins.** The `+` button opens Skills and official MCP plugins. A personal-scope skill never leaves the device: the question is sent as `own_information` (Rule 1). Platform skills travel as `{ name, description, instructions }`, at most three.
+- **Bottom chrome.** A floating pill composer sits above a 4-tab pill bar (`Chat`, `Projects`, `Code`, `Artifacts`).
 
 ## Run
 
