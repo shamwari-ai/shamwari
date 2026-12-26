@@ -61,6 +61,9 @@ export interface UpstreamDelta {
   finishReason: string | null;
   inputTokens?: number;
   outputTokens?: number;
+  /** OpenAI streamed tool-call fragments, forwarded on the factory path. */
+  toolCalls?: unknown[];
+  role?: string;
 }
 
 /**
@@ -91,11 +94,18 @@ export function parseUpstreamDelta(data: string): UpstreamDelta | 'done' | null 
         : typeof message?.content === 'string'
           ? message.content
           : '';
+    const rawCalls = Array.isArray(delta?.tool_calls)
+      ? delta.tool_calls
+      : Array.isArray(message?.tool_calls)
+        ? message.tool_calls
+        : undefined;
+    const toolCalls = rawCalls && rawCalls.length ? rawCalls : undefined;
+    const role = typeof delta?.role === 'string' ? delta.role : typeof message?.role === 'string' ? message.role : undefined;
     const finishReason = typeof choice?.finish_reason === 'string' ? choice.finish_reason : null;
     const usage = j.usage && typeof j.usage === 'object' ? (j.usage as Record<string, unknown>) : null;
     const inputTokens = typeof usage?.prompt_tokens === 'number' ? usage.prompt_tokens : undefined;
     const outputTokens = typeof usage?.completion_tokens === 'number' ? usage.completion_tokens : undefined;
-    return { text, finishReason, inputTokens, outputTokens };
+    return { text, finishReason, inputTokens, outputTokens, toolCalls, role };
   } catch {
     return null;
   }
@@ -140,7 +150,11 @@ export interface ChatChunk {
   object: 'chat.completion.chunk';
   created: number;
   model: string;
-  choices: { index: number; delta: { role?: 'assistant'; content?: string }; finish_reason: string | null }[];
+  choices: {
+    index: number;
+    delta: { role?: 'assistant'; content?: string; tool_calls?: unknown[] };
+    finish_reason: string | null;
+  }[];
   usage?: { prompt_tokens: number; completion_tokens: number; total_tokens: number };
   shamwari?: unknown;
 }
@@ -149,7 +163,7 @@ export function chatChunk(
   id: string,
   model: string,
   created: number,
-  delta: { role?: 'assistant'; content?: string },
+  delta: { role?: 'assistant'; content?: string; tool_calls?: unknown[] },
   finish: string | null,
   extra: { usage?: ChatChunk['usage']; shamwari?: unknown } = {},
 ): ChatChunk {
@@ -172,18 +186,20 @@ export function chatChunk(
 export function completionJsonToSse(body: {
   id: string;
   model: string;
-  choices: { message?: { content?: string }; finish_reason?: string | null }[];
+  choices: { message?: { content?: string; tool_calls?: unknown[] }; finish_reason?: string | null }[];
   usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
   shamwari?: unknown;
 }): string {
   const created = Math.floor(Date.now() / 1000);
   const text = body.choices[0]?.message?.content ?? '';
-  const finish = body.choices[0]?.finish_reason ?? 'stop';
+  const toolCalls = body.choices[0]?.message?.tool_calls;
+  const finish = body.choices[0]?.finish_reason ?? (toolCalls?.length ? 'tool_calls' : 'stop');
   const input = body.usage?.prompt_tokens ?? 0;
   const output = body.usage?.completion_tokens ?? 0;
   return (
     sseData(chatChunk(body.id, body.model, created, { role: 'assistant', content: '' }, null)) +
     (text ? sseData(chatChunk(body.id, body.model, created, { content: text }, null)) : '') +
+    (toolCalls?.length ? sseData(chatChunk(body.id, body.model, created, { tool_calls: toolCalls }, null)) : '') +
     sseData(
       chatChunk(body.id, body.model, created, {}, finish, {
         usage: {

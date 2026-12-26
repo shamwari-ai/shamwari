@@ -10,6 +10,16 @@ import { OWN_INFORMATION_CODE, OWN_INFORMATION_NOTICE } from './personal';
 import { route, applyReach, isReach, policy, REACHES } from './router';
 import type { Reach } from './router';
 import { infer, inferStream } from './gateway';
+import type { InferOptions } from './gateway';
+import {
+  agenticAllowed,
+  callerSystemMessages,
+  isFactoryChannel,
+  nonSystemMessages,
+  normalizeMessages,
+  parseTools,
+  requestWantsTools,
+} from './agentic';
 import {
   SSE_DONE,
   chatChunk,
@@ -46,6 +56,9 @@ const json = (body: unknown, status = 200, headers: Record<string, string> = {})
 
 /** Web chat traffic. The marker is the channel name, so SMS and USSD are not caught by it. */
 const isPwa = (req: Request): boolean => req.headers.get('X-Shamwari-Channel')?.toLowerCase() === 'pwa';
+
+/** Factory / OpenCode traffic. People's code is not stored as a conversation (docs/factory.md). */
+const isFactory = isFactoryChannel;
 
 /** The citations a caller sees, in the shape every response uses. */
 const citationsOf = (chunks: GroundChunk[]) =>
@@ -143,6 +156,9 @@ interface ChatBody {
   skills?: unknown;
   /** `true` asks for an SSE token stream. Omitted or `false` is the JSON body this endpoint has always returned. */
   stream?: unknown;
+  /** OpenAI tools. Honoured only on the authorised factory / agentic path (src/agentic.ts). */
+  tools?: unknown;
+  tool_choice?: unknown;
 }
 
 /** The response for a failed authentication, the same on every authenticated endpoint. */
@@ -212,7 +228,15 @@ async function admit(
     return { ok: false, response: json({ error: 'invalid_json' }, 400) };
   }
 
-  const bounded = boundMessages(body.messages ?? []);
+  const rawMessages = body.messages ?? [];
+  if (!Array.isArray(rawMessages) || rawMessages.length === 0) {
+    return { ok: false, response: json({ error: 'messages_required' }, 400) };
+  }
+  const normalized = normalizeMessages(rawMessages);
+  if (!normalized || normalized.length === 0) {
+    return { ok: false, response: json({ error: 'invalid_messages' }, 400) };
+  }
+  const bounded = boundMessages(normalized);
   if (!bounded.ok) {
     if (bounded.error === 'message_too_large') {
       return {
@@ -490,6 +514,28 @@ const worker = {
     }
     const wantStream = body.stream === true;
 
+    // Public chat stays grounded: tools and a caller system prompt are factory /
+    // build-mode only. The data-scope gate in admit() has already run.
+    const agentic = agenticAllowed(req, auth, decision.scope);
+    if (requestWantsTools(body, messages) && !agentic) {
+      return json(
+        {
+          error: 'agentic_scope_required',
+          hint: 'tools and tool_choice need X-Shamwari-Channel: factory or an API key with factory:run or agents:build',
+        },
+        403,
+      );
+    }
+    let inferOpts: InferOptions | undefined;
+    if (agentic) {
+      const parsed = parseTools(body.tools, body.tool_choice);
+      if ('error' in parsed) return json({ error: parsed.error }, 400);
+      inferOpts = {
+        ...(parsed.tools.length ? { tools: parsed.tools } : {}),
+        ...(parsed.tool_choice !== undefined ? { tool_choice: parsed.tool_choice } : {}),
+      };
+    }
+
     const rawKey = req.headers.get('Idempotency-Key');
     if (rawKey !== null && !idem.KEY_PATTERN.test(rawKey)) {
       return json({ error: 'invalid_idempotency_key', pattern: idem.KEY_PATTERN.source }, 400);
@@ -561,11 +607,15 @@ const worker = {
 
       const routed = applyReach(route(messages, body.model, env), reach, env);
       const target = routed.target;
+      const keptSystem = agentic ? callerSystemMessages(messages) : [];
       const inferMessages = [
         // Skills sit beside the constant prompt, never in place of it. Only reached when the
         // request is not personal scope (the branch above returned the cited passage).
-        { role: 'system' as const, content: withSkills(g.systemPrompt, skills) },
-        ...messages.filter((m) => m.role !== 'system'),
+        // The factory path keeps OpenCode's system prompt rather than Ground's.
+        ...(keptSystem.length
+          ? keptSystem
+          : [{ role: 'system' as const, content: withSkills(g.systemPrompt, skills) }]),
+        ...nonSystemMessages(messages),
       ];
       const inferMeta = {
         tier: target.tier,
@@ -578,7 +628,7 @@ const worker = {
       let live: Awaited<ReturnType<typeof inferStream>> | null = null;
       try {
         if (wantStream) {
-          live = await inferStream(env, target, inferMessages, inferMeta, limits?.max_output_tokens);
+          live = await inferStream(env, target, inferMessages, inferMeta, limits?.max_output_tokens, inferOpts);
           result = {
             text: live.first,
             inputTokens: 0,
@@ -594,7 +644,7 @@ const worker = {
             finishReason: 'stop',
           };
         } else {
-          result = await infer(env, target, inferMessages, inferMeta, limits?.max_output_tokens);
+          result = await infer(env, target, inferMessages, inferMeta, limits?.max_output_tokens, inferOpts);
         }
       } catch (e) {
         // Every inference path failed. With a Ground hit there is still a cited
@@ -732,7 +782,7 @@ const worker = {
         // answer text is stored and nothing from it can become training material.
         // What remains is the usage event, which already carries the request id,
         // scope, model, token counts, path and time, and never any text.
-        if (isPwa(req)) {
+        if (isPwa(req) || isFactory(req)) {
           for (let i = sink.length - 1; i >= 0; i--) if (sink[i]?.collection === 'conversations') sink.splice(i, 1);
         }
 
@@ -757,7 +807,11 @@ const worker = {
           choices: [
             {
               index: 0,
-              message: { role: 'assistant', content: served.text },
+              message: {
+                role: 'assistant',
+                content: served.text,
+                ...(served.toolCalls?.length ? { tool_calls: served.toolCalls } : {}),
+              },
               finish_reason: served.finishReason,
             },
           ],
@@ -800,7 +854,12 @@ const worker = {
             send(chatChunk(requestId, model, created, { role: 'assistant', content: '' }, null));
             try {
               const served = await live.consume((piece) => {
-                send(chatChunk(requestId, model, created, { content: piece }, null));
+                if (piece.tool_calls?.length) {
+                  send(chatChunk(requestId, model, created, { tool_calls: piece.tool_calls }, null));
+                }
+                if (piece.text) {
+                  send(chatChunk(requestId, model, created, { content: piece.text }, null));
+                }
               });
               const payload = finishGeneration(served);
               send(
@@ -868,6 +927,8 @@ const worker = {
       reach: body.reach,
       format: body.format,
       ...(wantStream ? { stream: true } : {}),
+      ...(agentic && body.tools !== undefined ? { tools: body.tools } : {}),
+      ...(agentic && body.tool_choice !== undefined ? { tool_choice: body.tool_choice } : {}),
     });
     const begun = await idem.begin(env.AUTH_CACHE, k, fp);
     if (begun.state === 'conflict') {

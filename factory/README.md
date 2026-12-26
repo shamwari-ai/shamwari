@@ -86,13 +86,10 @@ written, and the only models listed are `shamwari/shamwari-economy` and
 
 OpenCode is an agent: every model call it makes is a streamed
 `/v1/chat/completions` with `tools` and `tool_choice` (seen in the built image
-against a stub server). The gateway's chat endpoint today answers a plain chat
-request: it replaces the system prompt with Ground's, does not pass `tools` and
-does not stream, and caps output at 2048 tokens; the Open Responses endpoint in
-PR #326 refuses `stream` and `tools` with a 400. So until the gateway has a
-factory path, OpenCode in the factory will chat but cannot edit files or run
-commands. That path is a gateway change for its own pull request and the
-owner's review (docs/factory.md, "Gateway"), not something this package does.
+against a stub server). The gateway factory path (#429) forwards those fields
+and keeps OpenCode's system prompt when the Factory Worker marks the request
+`X-Shamwari-Channel: factory`. Public chat still refuses tools. Output stays
+capped at 2048 tokens. The Open Responses endpoint still refuses `tools`.
 
 ## Owner steps to switch it on (none done)
 
@@ -124,9 +121,9 @@ owner's review (docs/factory.md, "Gateway"), not something this package does.
 ## Use Shamwari from your own OpenCode
 
 For developers running OpenCode on their own machine against the public
-gateway, with a Shamwari API key in `SHAMWARI_API_KEY`. The same gateway caveat
-applies: until the factory path above lands, this gives you chat, not the
-agent's tools.
+gateway, with a Shamwari API key in `SHAMWARI_API_KEY`. Tools work when that
+key holds `factory:run` or `agents:build`, or when the client sends
+`X-Shamwari-Channel: factory`. A public chat key still gets chat only.
 
 OpenCode 1.x (`~/.config/opencode/opencode.json`; the shape the factory uses):
 

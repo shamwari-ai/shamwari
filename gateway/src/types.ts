@@ -103,9 +103,21 @@ export type Scope = 'personal' | 'community' | 'platform';
 /** Gates Mind training eligibility. Stamped at generation, never inferred. */
 export type LicenseClass = 'open_weight' | 'restricted';
 
+/** One function call the model asked for, or a streamed piece of one. */
+export interface ToolCall {
+  id?: string;
+  index?: number;
+  type?: 'function';
+  function?: { name?: string; arguments?: string };
+}
+
 export interface Message {
-  role: 'system' | 'user' | 'assistant';
+  role: 'system' | 'user' | 'assistant' | 'tool';
+  /** Empty when an assistant turn is only tool calls. */
   content: string;
+  name?: string;
+  tool_call_id?: string;
+  tool_calls?: ToolCall[];
 }
 
 export interface GroundChunk {
@@ -133,6 +145,12 @@ export interface AuthContext {
    * gate allows.
    */
   scopes?: Scope[];
+  /**
+   * Capability grants for the factory / agentic path (`factory:run`,
+   * `agents:build`). Absent means none: tools, tool_choice and a caller
+   * system prompt stay off. Distinct from data `scopes`.
+   */
+  capabilities?: string[];
   /**
    * The caller agreed that their conversations may become Shamwari Mind training
    * material. Only an explicit `true` counts: absent means nobody asked, and storing

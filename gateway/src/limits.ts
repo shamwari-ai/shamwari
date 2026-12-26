@@ -40,7 +40,10 @@ const isMessage = (m: unknown): m is Message =>
   !!m &&
   typeof m === 'object' &&
   typeof (m as Message).content === 'string' &&
-  ((m as Message).role === 'system' || (m as Message).role === 'user' || (m as Message).role === 'assistant');
+  ((m as Message).role === 'system' ||
+    (m as Message).role === 'user' ||
+    (m as Message).role === 'assistant' ||
+    (m as Message).role === 'tool');
 
 /**
  * Keep system messages and the latest user turn; drop oldest other turns until
