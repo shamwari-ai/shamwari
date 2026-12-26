@@ -1,6 +1,8 @@
 @import 'tailwindcss';
 @import '@bundu/ui/styles/globals.css';
-@import './brand-shamwari.css';
+/* Shamwari's sodalite overlay from the pinned @bundu/ui package. Import AFTER
+   globals.css so --primary and --ring win. */
+@import '@bundu/ui/styles/brand-shamwari.css';
 
 @config '../../tailwind.config.mjs';
 
