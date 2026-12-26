@@ -1,4 +1,5 @@
 import type { ExpoConfig } from 'expo/config';
+import { MziziColors } from './src/lib/mzizi-tokens';
 
 /**
  * The EAS project `@nyuchi-web-services/shamwari`. A project id is an identifier, not a secret (it is
@@ -22,7 +23,7 @@ const config: ExpoConfig = {
   android: {
     package: 'ai.shamwari.app',
     adaptiveIcon: {
-      backgroundColor: '#283593',
+      backgroundColor: MziziColors.sodaliteLight,
       foregroundImage: './assets/android-icon-foreground.png',
       backgroundImage: './assets/android-icon-background.png',
       monochromeImage: './assets/android-icon-monochrome.png',

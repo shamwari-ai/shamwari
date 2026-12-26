@@ -16,7 +16,7 @@ import { LANGUAGES, isLanguage, pickLanguage } from './src/i18n/strings';
 import { createClient } from './src/lib/client';
 import { msgText } from './src/lib/messages';
 import { loadKey, loadLang, loadQueue, saveKey, saveLang, saveQueue } from './src/lib/storage';
-import { dark, light } from './src/lib/theme';
+import { dark, layout, light } from './src/lib/theme';
 import type { Answer, Language } from './src/lib/types';
 
 const apiBase = (Constants.expoConfig?.extra?.apiBaseUrl as string | undefined) ?? 'https://api.shamwari.ai';
@@ -177,7 +177,7 @@ export default function App() {
         ) : null}
         {needsNativeReview ? <View style={s.note}><Text style={s.meta}>{str.reviewNote}</Text></View> : null}
         {status ? <View style={s.note}><Text style={s.noteText} accessibilityRole="alert">{msgText(str, status)}</Text></View> : null}
-        <FlatList ref={list} style={s.list} contentContainerStyle={{ padding: 12, gap: 8 }} data={items} keyExtractor={(i) => i.id} renderItem={render}
+        <FlatList ref={list} style={s.list} contentContainerStyle={{ padding: layout.md, gap: layout.sm }} data={items} keyExtractor={(i) => i.id} renderItem={render}
           keyboardShouldPersistTaps="handled" onContentSizeChange={scrollToLatest}
           ListEmptyComponent={<Text style={s.meta}>{str.tagline}</Text>} />
         <View style={s.composer}>
@@ -206,25 +206,25 @@ export default function App() {
 
 const styles = (t: typeof light | typeof dark) => StyleSheet.create({
   root: { flex: 1, backgroundColor: t.base }, list: { flex: 1 },
-  bar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 12 },
-  title: { color: t.text, fontSize: 18, fontWeight: '600' }, link: { color: t.brand, fontSize: 16, paddingVertical: 8 },
-  panel: { margin: 12, padding: 12, gap: 8, borderRadius: 12, backgroundColor: t.surface },
-  bubble: { padding: 12, borderRadius: 12, maxWidth: '92%', gap: 6 },
-  mine: { alignSelf: 'flex-end', backgroundColor: t.brand }, mineText: { color: t.onBrand, fontSize: 16 },
+  bar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: layout.md },
+  title: { color: t.text, fontSize: layout.title, fontWeight: '600' }, link: { color: t.brand, fontSize: layout.body, paddingVertical: layout.sm },
+  panel: { margin: layout.md, padding: layout.md, gap: layout.sm, borderRadius: layout.radiusCard, backgroundColor: t.surface },
+  bubble: { padding: layout.md, borderRadius: layout.radiusMd, maxWidth: '92%', gap: layout.gap },
+  mine: { alignSelf: 'flex-end', backgroundColor: t.brand }, mineText: { color: t.onBrand, fontSize: layout.body },
   theirs: { alignSelf: 'flex-start', backgroundColor: t.sodaliteContainer },
-  text: { color: t.onSodaliteContainer, fontSize: 16, lineHeight: 22 },
-  meta: { color: t.muted, fontSize: 13 }, cite: { paddingVertical: 6, minHeight: 44, justifyContent: 'center' },
-  citeTitle: { color: t.brand, fontSize: 14 },
-  note: { padding: 12, borderRadius: 12, backgroundColor: t.container }, noteText: { color: t.warn, fontSize: 15 },
-  composer: { flexDirection: 'row', gap: 8, padding: 12, alignItems: 'flex-end' },
-  input: { backgroundColor: t.surface, color: t.text, borderRadius: 12, padding: 12, fontSize: 16, minHeight: 44 },
+  text: { color: t.onSodaliteContainer, fontSize: layout.body, lineHeight: layout.bodyLine },
+  meta: { color: t.muted, fontSize: layout.small }, cite: { paddingVertical: layout.gap, minHeight: layout.touch, justifyContent: 'center' },
+  citeTitle: { color: t.brand, fontSize: layout.small },
+  note: { padding: layout.md, borderRadius: layout.radiusCard, backgroundColor: t.container }, noteText: { color: t.warn, fontSize: layout.body },
+  composer: { flexDirection: 'row', gap: layout.sm, padding: layout.md, alignItems: 'flex-end' },
+  input: { backgroundColor: t.surface, color: t.text, borderRadius: layout.radiusMd, padding: layout.md, fontSize: layout.body, minHeight: layout.field },
   composerInput: { flex: 1, maxHeight: COMPOSER_MAX },
-  btn: { backgroundColor: t.brand, borderRadius: 12, paddingHorizontal: 16, minHeight: 44, justifyContent: 'center' },
-  stopBtn: { borderRadius: 12, paddingHorizontal: 12, minHeight: 44, justifyContent: 'center', borderWidth: 1, borderColor: t.container },
-  langRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
-  langBtn: { borderRadius: 12, paddingHorizontal: 12, minHeight: 44, justifyContent: 'center', borderWidth: 1, borderColor: t.container },
+  btn: { backgroundColor: t.brand, borderRadius: layout.radiusFull, paddingHorizontal: layout.controlX, minHeight: layout.touch, justifyContent: 'center' },
+  stopBtn: { borderRadius: layout.radiusFull, paddingHorizontal: layout.chipX, minHeight: layout.touch, justifyContent: 'center', borderWidth: 1, borderColor: t.container },
+  langRow: { flexDirection: 'row', gap: layout.sm, flexWrap: 'wrap' },
+  langBtn: { borderRadius: layout.radiusFull, paddingHorizontal: layout.chipX, minHeight: layout.touch, justifyContent: 'center', borderWidth: 1, borderColor: t.container },
   langOn: { backgroundColor: t.brand, borderColor: t.brand },
-  btnText: { color: t.onBrand, fontSize: 16, fontWeight: '600' },
-  actions: { flexDirection: 'row', gap: 12, flexWrap: 'wrap' },
-  action: { minHeight: 44, justifyContent: 'center' },
+  btnText: { color: t.onBrand, fontSize: layout.body, fontWeight: '600' },
+  actions: { flexDirection: 'row', gap: layout.md, flexWrap: 'wrap' },
+  action: { minHeight: layout.touch, justifyContent: 'center' },
 });
