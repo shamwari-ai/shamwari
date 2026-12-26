@@ -35,6 +35,7 @@ import { preflight, withCors } from './cors';
 import { parseSkills, SKILLS_MAX, skillsNeedOwnInformation, withSkills } from './skills';
 import type { AppliedSkill } from './skills';
 import { fromError, InferenceFailed, publicReasons } from './failure';
+import { boundMessages, MAX_MESSAGE_CHARS } from './limits';
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body, null, 2), {
@@ -210,10 +211,17 @@ async function admit(
     return { ok: false, response: json({ error: 'invalid_json' }, 400) };
   }
 
-  const messages = body.messages ?? [];
-  if (messages.length === 0) {
+  const bounded = boundMessages(body.messages ?? []);
+  if (!bounded.ok) {
+    if (bounded.error === 'message_too_large') {
+      return {
+        ok: false,
+        response: json({ error: 'message_too_large', max: MAX_MESSAGE_CHARS }, 413),
+      };
+    }
     return { ok: false, response: json({ error: 'messages_required' }, 400) };
   }
+  const messages = bounded.messages;
 
   // Scope gate, before anything expensive happens. The server decides the scope:
   // body.scope is read only to see whether the client explicitly asked for personal.

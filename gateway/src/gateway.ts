@@ -5,6 +5,7 @@ import { resolveLicenseClass, WORKERS_AI_FALLBACK_MODEL } from "./provenance";
 import { providerScope, ScopeRefusal } from "./scope";
 import { fromBody, fromError, InferenceFailed, type StepFailure } from "./failure";
 import { deltasFromSse } from "./sse";
+import { withTimeout } from "./timeout";
 
 export interface InferenceResult {
   text: string;
@@ -73,6 +74,25 @@ export { DEFAULT_MAX_OUTPUT_TOKENS };
 /** Thinking budget for the reasoning models: low, so the token limit goes to the answer, not the reasoning. */
 export const REASONING_EFFORT = 'low';
 
+/**
+ * How long the Worker waits for AI Gateway. The chat client gives up at 45 s
+ * (`site/src/chat/client.ts`), and Ground may already have used 4 s, so this
+ * plus the Workers AI fallback has to finish inside what remains.
+ *
+ * The dynamic route's own node timeouts (10 s + 7 s + 5 s, no retries) sum to
+ * 22 s; this bound sits just above that so the route can finish its chain,
+ * and still leaves room for the Workers AI fallback before the client times out.
+ *
+ * Streaming uses the same bound to *open* the stream (headers and the first
+ * content token). Once tokens are flowing the abort is released, so a long
+ * answer is not cut off mid-stream. The client's idle timeout covers a stall
+ * after that.
+ */
+export const GATEWAY_TIMEOUT_MS = 24_000;
+
+/** Workers AI binding, after AI Gateway has already failed or timed out. */
+export const WORKERS_AI_TIMEOUT_MS = 10_000;
+
 async function post(
   url: string,
   headers: Record<string, string>,
@@ -80,6 +100,7 @@ async function post(
   messages: Message[],
   maxTokens: number,
   stream = false,
+  signal?: AbortSignal,
 ): Promise<Response> {
   return fetch(url, {
     method: "POST",
@@ -95,6 +116,7 @@ async function post(
       reasoning_effort: REASONING_EFFORT,
       ...(stream ? { stream: true } : {}),
     }),
+    signal: signal ?? AbortSignal.timeout(GATEWAY_TIMEOUT_MS),
   });
 }
 
@@ -194,18 +216,22 @@ export async function viaWorkersAI(
   maxTokens = DEFAULT_MAX_OUTPUT_TOKENS,
 ): Promise<InferenceResult> {
   providerScope({ scope, destination: "cloud" });
-  const fb = (await env.AI.run(
-    WORKERS_AI_FALLBACK_MODEL as never,
-    {
-      messages,
-      reasoning_effort: REASONING_EFFORT,
-      // Only when a reach asks for less. A request with no reach is sent exactly
-      // as it was before, so this fallback step is not exposed to a parameter it
-      // has never been called with.
-      ...(maxTokens < DEFAULT_MAX_OUTPUT_TOKENS
-        ? { max_tokens: maxTokens }
-        : {}),
-    } as never,
+  const fb = (await withTimeout(
+    env.AI.run(
+      WORKERS_AI_FALLBACK_MODEL as never,
+      {
+        messages,
+        reasoning_effort: REASONING_EFFORT,
+        // Only when a reach asks for less. A request with no reach is sent exactly
+        // as it was before, so this fallback step is not exposed to a parameter it
+        // has never been called with.
+        ...(maxTokens < DEFAULT_MAX_OUTPUT_TOKENS
+          ? { max_tokens: maxTokens }
+          : {}),
+      } as never,
+    ) as Promise<WorkersAiOutput>,
+    WORKERS_AI_TIMEOUT_MS,
+    "workers ai",
   )) as WorkersAiOutput;
 
   // Two shapes come back from Workers AI: the older `{ response }` and the OpenAI-style
@@ -446,6 +472,11 @@ async function viaGatewayStream(
   failures?: StepFailure[],
 ): Promise<InferenceStream | null> {
   providerScope({ scope: meta.scope, destination: "cloud" });
+  // Bound opening the stream, then release: AbortSignal.timeout on the fetch
+  // would otherwise kill a healthy SSE body once GATEWAY_TIMEOUT_MS elapsed.
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), GATEWAY_TIMEOUT_MS);
+  let openedOk = false;
   try {
     const aigToken = await env.CF_AIG_TOKEN.get();
     const res = await post(
@@ -458,6 +489,7 @@ async function viaGatewayStream(
       messages,
       Math.min(maxTokens, DEFAULT_MAX_OUTPUT_TOKENS),
       true,
+      ac.signal,
     );
     if (!res.ok) {
       const why = fromBody("ai-gateway", res.status, await res.text().catch(() => ""));
@@ -472,18 +504,29 @@ async function viaGatewayStream(
     // turn it into a one-delta stream rather than failing the request.
     if (ctype.includes("application/json") || !res.body) {
       const out = await parse(res, target, cacheHit, "gateway");
-      if (out.text.trim()) return streamFromResult(out);
+      if (out.text.trim()) {
+        openedOk = true;
+        return streamFromResult(out);
+      }
       console.warn("gateway returned no text");
       failures?.push({ step: "ai-gateway", status: res.status, message: "the model returned no text" });
       return null;
     }
     const opened = await streamFromBody(res.body, cacheHit, "gateway", served);
-    if (opened) return opened;
+    if (opened) {
+      openedOk = true;
+      return opened;
+    }
     console.warn("gateway returned no text");
     failures?.push({ step: "ai-gateway", status: res.status, message: "the model returned no text" });
   } catch (e) {
     console.warn("gateway threw", String(e));
     failures?.push(fromError("ai-gateway", e));
+  } finally {
+    clearTimeout(timer);
+    // A stream that opened keeps the body; anything else must not leave a
+    // hung fetch running after we have moved on to the next rung.
+    if (!openedOk) ac.abort();
   }
   return null;
 }
@@ -510,12 +553,20 @@ async function viaWorkersAIStream(
     stream: true,
     ...(maxTokens < DEFAULT_MAX_OUTPUT_TOKENS ? { max_tokens: maxTokens } : {}),
   };
-  const fb = (await env.AI.run(WORKERS_AI_FALLBACK_MODEL as never, input as never)) as
-    | ReadableStream<Uint8Array>
-    | WorkersAiOutput;
+  const fb = (await withTimeout(
+    env.AI.run(WORKERS_AI_FALLBACK_MODEL as never, input as never) as Promise<
+      ReadableStream<Uint8Array> | WorkersAiOutput
+    >,
+    WORKERS_AI_TIMEOUT_MS,
+    "workers ai",
+  )) as ReadableStream<Uint8Array> | WorkersAiOutput;
 
   if (fb && typeof fb === 'object' && 'getReader' in fb) {
-    const opened = await streamFromBody(fb as ReadableStream<Uint8Array>, false, "workers-ai", served);
+    const opened = await withTimeout(
+      streamFromBody(fb as ReadableStream<Uint8Array>, false, "workers-ai", served),
+      WORKERS_AI_TIMEOUT_MS,
+      "workers ai",
+    );
     if (!opened) throw new Error("workers ai returned no text");
     return opened;
   }
