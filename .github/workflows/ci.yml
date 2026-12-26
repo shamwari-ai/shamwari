@@ -373,6 +373,22 @@ jobs:
         run: npm test
         working-directory: factory
 
+  plugin:
+    name: Plugin (manifests, MCP, skills)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      # JSON syntax, required plugin fields, the seven official MCP URLs, and
+      # every path the manifests name. No network: a live probe would make CI
+      # flake when an endpoint is briefly down.
+      - name: Validate plugin package
+        run: node scripts/validate-plugin.mjs
+
   gitleaks:
     name: Secret scan (gitleaks)
     runs-on: ubuntu-latest

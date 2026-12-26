@@ -1,0 +1,25 @@
+{
+  "name": "shamwari",
+  "displayName": "Shamwari",
+  "version": "0.1.0",
+  "description": "Official Shamwari plugin: Agent Skills from skills/ and the seven first-party MCP servers (Kweli, Mukoko News, Mukoko Weather, Mukoko Events, Mzizi, Shamwari Docs, Shamwari GitHub).",
+  "author": {
+    "name": "Shamwari",
+    "email": "hello@shamwari.ai",
+    "url": "https://shamwari.ai"
+  },
+  "homepage": "https://shamwari.ai",
+  "repository": "https://github.com/shamwari-ai/shamwari",
+  "license": "Apache-2.0",
+  "keywords": [
+    "shamwari",
+    "skills",
+    "mcp",
+    "zimbabwe",
+    "mukoko",
+    "mzizi",
+    "kweli"
+  ],
+  "skills": "./skills/",
+  "mcpServers": "./.claude-plugin/mcp.json"
+}
