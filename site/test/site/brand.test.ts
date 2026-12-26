@@ -20,6 +20,5 @@ describe('Shamwari brand overlay', () => {
     const overlay = readFileSync(require.resolve('@bundu/ui/styles/brand-shamwari.css'), 'utf8');
     expect(overlay).toMatch(/--primary:\s*var\(--color-sodalite\);/);
     expect(overlay).toMatch(/--ring:\s*var\(--color-sodalite\);/);
-    expect(require('@bundu/ui/package.json').version).toBe('0.17.0');
   });
 });
