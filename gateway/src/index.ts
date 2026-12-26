@@ -36,6 +36,7 @@ import { parseSkills, SKILLS_MAX, skillsNeedOwnInformation, withSkills } from '.
 import type { AppliedSkill } from './skills';
 import { fromError, InferenceFailed, publicReasons } from './failure';
 import { boundMessages, MAX_MESSAGE_CHARS } from './limits';
+import { recordResponse } from './metrics';
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body, null, 2), {
@@ -966,6 +967,7 @@ const worker = {
 export default {
   ...worker,
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    const started = Date.now();
     const early = preflight(req, env);
     if (early) return early;
     let res: Response;
@@ -975,6 +977,11 @@ export default {
       console.error('unhandled error', String(e));
       res = json({ error: 'internal_error', reasons: publicReasons([fromError('worker', e)]) }, 500);
     }
-    return withCors(req, env, res);
+    const ttfbMs = Date.now() - started;
+    const out = withCors(req, env, res);
+    // Metrics never include prompt or answer text (metrics.ts). waitUntil so a
+    // slow Analytics Engine write cannot delay the caller.
+    ctx.waitUntil(recordResponse(env, new URL(req.url).pathname, out, started, ttfbMs));
+    return out;
   },
 } satisfies ExportedHandler<Env, SinkMessage>;

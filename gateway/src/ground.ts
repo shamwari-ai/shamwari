@@ -2,6 +2,7 @@ import type { Env, GroundChunk, Message } from './types';
 import { core } from './core';
 import { groundSearch, groundStoreConfigured } from './ground-store';
 import { rankOwnSites, searchOwnSites } from './own-sites';
+import { searchPublicDocs } from './ai-search';
 import { providerScope, ScopeRefusal } from './scope';
 import type { ScopeResolution } from './scope';
 import { capEmbeddingText } from './limits';
@@ -121,6 +122,14 @@ export async function ground(
     ownSites = searchOwnSites(lastUser.content);
   }
 
+  // Public Shamwari/Bundu docs via AI Search, in parallel with own-sites (#428).
+  // Retrieval only: search() returns chunks, never a generated answer. Same
+  // Rule 1 gate as own-sites. Ground stays first and remains the legal source.
+  let publicDocs: Promise<GroundChunk[]> = Promise.resolve([]);
+  if (cloudMaySee && scope === 'platform') {
+    publicDocs = searchPublicDocs(env, lastUser.content, decision);
+  }
+
   let embedding: number[] | null = null;
   if (cloudMaySee) {
     try {
@@ -183,7 +192,11 @@ export async function ground(
   const rankSites = async (): Promise<GroundChunk[]> =>
     rankOwnSites(lastUser.content, await ownSites, embedding, (texts) => embedPassages(env, texts, decision));
 
-  const [groundSettled, sitesSettled] = await Promise.allSettled([searchGround(), rankSites()]);
+  const [groundSettled, sitesSettled, docsSettled] = await Promise.allSettled([
+    searchGround(),
+    rankSites(),
+    publicDocs,
+  ]);
 
   let chunks: GroundChunk[] = [];
   let unavailable = false;
@@ -197,12 +210,19 @@ export async function ground(
     unavailable = true;
   }
 
-  // Ground first (vetted, held passages), then what our own sites say now.
+  // Ground first (vetted, held passages), then what our own sites say now, then
+  // public docs from AI Search. Duplicate URLs from own-sites are dropped.
   const fromSites = sitesSettled.status === 'fulfilled' ? sitesSettled.value : [];
   if (sitesSettled.status === 'rejected') {
     console.warn('own site ranking unavailable', String(sitesSettled.reason));
   }
-  chunks = [...chunks, ...fromSites];
+  const fromDocs = docsSettled.status === 'fulfilled' ? docsSettled.value : [];
+  if (docsSettled.status === 'rejected') {
+    console.warn('public docs search unavailable', String(docsSettled.reason));
+  }
+  const seen = new Set(chunks.map((c) => c.source_url).filter((u): u is string => Boolean(u)));
+  for (const c of fromSites) if (c.source_url) seen.add(c.source_url);
+  chunks = [...chunks, ...fromSites, ...fromDocs.filter((c) => !c.source_url || !seen.has(c.source_url))];
 
   if (chunks.length === 0) {
     return { chunks: [], systemPrompt: BASE, hit: false, unavailable, coreNeedsOwnInformation: coreNeeds };

@@ -2,6 +2,18 @@ export interface Env {
   AI: Ai;
   AUTH_CACHE: KVNamespace;
   SINK: Queue<SinkMessage>;
+  /**
+   * Workers Analytics Engine dataset for privacy-safe request metrics (#427).
+   * Optional: absent in local tests and when the dataset is not bound.
+   */
+  METRICS?: AnalyticsEngineDataset;
+  /**
+   * Retrieval-only AI Search over public Shamwari docs (#428). Optional until
+   * the `shamwari-docs` instance exists and is bound. Never used for generation.
+   */
+  SHAMWARI_DOCS?: AiSearchInstance;
+  /** Retrieval-only AI Search over public Bundu docs. Optional, same rules. */
+  BUNDU_DOCS?: AiSearchInstance;
 
   CF_ACCOUNT_ID: string;
   /** Secrets Store binding: the AI Gateway authentication token. Read with `.get()`. */
@@ -14,6 +26,11 @@ export interface Env {
   SHAMWARI_CORE_TOKEN: string;
   /** "on": our own sites are read live beside Ground (own-sites.ts). */
   OWN_SITES?: string;
+  /**
+   * "on": retrieval-only AI Search over public docs (ai-search.ts). Off unless
+   * the owner has provisioned the instance and bound it. Never indexes personal text.
+   */
+  AI_SEARCH?: string;
   /** Ground in Mongo through the Nyuchi API (ground-store.ts), called with the signed-in person's own session. */
   NYUCHI_API_URL?: string;
 

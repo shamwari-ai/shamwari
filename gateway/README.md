@@ -152,6 +152,24 @@ The list is derived in `src/models.ts`, not written down: the aliases in
 date to report. Asking for a model id that is not an alias is not an error: the
 heuristic above picks the tier, as before.
 
+## Metrics and AI Gateway logs
+
+`METRICS` writes one Analytics Engine point per request: route, model, tier,
+status, cache, scope, Ground hit/miss, latency, TTFB and token counts. Prompt
+and answer text never enter a point (`src/metrics.ts`, `docs/analytics-engine.md`).
+A missing binding is a no-op.
+
+Every AI Gateway call sends `cf-aig-collect-log: true` and
+`cf-aig-collect-log-payload: false`, so metadata logs are kept and payloads
+are not stored.
+
+## Public docs AI Search
+
+When `AI_SEARCH` is `on` and a docs instance is bound, `ground()` retrieves
+public Shamwari/Bundu doc chunks with `search()` only (`src/ai-search.ts`,
+`docs/ai-search.md`). Ground remains the legal citation source. The binding
+is optional; default is off.
+
 ## AI Gateway dynamic route
 
 `dynamic-route.json` specifies the target route for AI Gateway's Dynamic

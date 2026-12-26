@@ -69,6 +69,26 @@ export function buildMetadata(meta: RequestMetadata): Record<string, string> {
   };
 }
 
+/**
+ * Headers every AI Gateway call sends. Logs stay on so fallback and upstream
+ * failures are visible; payload storage stays off so prompts and completions
+ * are not retained (#427). `cf-aig-collect-log: true` re-enables metadata
+ * logs even while the gateway's dashboard `collect_logs` is false.
+ */
+export function aigRequestHeaders(
+  token: string,
+  meta: RequestMetadata,
+  skipCache = false,
+): Record<string, string> {
+  return {
+    "cf-aig-authorization": `Bearer ${token}`,
+    "cf-aig-metadata": JSON.stringify(buildMetadata(meta)),
+    "cf-aig-collect-log": "true",
+    "cf-aig-collect-log-payload": "false",
+    ...(skipCache ? { "cf-aig-skip-cache": "true" } : {}),
+  };
+}
+
 export { DEFAULT_MAX_OUTPUT_TOKENS };
 
 /** Thinking budget for the reasoning models: low, so the token limit goes to the answer, not the reasoning. */
@@ -153,11 +173,7 @@ export async function viaGateway(
     const aigToken = await env.CF_AIG_TOKEN.get();
     const res = await post(
       `https://gateway.ai.cloudflare.com/v1/${env.CF_ACCOUNT_ID}/${env.CF_GATEWAY_ID}/compat/chat/completions`,
-      {
-        "cf-aig-authorization": `Bearer ${aigToken}`,
-        "cf-aig-metadata": JSON.stringify(buildMetadata(meta)),
-        ...(skipCache ? { "cf-aig-skip-cache": "true" } : {}),
-      },
+      aigRequestHeaders(aigToken, meta, skipCache),
       `dynamic/${env.CF_ROUTE_NAME}`,
       messages,
       Math.min(maxTokens, DEFAULT_MAX_OUTPUT_TOKENS),
@@ -481,10 +497,7 @@ async function viaGatewayStream(
     const aigToken = await env.CF_AIG_TOKEN.get();
     const res = await post(
       `https://gateway.ai.cloudflare.com/v1/${env.CF_ACCOUNT_ID}/${env.CF_GATEWAY_ID}/compat/chat/completions`,
-      {
-        "cf-aig-authorization": `Bearer ${aigToken}`,
-        "cf-aig-metadata": JSON.stringify(buildMetadata(meta)),
-      },
+      aigRequestHeaders(aigToken, meta),
       `dynamic/${env.CF_ROUTE_NAME}`,
       messages,
       Math.min(maxTokens, DEFAULT_MAX_OUTPUT_TOKENS),
