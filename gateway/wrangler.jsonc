@@ -22,6 +22,19 @@
   // Embeddings only. Also the last-resort inference fallback.
   "ai": { "binding": "AI" },
 
+  // Privacy-safe request metrics (#427). Dataset is created on first write.
+  // Blobs are routing dimensions only: never a prompt, answer, key or email.
+  "analytics_engine_datasets": [
+    { "binding": "METRICS", "dataset": "shamwari_gateway" },
+  ],
+
+  // Retrieval-only AI Search over public docs (#428). Bind only after the
+  // instance exists (docs/ai-search.md); an unknown instance_name fails deploy.
+  // "ai_search": [
+  //   { "binding": "SHAMWARI_DOCS", "instance_name": "shamwari-docs" },
+  //   { "binding": "BUNDU_DOCS", "instance_name": "bundu-docs" },
+  // ],
+
   "kv_namespaces": [
     // Created 2026-10-21 as "shamwari-gateway-AUTH_CACHE" in the Nyuchi Web
     // Services account. A namespace id is not a credential.
@@ -82,6 +95,8 @@
     // Our own sites read live beside Ground (src/own-sites.ts): travel-info, Nyuchi, Shamwari, Mzizi, SiafuDB,
     // Open NTL and Bundu docs. Nothing is copied.
     "OWN_SITES": "on",
+    // Off until the public-docs AI Search instance is provisioned and bound.
+    "AI_SEARCH": "off",
     "EMBEDDING_MODEL": "@cf/baai/bge-m3",
     "GROUND_TOP_K": "6",
     "AUTH_CACHE_TTL": "60",
