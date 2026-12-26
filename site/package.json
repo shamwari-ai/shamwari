@@ -25,8 +25,8 @@
     "@astrojs/react": "^7.1.10",
     "@bundu/ui": "^0.17.0",
     "@tailwindcss/vite": "^4.3.5",
-    "@workos-inc/node": "^12.5.0",
-    "astro": "^7.5.0",
+    "@workos-inc/node": "^12.6.0",
+    "astro": "^7.5.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tailwindcss": "^4.3.5"
@@ -34,14 +34,14 @@
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
     "@axe-core/playwright": "^4.14.1",
-    "@playwright/test": "^1.66.0",
+    "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.12",
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "playwright": "^1.65.1",
     "sharp": "^0.35.6",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2",
-    "wrangler": "^4.173.1"
+    "wrangler": "^4.176.0"
   }
 }
