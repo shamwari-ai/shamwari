@@ -1,5 +1,5 @@
 import { Linking, StyleSheet, Text, View } from 'react-native';
-import type { Theme } from '../lib/theme';
+import { layout, type Theme } from '../lib/theme';
 import { parseMarkdown, type Block, type Inline } from './markdown';
 
 function InlineRun({ kids, style, link }: { kids: Inline[]; style: object; link: string }) {
@@ -26,7 +26,7 @@ function InlineRun({ kids, style, link }: { kids: Inline[]; style: object; link:
 }
 
 function BlockView({ block, theme }: { block: Block; theme: Theme }) {
-  const text = { color: theme.onSodaliteContainer, fontSize: 16, lineHeight: 22 };
+  const text = { color: theme.onSodaliteContainer, fontSize: layout.body, lineHeight: layout.bodyLine };
   if (block.t === 'p') {
     return (
       <Text selectable style={text}>
@@ -35,7 +35,7 @@ function BlockView({ block, theme }: { block: Block; theme: Theme }) {
     );
   }
   if (block.t === 'h') {
-    const size = block.level <= 1 ? 20 : block.level === 2 ? 18 : 16;
+    const size = block.level <= 1 ? layout.heading : block.level === 2 ? layout.title : layout.body;
     const hs = { ...text, fontSize: size, fontWeight: '700' as const };
     return (
       <Text selectable style={hs}>
@@ -103,14 +103,14 @@ export function MarkdownView({ text, theme }: { text: string; theme: Theme }) {
 }
 
 const s = StyleSheet.create({
-  wrap: { gap: 8 },
+  wrap: { gap: layout.sm },
   strong: { fontWeight: '700' },
   em: { fontStyle: 'italic' },
   del: { textDecorationLine: 'line-through' },
   code: { fontFamily: 'monospace' },
-  mono: { fontFamily: 'monospace', fontSize: 14, lineHeight: 20 },
-  quote: { borderLeftWidth: 3, paddingLeft: 8 },
-  list: { gap: 4 },
-  pre: { padding: 8, borderRadius: 8 },
-  hr: { height: StyleSheet.hairlineWidth, marginVertical: 4 },
+  mono: { fontFamily: 'monospace', fontSize: layout.small, lineHeight: layout.smallLine },
+  quote: { borderLeftWidth: 3, paddingLeft: layout.sm },
+  list: { gap: layout.xs },
+  pre: { padding: layout.sm, borderRadius: layout.radiusSm },
+  hr: { height: StyleSheet.hairlineWidth, marginVertical: layout.xs },
 });
