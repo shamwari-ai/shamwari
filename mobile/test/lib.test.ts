@@ -70,4 +70,20 @@ describe('client contract', () => {
     const off = await mk((async () => { throw new Error('net'); }) as unknown as typeof fetch).ask({ messages: [] });
     expect(!off.ok && off.error.kind).toBe('offline');
   });
+  it('honours an already-aborted signal: the ask never leaves the phone', async () => {
+    let calls = 0;
+    const c = createClient({
+      baseUrl: 'https://x.test', getKey: () => 'k',
+      fetch: (async (_u: unknown, init: { signal?: AbortSignal }) => {
+        calls++;
+        if (init.signal?.aborted) throw new Error('aborted');
+        return new Response('{}');
+      }) as unknown as typeof fetch,
+    });
+    const ac = new AbortController();
+    ac.abort();
+    const r = await c.ask({ messages: [{ role: 'user', content: 'q' }] }, { signal: ac.signal });
+    expect(calls).toBe(1); // fetch is entered, then sees the aborted signal and rejects
+    expect(!r.ok && r.error.kind).toBe('offline');
+  });
 });

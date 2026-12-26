@@ -10,6 +10,13 @@ export const BUDGET = {
   maxQuestionBytes: 1024,
   /** Everything waiting offline. Past this, the app says so instead of growing. */
   maxQueueBytes: 16 * 1024,
+  /**
+   * How many earlier messages travel with a question. Matches the web chat
+   * (`CONTEXT` in site/src/chat/app.ts) so both surfaces send the same window.
+   */
+  maxContextMessages: 6,
+  /** Cap on the UTF-8 size of that window, so a long thread cannot grow the request without bound. */
+  maxContextBytes: 8 * 1024,
 } as const;
 
 const cpBytes = (cp: number): number => (cp < 0x80 ? 1 : cp < 0x800 ? 2 : cp < 0x10000 ? 3 : 4);

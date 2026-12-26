@@ -16,6 +16,8 @@ Settings and kept in the OS keystore (`expo-secure-store`) as a fallback.
 - **Offline queue + byte budget.** One idempotency key per question, reused on
   retry. Budgets (`src/lib/budget.ts`) are the _assumed_ figures from the design doc.
 - **Cited answers.** Citations render as numbered, tappable (http/https only) sources.
+- **Multi-turn.** Each ask sends a bounded window of earlier answered turns plus the current question (`src/chat/history.ts`).
+- **Answers.** Assistant text is drawn as Markdown with selectable text, and can be copied or shared. An in-flight answer can be stopped.
 
 ## Run
 

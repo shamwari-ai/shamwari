@@ -125,6 +125,40 @@ describe('asking', () => {
     expect(h.state().status).toBeNull();
   });
 
+  it('sends prior answered turns with a follow-up, bounded to the context window', async () => {
+    const h = make({ key: 'k' });
+    h.onAsk((n) => answer(`A${n}`));
+    await h.ctl.start();
+    h.ctl.send('one');
+    await idle();
+    h.ctl.send('two');
+    await idle();
+    expect(h.asks[1].req.messages).toEqual([
+      { role: 'user', content: 'one' },
+      { role: 'assistant', content: 'A1' },
+      { role: 'user', content: 'two' },
+    ]);
+    expect(h.asks[1].req.scope).toBe('platform');
+  });
+
+  it('does not send unanswered or later queued questions as context', async () => {
+    const h = make({ key: 'k' });
+    const first = deferred<Result<Answer>>();
+    h.onAsk((n) => (n === 1 ? first.promise : answer('second')));
+    await h.ctl.start();
+    h.ctl.send('one');
+    await idle();
+    h.ctl.send('two');
+    first.resolve(answer('A1'));
+    await idle();
+    expect(h.asks[0].req.messages).toEqual([{ role: 'user', content: 'one' }]);
+    expect(h.asks[1].req.messages).toEqual([
+      { role: 'user', content: 'one' },
+      { role: 'assistant', content: 'A1' },
+      { role: 'user', content: 'two' },
+    ]);
+  });
+
   it('never asks for any scope but platform (a personal ask must not even be constructible here)', async () => {
     const h = make({ key: 'k' });
     await h.ctl.start();
@@ -151,7 +185,7 @@ describe('asking', () => {
     await idle();
     expect(h.state().status).toBe('tooLong');
     expect(h.asks).toHaveLength(1);
-    expect(h.asks[0].req.messages[0].content.length).toBe(BUDGET.maxQuestionBytes);
+    expect(h.asks[0].req.messages.at(-1)!.content.length).toBe(BUDGET.maxQuestionBytes);
   });
 
   it('counts bytes, not characters: a Shona sentence with multi-byte letters can be over budget', async () => {
@@ -178,7 +212,7 @@ describe('asking', () => {
     await h.ctl.start();
     h.ctl.send('a'); h.ctl.send('b'); h.ctl.send('c');
     await idle();
-    expect(h.asks.map((a) => a.req.messages[0].content)).toEqual(['a', 'b', 'c']);
+    expect(h.asks.map((a) => a.req.messages.at(-1)!.content)).toEqual(['a', 'b', 'c']);
     expect(h.maxInFlight()).toBe(1);
   });
 
@@ -713,6 +747,60 @@ describe('sign-out when storage misbehaves, and races at the edges', () => {
     await idle();
     expect(texts(h.state())).toEqual(['q:q', 'a:after remount']);
     expect(h.state().queue).toEqual([]);
+  });
+
+  it('Stop aborts the in-flight ask, keeps the question on screen, and does not retry it', async () => {
+    const h = make({ key: 'k' });
+    const inflight = deferred<Result<Answer>>();
+    let seen: AbortSignal | undefined;
+    h.onAsk(() => inflight.promise);
+    const orig = (h.ctl as unknown as { p: ChatPorts }).p.ask;
+    (h.ctl as unknown as { p: ChatPorts }).p.ask = async (req, opts) => {
+      seen = opts.signal;
+      return orig(req, opts);
+    };
+    await h.ctl.start();
+    h.ctl.send('q');
+    await idle();
+    expect(h.state().busy).toBe(true);
+    h.ctl.stop();
+    expect(seen?.aborted).toBe(true);
+    inflight.resolve(fail('offline'));
+    await idle();
+    expect(texts(h.state())).toEqual(['q:q', 'n:stopped']);
+    expect(h.state().queue).toEqual([]);
+    expect(h.live()).toHaveLength(0);
+    expect(h.state().busy).toBe(false);
+    expect(h.asks).toHaveLength(1);
+  });
+
+  it('an answer that arrives in the same moment as Stop is still shown', async () => {
+    const h = make({ key: 'k' });
+    const inflight = deferred<Result<Answer>>();
+    h.onAsk(() => inflight.promise);
+    await h.ctl.start();
+    h.ctl.send('q');
+    await idle();
+    h.ctl.stop();
+    inflight.resolve(answer('late'));
+    await idle();
+    expect(texts(h.state())).toEqual(['q:q', 'a:late']);
+    expect(h.state().queue).toEqual([]);
+  });
+
+  it('Stop of the current ask still sends a question that was already queued behind it', async () => {
+    const h = make({ key: 'k' });
+    const first = deferred<Result<Answer>>();
+    h.onAsk((n) => (n === 1 ? first.promise : answer('second')));
+    await h.ctl.start();
+    h.ctl.send('one');
+    await idle();
+    h.ctl.send('two');
+    h.ctl.stop();
+    first.resolve(fail('offline'));
+    await idle();
+    expect(texts(h.state())).toEqual(['q:one', 'n:stopped', 'q:two', 'a:second']);
+    expect(h.asks[1].req.messages.at(-1)).toEqual({ role: 'user', content: 'two' });
   });
 
   it('a patch that changes nothing does not re-render the screen', async () => {

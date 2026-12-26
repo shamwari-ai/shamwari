@@ -54,6 +54,11 @@ export const en = {
   saveKeyFailed: "Could not save your key on this phone.",
   saveQueueFailed: "Your phone could not save your waiting questions. Keep the app open until they are sent.",
   save: "Save",
+  copyAnswer: "Copy answer",
+  copied: "Copied",
+  shareAnswer: "Share answer",
+  stop: "Stop",
+  stopped: "Stopped. Your question is kept on this device and was not answered.",
 } as const;
 
 type Widen<T> = T extends string ? string : { [K in keyof T]: Widen<T[K]> };
@@ -104,6 +109,11 @@ export const sn: Strings = {
   saveKeyFailed: "Foni iyi haina kukwanisa kuchengeta key yenyu.",
   saveQueueFailed: "Foni yenyu haina kukwanisa kuchengeta mibvunzo inomirira. Rambai app yakavhurika kusvika yatumirwa.",
   save: "Chengeta",
+  copyAnswer: "Kopa mhinduro",
+  copied: "Yakopwa",
+  shareAnswer: "Govera mhinduro",
+  stop: "Mira",
+  stopped: "Yamiswa. Mubvunzo wako wachengetwa pachishandiso ichi uye hauna kupindurwa.",
 };
 
 /** DRAFT. Needs native review before it is presented as verified. */
@@ -151,6 +161,11 @@ export const nd: Strings = {
   saveKeyFailed: "Le foni ayikwazanga ukugcina i-key yakho.",
   saveQueueFailed: "Ifoni yakho ayikwazanga ukugcina imibuzo elindile. Gcina i-app ivuliwe kuze kuthunyelwe.",
   save: "Gcina",
+  copyAnswer: "Kopisha impendulo",
+  copied: "Kokopishiwe",
+  shareAnswer: "Yabelana ngempendulo",
+  stop: "Misa",
+  stopped: "Kumisiwe. Umbuzo wakho ugcinwe kule divayisi futhi awuphenduliwe.",
 };
 
 export const LANGUAGES: Record<Language, { label: string; strings: Strings; needsNativeReview: boolean }> = {

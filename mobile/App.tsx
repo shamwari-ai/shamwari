@@ -1,30 +1,38 @@
 import { StatusBar } from 'expo-status-bar';
+import * as Clipboard from 'expo-clipboard';
 import * as Crypto from 'expo-crypto';
 import Constants from 'expo-constants';
 import { getLocales } from 'expo-localization';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
-  AppState, FlatList, KeyboardAvoidingView, Linking, Platform, Pressable, SafeAreaView,
-  StyleSheet, Text, TextInput, View, useColorScheme,
+  AppState, FlatList, KeyboardAvoidingView, Linking, Pressable, SafeAreaView,
+  Share, StyleSheet, Text, TextInput, View, useColorScheme,
 } from 'react-native';
 import { authConfig, createNativeSession } from './src/auth/native';
 import { ChatController, type Item } from './src/chat/controller';
+import { MarkdownView } from './src/chat/MarkdownView';
+import { plainText } from './src/chat/markdown';
 import { LANGUAGES, isLanguage, pickLanguage } from './src/i18n/strings';
 import { createClient } from './src/lib/client';
 import { msgText } from './src/lib/messages';
 import { loadKey, loadLang, loadQueue, saveKey, saveLang, saveQueue } from './src/lib/storage';
 import { dark, light } from './src/lib/theme';
-import type { Language } from './src/lib/types';
+import type { Answer, Language } from './src/lib/types';
 
 const apiBase = (Constants.expoConfig?.extra?.apiBaseUrl as string | undefined) ?? 'https://api.shamwari.ai';
+/** About five lines: the composer grows with the question, then scrolls. */
+const COMPOSER_MAX = 120;
 
 export default function App() {
   const t = useColorScheme() === 'dark' ? dark : light;
   const s = useMemo(() => styles(t), [t]);
   const [keyDraft, setKeyDraft] = useState('');
   const [draft, setDraft] = useState('');
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [lang, setLang] = useState<Language>(() => pickLanguage(getLocales().map((l) => l.languageTag)));
   const { strings: str, needsNativeReview } = LANGUAGES[lang];
+  const list = useRef<FlatList<Item>>(null);
+  const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Every decision (the queue, retry, holding questions, sign-out) lives in ChatController, which
   // test/controller.test.ts drives without a phone. This file draws what it says.
@@ -52,7 +60,7 @@ export default function App() {
     return controller;
   })();
   const ctl = ref.current;
-  const { items, status, signedIn, hasKey, showSettings } = useSyncExternalStore(ctl.subscribe, ctl.getState);
+  const { items, status, signedIn, hasKey, showSettings, busy } = useSyncExternalStore(ctl.subscribe, ctl.getState);
 
   useEffect(() => {
     void ctl.start();
@@ -64,14 +72,40 @@ export default function App() {
   useEffect(() => {
     loadLang().catch(() => null).then((l) => { if (isLanguage(l)) setLang(l); });
   }, []);
+  useEffect(() => () => { if (copiedTimer.current) clearTimeout(copiedTimer.current); }, []);
+
+  const scrollToLatest = () => {
+    if (items.length) list.current?.scrollToEnd({ animated: true });
+  };
+  useEffect(() => { scrollToLatest(); }, [items]);
+
+  const shareText = (a: Answer) => {
+    const from = a.citations.map((c) => (c.heading ? `${c.heading}, ${c.title}` : c.title)).join('\n');
+    return [plainText(a.text), from].filter(Boolean).join('\n\n');
+  };
+
+  const copyAnswer = (id: string, a: Answer) => {
+    void Clipboard.setStringAsync(plainText(a.text)).then(() => {
+      setCopiedId(id);
+      if (copiedTimer.current) clearTimeout(copiedTimer.current);
+      copiedTimer.current = setTimeout(() => setCopiedId(null), 1500);
+    }).catch(() => undefined);
+  };
+
+  const shareAnswer = (a: Answer) => {
+    const text = shareText(a);
+    void Share.share({ message: text, title: 'Shamwari' }).catch(() => {
+      void Clipboard.setStringAsync(text).catch(() => undefined);
+    });
+  };
 
   const render = ({ item }: { item: Item }) => {
-    if (item.kind === 'q') return <View style={[s.bubble, s.mine]}><Text style={s.mineText}>{item.text}{item.pending ? `  ·  ${str.waiting}` : ''}</Text></View>;
+    if (item.kind === 'q') return <View style={[s.bubble, s.mine]}><Text selectable style={s.mineText}>{item.text}{item.pending ? `  ·  ${str.waiting}` : ''}</Text></View>;
     if (item.kind === 'note') return <View style={s.note}><Text style={s.noteText} accessibilityRole="alert">{msgText(str, item.msg)}</Text></View>;
     const a = item.answer;
     return (
       <View style={[s.bubble, s.theirs]} accessibilityLiveRegion="polite">
-        <Text style={s.text}>{a.text}</Text>
+        <MarkdownView text={a.text} theme={t} />
         {a.inferencePath === 'extractive' || a.degraded ? <Text style={s.meta}>{str.closestSource}</Text> : null}
         {a.truncated ? <Text style={s.meta}>{str.shortened}</Text> : null}
         {a.citations.map((c, i) => (
@@ -81,6 +115,14 @@ export default function App() {
           </Pressable>
         ))}
         {!a.grounded && !a.citations.length ? <Text style={s.meta}>{str.noSources}</Text> : null}
+        <View style={s.actions}>
+          <Pressable onPress={() => copyAnswer(item.id, a)} accessibilityRole="button" accessibilityLabel={copiedId === item.id ? str.copied : str.copyAnswer} style={s.action}>
+            <Text style={s.link}>{copiedId === item.id ? str.copied : str.copyAnswer}</Text>
+          </Pressable>
+          <Pressable onPress={() => shareAnswer(a)} accessibilityRole="button" accessibilityLabel={str.shareAnswer} style={s.action}>
+            <Text style={s.link}>{str.shareAnswer}</Text>
+          </Pressable>
+        </View>
       </View>
     );
   };
@@ -88,55 +130,73 @@ export default function App() {
   return (
     <SafeAreaView style={s.root}>
       <StatusBar style="auto" />
-      <View style={s.bar}>
-        <Text style={s.title}>Shamwari</Text>
-        <Pressable onPress={() => ctl.setShowSettings(!showSettings)} accessibilityRole="button" accessibilityLabel={str.settings}><Text style={s.link}>{str.settings}</Text></Pressable>
-      </View>
-      {showSettings ? (
-        <View style={s.panel}>
-          <Text style={s.text}>{str.language}</Text>
-          <View style={s.langRow}>
-            {(Object.keys(LANGUAGES) as Language[]).map((l) => (
-              <Pressable key={l} style={[s.langBtn, l === lang && s.langOn]} accessibilityRole="button" accessibilityState={{ selected: l === lang }}
-                onPress={() => { setLang(l); void saveLang(l).catch(() => undefined); }}>
-                <Text style={l === lang ? s.btnText : s.link}>{LANGUAGES[l].label}</Text>
+      {/* Expo SDK 59 is edge-to-edge on Android, so the window no longer resizes for the keyboard.
+          padding on both platforms keeps the composer above it. */}
+      <KeyboardAvoidingView style={s.root} behavior="padding">
+        <View style={s.bar}>
+          <Text style={s.title}>Shamwari</Text>
+          <Pressable onPress={() => ctl.setShowSettings(!showSettings)} accessibilityRole="button" accessibilityLabel={str.settings}><Text style={s.link}>{str.settings}</Text></Pressable>
+        </View>
+        {showSettings ? (
+          <View style={s.panel}>
+            <Text style={s.text}>{str.language}</Text>
+            <View style={s.langRow}>
+              {(Object.keys(LANGUAGES) as Language[]).map((l) => (
+                <Pressable key={l} style={[s.langBtn, l === lang && s.langOn]} accessibilityRole="button" accessibilityState={{ selected: l === lang }}
+                  onPress={() => { setLang(l); void saveLang(l).catch(() => undefined); }}>
+                  <Text style={l === lang ? s.btnText : s.link}>{LANGUAGES[l].label}</Text>
+                </Pressable>
+              ))}
+            </View>
+            {signedIn ? (
+              <>
+                <Text style={s.text}>{str.signedIn}</Text>
+                <Pressable onPress={() => void ctl.signOut()} accessibilityRole="button" accessibilityLabel={str.signOut}>
+                  <Text style={s.link}>{str.signOut}</Text>
+                </Pressable>
+              </>
+            ) : (
+              <Pressable style={s.btn} onPress={() => void ctl.signIn()} accessibilityRole="button">
+                <Text style={s.btnText}>{str.authMukoko}</Text>
               </Pressable>
-            ))}
-          </View>
-          {signedIn ? (
-            <>
-              <Text style={s.text}>{str.signedIn}</Text>
-              <Pressable onPress={() => void ctl.signOut()} accessibilityRole="button" accessibilityLabel={str.signOut}>
-                <Text style={s.link}>{str.signOut}</Text>
-              </Pressable>
-            </>
-          ) : (
-            <Pressable style={s.btn} onPress={() => void ctl.signIn()} accessibilityRole="button">
-              <Text style={s.btnText}>{str.authMukoko}</Text>
+            )}
+            <Text style={s.text}>{str.authDevTitle}</Text>
+            <Text style={s.meta}>{hasKey ? str.keySaved : str.noKeyYet}</Text>
+            <TextInput style={s.input} value={keyDraft} onChangeText={setKeyDraft} placeholder={str.keyPlaceholder} placeholderTextColor={t.muted} autoCapitalize="none" autoCorrect={false} secureTextEntry />
+            <Pressable style={s.btn} onPress={() => { ctl.saveDevKey(keyDraft); setKeyDraft(''); }} accessibilityRole="button">
+              <Text style={s.btnText}>{str.save}</Text>
             </Pressable>
-          )}
-          <Text style={s.text}>{str.authDevTitle}</Text>
-          <Text style={s.meta}>{hasKey ? str.keySaved : str.noKeyYet}</Text>
-          <TextInput style={s.input} value={keyDraft} onChangeText={setKeyDraft} placeholder={str.keyPlaceholder} placeholderTextColor={t.muted} autoCapitalize="none" autoCorrect={false} secureTextEntry />
-          <Pressable style={s.btn} onPress={() => { ctl.saveDevKey(keyDraft); setKeyDraft(''); }} accessibilityRole="button">
-            <Text style={s.btnText}>{str.save}</Text>
-          </Pressable>
-          {hasKey ? (
-            <Pressable onPress={() => ctl.removeDevKey()} accessibilityRole="button" accessibilityLabel={str.authDevClear}>
-              <Text style={s.link}>{str.authDevClear}</Text>
+            {hasKey ? (
+              <Pressable onPress={() => ctl.removeDevKey()} accessibilityRole="button" accessibilityLabel={str.authDevClear}>
+                <Text style={s.link}>{str.authDevClear}</Text>
+              </Pressable>
+            ) : null}
+            <Text style={s.meta}>{str.cloudNotice}</Text>
+            <Text style={s.meta}>{str.footer}</Text>
+          </View>
+        ) : null}
+        {needsNativeReview ? <View style={s.note}><Text style={s.meta}>{str.reviewNote}</Text></View> : null}
+        {status ? <View style={s.note}><Text style={s.noteText} accessibilityRole="alert">{msgText(str, status)}</Text></View> : null}
+        <FlatList ref={list} style={s.list} contentContainerStyle={{ padding: 12, gap: 8 }} data={items} keyExtractor={(i) => i.id} renderItem={render}
+          keyboardShouldPersistTaps="handled" onContentSizeChange={scrollToLatest}
+          ListEmptyComponent={<Text style={s.meta}>{str.tagline}</Text>} />
+        <View style={s.composer}>
+          <TextInput
+            style={[s.input, s.composerInput]}
+            value={draft}
+            onChangeText={setDraft}
+            placeholder={str.placeholder}
+            placeholderTextColor={t.muted}
+            multiline
+            scrollEnabled
+            textAlignVertical="top"
+            editable={hasKey || signedIn}
+          />
+          {busy ? (
+            <Pressable style={s.stopBtn} onPress={() => ctl.stop()} accessibilityRole="button" accessibilityLabel={str.stop}>
+              <Text style={s.link}>{str.stop}</Text>
             </Pressable>
           ) : null}
-          <Text style={s.meta}>{str.cloudNotice}</Text>
-          <Text style={s.meta}>{str.footer}</Text>
-        </View>
-      ) : null}
-      {needsNativeReview ? <View style={s.note}><Text style={s.meta}>{str.reviewNote}</Text></View> : null}
-      {status ? <View style={s.note}><Text style={s.noteText} accessibilityRole="alert">{msgText(str, status)}</Text></View> : null}
-      <FlatList style={s.list} contentContainerStyle={{ padding: 12, gap: 8 }} data={items} keyExtractor={(i) => i.id} renderItem={render}
-        ListEmptyComponent={<Text style={s.meta}>{str.tagline}</Text>} />
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <View style={s.composer}>
-          <TextInput style={[s.input, { flex: 1 }]} value={draft} onChangeText={setDraft} placeholder={str.placeholder} placeholderTextColor={t.muted} multiline editable={hasKey || signedIn} />
           <Pressable style={s.btn} onPress={() => { if (ctl.send(draft)) setDraft(''); }} disabled={!hasKey && !signedIn} accessibilityRole="button" accessibilityLabel={str.send}><Text style={s.btnText}>{str.send}</Text></Pressable>
         </View>
       </KeyboardAvoidingView>
@@ -158,9 +218,13 @@ const styles = (t: typeof light | typeof dark) => StyleSheet.create({
   note: { padding: 12, borderRadius: 12, backgroundColor: t.container }, noteText: { color: t.warn, fontSize: 15 },
   composer: { flexDirection: 'row', gap: 8, padding: 12, alignItems: 'flex-end' },
   input: { backgroundColor: t.surface, color: t.text, borderRadius: 12, padding: 12, fontSize: 16, minHeight: 44 },
+  composerInput: { flex: 1, maxHeight: COMPOSER_MAX },
   btn: { backgroundColor: t.brand, borderRadius: 12, paddingHorizontal: 16, minHeight: 44, justifyContent: 'center' },
+  stopBtn: { borderRadius: 12, paddingHorizontal: 12, minHeight: 44, justifyContent: 'center', borderWidth: 1, borderColor: t.container },
   langRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
   langBtn: { borderRadius: 12, paddingHorizontal: 12, minHeight: 44, justifyContent: 'center', borderWidth: 1, borderColor: t.container },
   langOn: { backgroundColor: t.brand, borderColor: t.brand },
   btnText: { color: t.onBrand, fontSize: 16, fontWeight: '600' },
+  actions: { flexDirection: 'row', gap: 12, flexWrap: 'wrap' },
+  action: { minHeight: 44, justifyContent: 'center' },
 });
