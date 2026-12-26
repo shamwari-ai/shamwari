@@ -1,3 +1,4 @@
+import type { ArtifactsBindingLike } from "./artifacts";
 import type { FactorySessionRefresh } from "./refresh-do";
 import type { FactoryWorkspace } from "./workspace";
 
@@ -12,6 +13,9 @@ import type { FactoryWorkspace } from "./workspace";
  *                         Its own value, not the chat's, so neither cookie can
  *                         be opened with the other's key.
  *   GATEWAY_ORIGIN        public: the Shamwari gateway, https://api.shamwari.ai
+ *   ARTIFACTS             optional Cloudflare Artifacts binding (#431). Absent
+ *                         until the owner provisions a namespace; checkpoint
+ *                         routes then list empty and refuse writes with 503.
  */
 export type SecretBinding = string | { get(): Promise<string> } | undefined;
 
@@ -21,6 +25,7 @@ export interface Env {
   WORKOS_API_KEY?: SecretBinding;
   COOKIE_PASSWORD?: SecretBinding;
   GATEWAY_ORIGIN?: string;
+  ARTIFACTS?: ArtifactsBindingLike;
   FACTORY_WORKSPACE: DurableObjectNamespace<FactoryWorkspace>;
   FACTORY_SESSION_REFRESH: DurableObjectNamespace<FactorySessionRefresh>;
 }

@@ -8,10 +8,11 @@
  *    `*`, never `null`, and an origin is never reflected unless it is on the list.
  *    Unset means the Shamwari sites; set but empty means NO origins, so CORS can
  *    be switched off by configuration.
- *  - Only the chat endpoints (`/v1/chat/completions` and `/v1/responses`, which
- *    runs the same chat path) are touched: they alone answer a preflight and carry
- *    CORS headers on their responses. The ground, SMS and USSD endpoints and
- *    /health are exactly as before, so a page cannot read their responses.
+ *  - The chat endpoints (`/v1/chat/completions` and `/v1/responses`, which
+ *    runs the same chat path) and the Artifacts tab reads/writes
+ *    (`/v1/artifacts`, `/v1/ground/revisions`) answer a preflight and carry
+ *    CORS headers. Ground retrieval, SMS, USSD and /health stay as before, so
+ *    a page cannot read their responses.
  *  - No credentials: callers send a Bearer key in a header, not a cookie, so
  *    `Access-Control-Allow-Credentials` is never set.
  *  - This widens who may READ a response in a browser. It does not authenticate
@@ -39,8 +40,18 @@ const ALLOW_HEADERS = 'authorization, content-type, idempotency-key, x-shamwari-
  */
 const EXPOSE_HEADERS = 'Retry-After, Idempotent-Replayed';
 
-/** The chat endpoint, and Open Responses, which is the same chat path in another wire shape. */
+/** The chat endpoint, Open Responses, and the Artifacts tab APIs. */
 export const CORS_PATHS = new Set(['/v1/chat/completions', '/v1/responses']);
+
+export function isCorsPath(pathname: string): boolean {
+  if (CORS_PATHS.has(pathname)) return true;
+  return (
+    pathname === '/v1/artifacts' ||
+    pathname.startsWith('/v1/artifacts/') ||
+    pathname === '/v1/ground/revisions' ||
+    pathname.startsWith('/v1/ground/revisions/')
+  );
+}
 
 const normalise = (o: string): string => {
   // Strip trailing slashes with a linear scan; a /\/+$/ regex backtracks quadratically on a
@@ -63,7 +74,7 @@ export function corsOrigin(req: Request, env: Pick<Env, 'CORS_ORIGINS'>): string
   return allowedOrigins(env).includes(origin) ? origin : null;
 }
 
-const onChatPath = (req: Request): boolean => CORS_PATHS.has(new URL(req.url).pathname);
+const onChatPath = (req: Request): boolean => isCorsPath(new URL(req.url).pathname);
 
 /** Answer a browser preflight for the chat endpoint; null means "not a preflight we handle". */
 export function preflight(req: Request, env: Pick<Env, 'CORS_ORIGINS'>): Response | null {
@@ -79,7 +90,7 @@ export function preflight(req: Request, env: Pick<Env, 'CORS_ORIGINS'>): Respons
     status: 204,
     headers: {
       'Access-Control-Allow-Origin': origin,
-      'Access-Control-Allow-Methods': 'POST, OPTIONS',
+      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
       'Access-Control-Allow-Headers': ALLOW_HEADERS,
       'Access-Control-Max-Age': '600',
       Vary: 'Origin',

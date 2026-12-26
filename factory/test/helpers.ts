@@ -50,6 +50,7 @@ export function fakePort(over: Partial<AuthKitPort> = {}): AuthKitPort {
 export interface Recorded {
   names: string[];
   credentials: { name: string; token: string }[];
+  owners: { name: string; owner: string }[];
   forwarded: Request[];
 }
 
@@ -61,7 +62,7 @@ export function deps(
     workspaceResponse?: (req: Request) => Response;
   } = {},
 ): { deps: RouterDeps; rec: Recorded } {
-  const rec: Recorded = { names: [], credentials: [], forwarded: [] };
+  const rec: Recorded = { names: [], credentials: [], owners: [], forwarded: [] };
   const port = over.port ?? fakePort();
   return {
     rec,
@@ -88,6 +89,9 @@ export function deps(
         return {
           async setGatewayCredential(t) {
             rec.credentials.push({ name, token: t });
+          },
+          async setOwner(owner) {
+            rec.owners.push({ name, owner });
           },
           async fetch(req) {
             rec.forwarded.push(req);

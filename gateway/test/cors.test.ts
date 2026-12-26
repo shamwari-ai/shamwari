@@ -31,7 +31,7 @@ describe('preflight', () => {
       const res = await preflight(origin);
       expect(res.status).toBe(204);
       expect(res.headers.get('Access-Control-Allow-Origin')).toBe(origin);
-      expect(res.headers.get('Access-Control-Allow-Methods')).toBe('POST, OPTIONS');
+      expect(res.headers.get('Access-Control-Allow-Methods')).toBe('GET, POST, OPTIONS');
       const allowed = res.headers.get('Access-Control-Allow-Headers')!.split(', ');
       expect(allowed).toEqual(expect.arrayContaining(['authorization', 'content-type', 'idempotency-key', 'x-shamwari-channel']));
       expect(res.headers.get('Vary')).toContain('Origin');

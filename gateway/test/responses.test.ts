@@ -451,7 +451,7 @@ describe('CORS', () => {
     );
     expect(res.status).toBe(204);
     expect(res.headers.get('Access-Control-Allow-Origin')).toBe(SITE);
-    expect(res.headers.get('Access-Control-Allow-Methods')).toBe('POST, OPTIONS');
+    expect(res.headers.get('Access-Control-Allow-Methods')).toBe('GET, POST, OPTIONS');
   });
 
   it('responses, errors included, carry the allowed origin and nothing for an unlisted one', async () => {
