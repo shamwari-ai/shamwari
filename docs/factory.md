@@ -14,8 +14,8 @@ hostname (planned: `factory.shamwari.ai`), behind Shamwari sign-in. Each
 signed-in person gets their own Durable Object, reached by `getByName` on their
 WorkOS user id, and that object owns one Cloudflare Container running a pinned
 `opencode serve`. The Worker proxies the UI and API through the object. Every
-request the container makes goes through a Worker entrypoint that allows only
-the Shamwari gateway and `github.com`.
+request the container makes goes through a Worker entrypoint that allows
+the Shamwari gateway, `github.com`, and the official MCP hosts (#438).
 
 ## Why a Container here is consistent with Rule 1
 
@@ -27,9 +27,9 @@ personal-scope artifacts never execute on Cloudflare. The factory keeps both:
 - **What runs there is a code workspace, not the person's Shamwari data.** The
   container is given OpenCode's configuration and switches and nothing else: no
   memories, no personal skills, no chat history, no Shamwari account data
-  (`factory/src/opencode.ts`; OpenCode's own lookups for skills and prompts
-  outside its configuration are switched off). It works on the repositories the
-  person clones into it. That is `platform`-scope work in the sense of
+  (`factory/src/opencode.ts`). Platform skills ship in the image; project
+  skills may sit in the workspace. Personal skills and chat history are not
+  passed in. It works on the repositories the person clones into it. That is `platform`-scope work in the sense of
   `docs/desired-cloudflare-state.md`: the category it already says may run on
   Cloudflare.
 - **The gateway stays the only model path, and its scope gate still runs.**

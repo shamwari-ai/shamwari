@@ -5,17 +5,24 @@ import Constants from 'expo-constants';
 import { getLocales } from 'expo-localization';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
-  AppState, FlatList, KeyboardAvoidingView, Linking, Pressable, SafeAreaView,
-  Share, StyleSheet, Text, TextInput, View, useColorScheme,
+  AppState, FlatList, KeyboardAvoidingView, Linking, Modal, Pressable, SafeAreaView,
+  ScrollView, Share, StyleSheet, Text, TextInput, View, useColorScheme,
 } from 'react-native';
 import { authConfig, createNativeSession } from './src/auth/native';
 import { ChatController, type Item } from './src/chat/controller';
 import { MarkdownView } from './src/chat/MarkdownView';
 import { plainText } from './src/chat/markdown';
 import { LANGUAGES, isLanguage, pickLanguage } from './src/i18n/strings';
+import { composerPrimary, TABS, type TabId } from './src/lib/chrome';
 import { createClient } from './src/lib/client';
 import { msgText } from './src/lib/messages';
-import { loadKey, loadLang, loadQueue, saveKey, saveLang, saveQueue } from './src/lib/storage';
+import { OFFICIAL_PLUGINS, togglePlugin } from './src/lib/plugins';
+import { parseSkillMd, writeSkillMd } from './src/lib/skill';
+import { PLATFORM_SKILLS, toggleSkill, type SkillRecord } from './src/lib/skills';
+import {
+  clearSkills, loadKey, loadLang, loadPluginsOn, loadQueue, loadSkills, loadSkillsOn,
+  saveKey, saveLang, savePluginsOn, saveQueue, saveSkills, saveSkillsOn,
+} from './src/lib/storage';
 import { dark, layout, light } from './src/lib/theme';
 import type { Answer, Language } from './src/lib/types';
 
@@ -30,9 +37,22 @@ export default function App() {
   const [draft, setDraft] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [lang, setLang] = useState<Language>(() => pickLanguage(getLocales().map((l) => l.languageTag)));
+  const [tab, setTab] = useState<TabId>('chat');
+  const [sheet, setSheet] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [skills, setSkills] = useState<SkillRecord[]>([]);
+  const [skillsOn, setSkillsOn] = useState<string[]>([]);
+  const [pluginsOn, setPluginsOn] = useState<string[]>([]);
+  const [skillName, setSkillName] = useState('');
+  const [skillDescription, setSkillDescription] = useState('');
+  const [skillBody, setSkillBody] = useState('');
   const { strings: str, needsNativeReview } = LANGUAGES[lang];
   const list = useRef<FlatList<Item>>(null);
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const skillsRef = useRef(skills);
+  const skillsOnRef = useRef(skillsOn);
+  skillsRef.current = skills;
+  skillsOnRef.current = skillsOn;
 
   // Every decision (the queue, retry, holding questions, sign-out) lives in ChatController, which
   // test/controller.test.ts drives without a phone. This file draws what it says.
@@ -52,6 +72,18 @@ export default function App() {
       ask: (req, opts) => client.ask(req, opts),
       session,
       store: { loadKey, saveKey, loadQueue, saveQueue },
+      skills: {
+        onIds: () => skillsOnRef.current,
+        list: async () => skillsRef.current,
+        clear: async () => {
+          skillsRef.current = [];
+          skillsOnRef.current = [];
+          setSkills([]);
+          setSkillsOn([]);
+          setPluginsOn([]);
+          await clearSkills();
+        },
+      },
       setTimer: (fn, ms) => setTimeout(fn, ms),
       clearTimer: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
       newId: () => Crypto.randomUUID(),
@@ -71,6 +103,11 @@ export default function App() {
   // The language is a preference: a failed read must never stop the key and queue from loading.
   useEffect(() => {
     loadLang().catch(() => null).then((l) => { if (isLanguage(l)) setLang(l); });
+  }, []);
+  useEffect(() => {
+    void Promise.all([loadSkills(), loadSkillsOn(), loadPluginsOn()]).then(([k, on, p]) => {
+      setSkills(k); setSkillsOn(on); setPluginsOn(p);
+    }).catch(() => undefined);
   }, []);
   useEffect(() => () => { if (copiedTimer.current) clearTimeout(copiedTimer.current); }, []);
 
@@ -99,6 +136,29 @@ export default function App() {
     });
   };
 
+  const persistSkills = (next: SkillRecord[], on: string[]) => {
+    setSkills(next); setSkillsOn(on);
+    void saveSkills(next).catch(() => undefined);
+    void saveSkillsOn(on).catch(() => undefined);
+  };
+
+  const addPersonalSkill = () => {
+    const md = writeSkillMd({ name: skillName.trim().toLowerCase(), description: skillDescription.trim(), body: skillBody });
+    if (!parseSkillMd(md).ok) return;
+    const now = Date.now();
+    const rec: SkillRecord = { id: Crypto.randomUUID(), source: 'personal', scope: 'personal', skillMd: md, createdAt: now, updatedAt: now };
+    persistSkills([...skills, rec], skillsOn);
+    setSkillName(''); setSkillDescription(''); setSkillBody('');
+  };
+
+  const sendDraft = () => {
+    if (ctl.send(draft)) setDraft('');
+  };
+
+  const primary = composerPrimary({ busy, draft });
+  const allSkills = [...PLATFORM_SKILLS, ...skills];
+  const personalOn = skillsOn.some((id) => allSkills.find((k) => k.id === id)?.scope === 'personal');
+
   const render = ({ item }: { item: Item }) => {
     if (item.kind === 'q') return <View style={[s.bubble, s.mine]}><Text selectable style={s.mineText}>{item.text}{item.pending ? `  ·  ${str.waiting}` : ''}</Text></View>;
     if (item.kind === 'note') return <View style={s.note}><Text style={s.noteText} accessibilityRole="alert">{msgText(str, item.msg)}</Text></View>;
@@ -126,6 +186,8 @@ export default function App() {
       </View>
     );
   };
+
+  const tabTitle = { chat: str.tabChat, projects: str.tabProjects, code: str.tabCode, artifacts: str.tabArtifacts };
 
   return (
     <SafeAreaView style={s.root}>
@@ -177,29 +239,118 @@ export default function App() {
         ) : null}
         {needsNativeReview ? <View style={s.note}><Text style={s.meta}>{str.reviewNote}</Text></View> : null}
         {status ? <View style={s.note}><Text style={s.noteText} accessibilityRole="alert">{msgText(str, status)}</Text></View> : null}
-        <FlatList ref={list} style={s.list} contentContainerStyle={{ padding: layout.md, gap: layout.sm }} data={items} keyExtractor={(i) => i.id} renderItem={render}
-          keyboardShouldPersistTaps="handled" onContentSizeChange={scrollToLatest}
-          ListEmptyComponent={<Text style={s.meta}>{str.tagline}</Text>} />
-        <View style={s.composer}>
-          <TextInput
-            style={[s.input, s.composerInput]}
-            value={draft}
-            onChangeText={setDraft}
-            placeholder={str.placeholder}
-            placeholderTextColor={t.muted}
-            multiline
-            scrollEnabled
-            textAlignVertical="top"
-            editable={hasKey || signedIn}
-          />
-          {busy ? (
-            <Pressable style={s.stopBtn} onPress={() => ctl.stop()} accessibilityRole="button" accessibilityLabel={str.stop}>
-              <Text style={s.link}>{str.stop}</Text>
+        {tab === 'chat' ? (
+          <FlatList ref={list} style={s.list} contentContainerStyle={{ padding: layout.md, gap: layout.sm }} data={items} keyExtractor={(i) => i.id} renderItem={render}
+            keyboardShouldPersistTaps="handled" onContentSizeChange={scrollToLatest}
+            ListEmptyComponent={<Text style={s.meta}>{str.tagline}</Text>} />
+        ) : (
+          <View style={s.emptyTab}>
+            <Text style={s.text}>{tabTitle[tab]}</Text>
+            <Text style={s.meta}>{tab === 'projects' ? str.emptyProjects : tab === 'code' ? str.emptyCode : str.emptyArtifacts}</Text>
+          </View>
+        )}
+        {tab === 'chat' && skillsOn.length ? (
+          <Text style={s.skillNote}>{personalOn ? str.skillsOnPersonal : str.skillsOn.replace('{n}', String(skillsOn.length))}</Text>
+        ) : null}
+        {listening ? <Text style={s.skillNote}>{str.listening}</Text> : null}
+        {tab === 'chat' ? (
+          <View style={s.composerWrap}>
+            <View style={s.composer}>
+              <Pressable style={s.round} onPress={() => setSheet(true)} accessibilityRole="button" accessibilityLabel={str.plusMenu}>
+                <Text style={s.roundText}>+</Text>
+              </Pressable>
+              <TextInput
+                style={[s.input, s.composerInput]}
+                value={draft}
+                onChangeText={setDraft}
+                placeholder={str.replyPlaceholder}
+                placeholderTextColor={t.muted}
+                multiline
+                scrollEnabled
+                textAlignVertical="top"
+                editable={hasKey || signedIn}
+              />
+              <Pressable
+                style={s.round}
+                onPressIn={() => setListening(true)}
+                onPressOut={() => setListening(false)}
+                accessibilityRole="button"
+                accessibilityLabel={str.holdToTalk}
+              >
+                <Text style={s.roundText}>🎤</Text>
+              </Pressable>
+              <Pressable
+                style={s.voice}
+                onPress={() => { if (primary === 'stop') ctl.stop(); else if (primary === 'send') sendDraft(); }}
+                disabled={primary === 'send' && !hasKey && !signedIn}
+                accessibilityRole="button"
+                accessibilityLabel={primary === 'stop' ? str.stop : primary === 'send' ? str.send : str.voiceNote}
+              >
+                <Text style={s.voiceText}>{primary === 'stop' ? '■' : primary === 'send' ? '↑' : '▮▮'}</Text>
+              </Pressable>
+            </View>
+          </View>
+        ) : null}
+        <View style={s.tabBar} accessibilityRole="tablist">
+          {TABS.map((id) => (
+            <Pressable
+              key={id}
+              style={[s.tab, tab === id && s.tabOn]}
+              onPress={() => setTab(id)}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: tab === id }}
+              accessibilityLabel={tabTitle[id]}
+            >
+              <Text style={tab === id ? s.tabOnText : s.tabText}>{tabTitle[id]}</Text>
             </Pressable>
-          ) : null}
-          <Pressable style={s.btn} onPress={() => { if (ctl.send(draft)) setDraft(''); }} disabled={!hasKey && !signedIn} accessibilityRole="button" accessibilityLabel={str.send}><Text style={s.btnText}>{str.send}</Text></Pressable>
+          ))}
         </View>
       </KeyboardAvoidingView>
+      <Modal visible={sheet} animationType="slide" transparent onRequestClose={() => setSheet(false)}>
+        <View style={s.sheetScrim}>
+          <View style={s.sheet}>
+            <View style={s.bar}>
+              <Text style={s.title}>{str.plusMenu}</Text>
+              <Pressable onPress={() => setSheet(false)} accessibilityRole="button" accessibilityLabel={str.close}><Text style={s.link}>{str.close}</Text></Pressable>
+            </View>
+            <ScrollView contentContainerStyle={{ gap: layout.sm, padding: layout.md }}>
+              <Text style={s.meta}>{str.attachHint}</Text>
+              <Text style={s.text}>{str.skills}</Text>
+              {!PLATFORM_SKILLS.length ? <Text style={s.meta}>{str.noPlatformSkills}</Text> : null}
+              {allSkills.map((k) => {
+                const parsed = parseSkillMd(k.skillMd);
+                const on = skillsOn.includes(k.id);
+                return (
+                  <Pressable key={k.id} style={[s.row, on && s.rowOn]} onPress={() => persistSkills(skills, toggleSkill(skillsOn, k.id))}
+                    accessibilityRole="switch" accessibilityState={{ checked: on }}>
+                    <Text style={s.text}>{parsed.ok ? parsed.skill.name : k.id}</Text>
+                    <Text style={s.meta}>{k.scope === 'personal' ? str.skillPersonal : str.skillPlatform}</Text>
+                  </Pressable>
+                );
+              })}
+              <Text style={s.text}>{str.addSkill}</Text>
+              <TextInput style={s.input} value={skillName} onChangeText={setSkillName} placeholder={str.skillName} placeholderTextColor={t.muted} autoCapitalize="none" />
+              <TextInput style={s.input} value={skillDescription} onChangeText={setSkillDescription} placeholder={str.skillDescription} placeholderTextColor={t.muted} />
+              <TextInput style={[s.input, { minHeight: 80 }]} value={skillBody} onChangeText={setSkillBody} placeholder={str.skillInstructions} placeholderTextColor={t.muted} multiline />
+              <Pressable style={s.btn} onPress={addPersonalSkill} accessibilityRole="button"><Text style={s.btnText}>{str.save}</Text></Pressable>
+              <Text style={s.text}>{str.plugins}</Text>
+              {OFFICIAL_PLUGINS.map((p) => {
+                const on = pluginsOn.includes(p.id);
+                return (
+                  <Pressable key={p.id} style={[s.row, on && s.rowOn]} onPress={() => {
+                    const next = togglePlugin(pluginsOn, p.id);
+                    setPluginsOn(next);
+                    void savePluginsOn(next).catch(() => undefined);
+                  }} accessibilityRole="switch" accessibilityState={{ checked: on }}>
+                    <Text style={s.text}>{p.name}</Text>
+                    <Text style={s.meta}>{p.oauth ? str.oauthNeeded : p.url}</Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -216,15 +367,36 @@ const styles = (t: typeof light | typeof dark) => StyleSheet.create({
   meta: { color: t.muted, fontSize: layout.small }, cite: { paddingVertical: layout.gap, minHeight: layout.touch, justifyContent: 'center' },
   citeTitle: { color: t.brand, fontSize: layout.small },
   note: { padding: layout.md, borderRadius: layout.radiusCard, backgroundColor: t.container }, noteText: { color: t.warn, fontSize: layout.body },
-  composer: { flexDirection: 'row', gap: layout.sm, padding: layout.md, alignItems: 'flex-end' },
+  composerWrap: { paddingHorizontal: layout.md, paddingTop: layout.sm },
+  composer: {
+    flexDirection: 'row', gap: layout.sm, padding: layout.sm, alignItems: 'flex-end',
+    backgroundColor: t.surface, borderRadius: layout.radiusFull,
+  },
   input: { backgroundColor: t.surface, color: t.text, borderRadius: layout.radiusMd, padding: layout.md, fontSize: layout.body, minHeight: layout.field },
-  composerInput: { flex: 1, maxHeight: COMPOSER_MAX },
+  composerInput: { flex: 1, maxHeight: COMPOSER_MAX, backgroundColor: 'transparent' },
   btn: { backgroundColor: t.brand, borderRadius: layout.radiusFull, paddingHorizontal: layout.controlX, minHeight: layout.touch, justifyContent: 'center' },
-  stopBtn: { borderRadius: layout.radiusFull, paddingHorizontal: layout.chipX, minHeight: layout.touch, justifyContent: 'center', borderWidth: 1, borderColor: t.container },
+  round: { width: layout.touch, height: layout.touch, borderRadius: layout.radiusFull, alignItems: 'center', justifyContent: 'center', backgroundColor: t.container },
+  roundText: { color: t.text, fontSize: layout.heading },
+  voice: { width: layout.touch, height: layout.touch, borderRadius: layout.radiusFull, alignItems: 'center', justifyContent: 'center', backgroundColor: t.brand },
+  voiceText: { color: t.onBrand, fontSize: layout.body, fontWeight: '700' },
   langRow: { flexDirection: 'row', gap: layout.sm, flexWrap: 'wrap' },
   langBtn: { borderRadius: layout.radiusFull, paddingHorizontal: layout.chipX, minHeight: layout.touch, justifyContent: 'center', borderWidth: 1, borderColor: t.container },
   langOn: { backgroundColor: t.brand, borderColor: t.brand },
   btnText: { color: t.onBrand, fontSize: layout.body, fontWeight: '600' },
   actions: { flexDirection: 'row', gap: layout.md, flexWrap: 'wrap' },
   action: { minHeight: layout.touch, justifyContent: 'center' },
+  tabBar: {
+    flexDirection: 'row', margin: layout.md, padding: layout.xs, gap: layout.xs,
+    backgroundColor: t.surface, borderRadius: layout.radiusFull,
+  },
+  tab: { flex: 1, minHeight: layout.touch, borderRadius: layout.radiusFull, alignItems: 'center', justifyContent: 'center' },
+  tabOn: { backgroundColor: t.brand },
+  tabText: { color: t.muted, fontSize: layout.small, fontWeight: '600' },
+  tabOnText: { color: t.onBrand, fontSize: layout.small, fontWeight: '600' },
+  emptyTab: { flex: 1, padding: layout.md, gap: layout.sm },
+  skillNote: { color: t.muted, fontSize: layout.small, paddingHorizontal: layout.md, paddingBottom: layout.xs },
+  sheetScrim: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.4)' },
+  sheet: { maxHeight: '80%', backgroundColor: t.base, borderTopLeftRadius: layout.radiusCard, borderTopRightRadius: layout.radiusCard },
+  row: { padding: layout.md, borderRadius: layout.radiusMd, backgroundColor: t.surface, gap: layout.xs },
+  rowOn: { backgroundColor: t.sodaliteContainer },
 });
