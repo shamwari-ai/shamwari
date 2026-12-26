@@ -69,6 +69,17 @@ export interface Env {
    */
   CHANNEL_WEBHOOK_SECRET?: string;
   CHANNEL_API_KEY?: string;
+
+  /**
+   * First-party MCP Workers (src/mcp.ts). Optional: local dev and staging fall
+   * back to HTTPS when a binding is absent. Weather and Docs have no binding
+   * (the weather site is not an MCP Worker of ours; Docs is Mintlify).
+   */
+  KWELI_MCP?: Fetcher;
+  NEWS_MCP?: Fetcher;
+  EVENTS_MCP?: Fetcher;
+  MZIZI_MCP?: Fetcher;
+  GITHUB_MCP?: Fetcher;
 }
 
 export type Tier = 'economy' | 'standard' | 'premium';

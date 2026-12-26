@@ -8,7 +8,11 @@ const config = JSON.parse(
   raw
     .replace(/^\s*\/\/.*$/gm, '')
     .replace(/,(\s*[}\]])/g, '$1'),
-) as { vars: Record<string, string>; routes?: { pattern: string; custom_domain?: boolean }[] };
+) as {
+  vars: Record<string, string>;
+  routes?: { pattern: string; custom_domain?: boolean }[];
+  services?: { binding: string; service: string }[];
+};
 
 describe('wrangler.jsonc production vars', () => {
   const v = config.vars;
@@ -39,5 +43,16 @@ describe('wrangler.jsonc production vars', () => {
 
   it('puts the gateway on api.shamwari.ai as a custom domain', () => {
     expect(config.routes).toContainEqual({ pattern: 'api.shamwari.ai', custom_domain: true });
+  });
+
+  it('binds only the verified first-party MCP Workers, and never D1', () => {
+    expect(config.services).toEqual([
+      { binding: 'KWELI_MCP', service: 'kweli-mcp' },
+      { binding: 'NEWS_MCP', service: 'mukoko-news-gateway' },
+      { binding: 'EVENTS_MCP', service: 'mukoko-events-mcp' },
+      { binding: 'MZIZI_MCP', service: 'mzizi-mcp' },
+      { binding: 'GITHUB_MCP', service: 'shamwari-github-mcp' },
+    ]);
+    expect(JSON.stringify(config)).not.toMatch(/d1_databases|"d1"/i);
   });
 });

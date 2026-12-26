@@ -644,6 +644,31 @@ details:not([open]) > summary .chats-chev {
   gap: var(--gap-floor);
 }
 
+/* Official plugins and MCP servers (chat/plugins.ts). */
+.plugin-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-floor);
+  padding-block: var(--gap-floor);
+  border-top: 1px solid var(--line);
+}
+.plugin-name {
+  font-weight: 600;
+}
+.plugin-url {
+  font-family: var(--mono);
+  overflow-wrap: anywhere;
+}
+.plugin-copies {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-floor);
+}
+.plugin-switch[aria-checked='true'] {
+  background: var(--fill-on);
+  box-shadow: inset 0 0 0 1.5px var(--foreground);
+}
+
 /* The Skills tab (chat/skills-ui.ts): label-to-field and item gaps are the 7px floor. */
 .skill-item,
 .skill-form,

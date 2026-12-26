@@ -416,7 +416,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       // Loaded on first use: the chat's first load does not carry the tabs or the skill builder.
       void Promise.all([import('./plugins'), import('./skills-ui')])
         .then(([p, k]) => {
-          p.initPlugins(document);
+          p.initPlugins(document, strings());
           skillsUi = k.initSkills(document, {
             store,
             strings,
