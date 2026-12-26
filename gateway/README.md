@@ -256,9 +256,9 @@ exists when you wire its output:
 | #   | Node           | Type         | Settings                                                              | Wire outputs to                                  |
 | --- | -------------- | ------------ | --------------------------------------------------------------------- | ------------------------------------------------ |
 | 1   | `done`         | End          | —                                                                     | —                                                |
-| 2   | `workers_ai`   | Model        | Workers AI · `@cf/zai-org/glm-5.3` · timeout 15000 · retries 0        | success → `done`, fallback → `done`              |
-| 3   | `economy_glm`  | Model        | Workers AI · `@cf/zai-org/glm-5.3` · timeout 20000 · retries 1        | success → `done`, fallback → `workers_ai`        |
-| 4   | `standard_glm` | Model        | Workers AI · `@cf/zai-org/glm-5.3` · timeout 30000 · retries 1        | success → `done`, fallback → `economy_glm`       |
+| 2   | `workers_ai`   | Model        | Workers AI · `@cf/zai-org/glm-5.3` · timeout 5000 · retries 0         | success → `done`, fallback → `done`              |
+| 3   | `economy_glm`  | Model        | Workers AI · `@cf/zai-org/glm-5.3` · timeout 7000 · retries 0         | success → `done`, fallback → `workers_ai`        |
+| 4   | `standard_glm` | Model        | Workers AI · `@cf/zai-org/glm-5.3` · timeout 10000 · retries 0        | success → `done`, fallback → `economy_glm`       |
 | 5   | `tier_check`   | Conditional  | `metadata.tier` equals `standard`                                     | true → `standard_glm`, false → `economy_glm`     |
 | 6   | `budget_month` | Budget Limit | cost · key `metadata.ownerEntityId` · limit 50 · window 2592000 (30d) | success → `tier_check`, fallback → `economy_glm` |
 
@@ -348,6 +348,17 @@ to economy.
 The AI Gateway route runs a prompt guard (P1: BLOCK). It rejected our system prompt with a 424 when the prompt opened "You are Shamwari..." or told the model that a figure "must be verified". `ground.ts` states the persona as a fact about the conversation instead, and `test/prompt-wording.test.ts` keeps both phrasings out. Reword before you add a persona line or a verify-this instruction, and check a live request through the route.
 
 The route's models are reasoning models, so both model calls send `reasoning_effort: "low"`. Without it a normal question can spend the whole token limit thinking and return no text.
+
+## Timeouts, retries, and payload bounds
+
+The chat client gives up at 45 s. The Worker therefore bounds every upstream wait:
+
+- AI Gateway `fetch` uses `AbortSignal.timeout` (`GATEWAY_TIMEOUT_MS`, 24 s). A hung gateway degrades to the Workers AI binding instead of stalling past the client.
+- Streaming uses the same bound only to open the stream (headers and the first content token). Once tokens are flowing the abort is released, so a long SSE answer is not cut off. Non-streaming JSON keeps the signal for the whole body read.
+- Workers AI `env.AI.run` has no abort signal, so the Worker stops waiting after `WORKERS_AI_TIMEOUT_MS` (10 s) and falls through to extractive Ground.
+- `dynamic-route.json` node timeouts are 10 s / 7 s / 5 s with **retries 0**. The previous 30 s×2 + 20 s×2 + 15 s chain could run 115 s. The live dashboard route must be updated to match this file.
+
+Conversation history is windowed in `src/limits.ts` before the scope gate: at most 24 messages and 24 000 characters, oldest turns dropped first, system messages and the latest user turn kept. A latest user turn longer than 8 000 characters is `413 message_too_large`. Embedding input is capped at 2 000 characters; Core still receives the windowed question for lexical search.
 
 ## Verify before deploy
 
