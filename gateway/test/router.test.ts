@@ -33,13 +33,18 @@ describe('route', () => {
 
   it('defaults to economy for short, simple turns', () => {
     expect(route([user('Mhoro, urikuita sei?')], undefined, env).tier).toBe('economy');
+    expect(route([user('Salibonani, linjani?')], undefined, env).tier).toBe('economy');
   });
 
-  it('escalates on hard-task keywords, in English and in Shona', () => {
+  it('escalates on hard-task keywords, in English, Shona and Ndebele', () => {
     expect(route([user('Please calculate my PAYE for August')], undefined, env).tier).toBe(
       'standard',
     );
     expect(route([user('Tsanangura mutero wangu')], undefined, env).tier).toBe('standard');
+    expect(route([user('Chaza umthetho wePAYE')], undefined, env).tier).toBe('standard');
+    expect(route([user('Bala i-PAYE yami kaNcwabakazi')], undefined, env).tier).toBe('standard');
+    expect(route([user('Qhathanisa imithetho yemiholo')], undefined, env).tier).toBe('standard');
+    expect(route([user('Bhala isivumelwano somsebenzi')], undefined, env).tier).toBe('standard');
   });
 
   it('escalates on long input or long conversations', () => {

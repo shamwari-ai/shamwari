@@ -53,11 +53,9 @@ describe('the shipped routing-policy.json', () => {
 
   it('keeps a keyword bucket per language, so gaps are visible', () => {
     expect(Object.keys(policy.escalation.keywords).sort()).toEqual(['en', 'nd', 'sn']);
-    // Ndebele is empty today. That is a known gap, not an oversight — this
-    // assertion is here to fail loudly if someone fills it and forgets to
-    // check the escalation tests still make sense.
-    expect(policy.escalation.keywords.nd).toEqual([]);
     expect(policy.escalation.keywords.sn).toContain('tsanangura');
+    expect(policy.escalation.keywords.nd).toEqual(expect.arrayContaining(['chaza', 'bala']));
+    expect(policy.escalation.keywords.nd?.length).toBeGreaterThan(0);
   });
 });
 

@@ -132,8 +132,9 @@ to serve rather than silently routing everything to one tier. `npm test`
 validates the shipped file, so that failure lands in CI rather than in
 production.
 
-The keyword buckets are `en`, `sn` and `nd`. Ndebele is empty today; that is
-a visible gap rather than a hidden one.
+The keyword buckets are `en`, `sn` and `nd`. Each list is the hard-task words
+that escalate a turn. The Ndebele list is a draft pending native-speaker
+review, like the other Ndebele rules.
 
 ### Listing the models: `GET /v1/models`
 
