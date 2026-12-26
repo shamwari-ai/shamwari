@@ -333,6 +333,19 @@ export function renderPending(id: string, s: Strings): HTMLElement {
   return el;
 }
 
+/**
+ * Tokens arriving on a stream. Drawn as plain words under the working line, and
+ * not announced token by token: the finished answer is what the live log reads out.
+ */
+export function updatePendingText(pending: HTMLElement, text: string): void {
+  let stream = pending.querySelector<HTMLElement>('.stream');
+  if (!stream) {
+    stream = h('p', { class: 'text stream', 'aria-live': 'off' });
+    pending.append(stream);
+  }
+  stream.textContent = text;
+}
+
 const RETRYABLE: AskErrorKind[] = ['offline', 'unavailable', 'busy', 'rate_limited', 'unknown'];
 
 export interface ErrorActions {

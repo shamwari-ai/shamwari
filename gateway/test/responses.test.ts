@@ -459,7 +459,7 @@ describe('CORS', () => {
     const ok = await worker.fetch(responses({ input: PLAIN_Q }, { Origin: SITE }), env, ctx);
     expect(ok.status).toBe(200);
     expect(ok.headers.get('Access-Control-Allow-Origin')).toBe(SITE);
-    const refused = await worker.fetch(responses({ input: PLAIN_Q, stream: true }, { Origin: SITE }), env, ctx);
+    const refused = await worker.fetch(responses({ input: PLAIN_Q, background: true }, { Origin: SITE }), env, ctx);
     expect(refused.status).toBe(400);
     expect(refused.headers.get('Access-Control-Allow-Origin')).toBe(SITE);
     const evil = await worker.fetch(responses({ input: PLAIN_Q }, { Origin: 'https://evil.example' }), env, ctx);
@@ -470,7 +470,6 @@ describe('CORS', () => {
 
 describe('unsupported features are a 400 naming the param, never silently dropped', () => {
   const cases: [string, Record<string, unknown>, string][] = [
-    ['streaming', { stream: true }, 'stream'],
     ['background', { background: true }, 'background'],
     ['a stored previous response', { previous_response_id: 'resp_123' }, 'previous_response_id'],
     ['storing the response', { store: true }, 'store'],
@@ -544,6 +543,12 @@ describe('unsupported features are a 400 naming the param, never silently droppe
     }
   });
 
+  it('stream true is forwarded to the chat path', () => {
+    const t = translateRequest({ input: PLAIN_Q, stream: true });
+    expect(t.ok).toBe(true);
+    if (t.ok) expect(t.chat.stream).toBe(true);
+  });
+
   it('the harmless defaults are accepted: no tools, tool_choice auto or none, store false, stream false', () => {
     const t = translateRequest({
       input: PLAIN_Q,
@@ -596,5 +601,24 @@ describe('unsupported features are a 400 naming the param, never silently droppe
     expect(res.status).toBe(503);
     expect(res.headers.get('Retry-After')).toBe('15');
     expect(((await res.json()) as any).error).toMatchObject({ type: 'model_error', code: 'model_unavailable' });
+  });
+
+  it('stream true answers as Open Responses SSE ending in [DONE], and stream false stays JSON', async () => {
+    const streamed = setup();
+    const sse = await worker.fetch(responses({ input: PLAIN_Q, stream: true }), streamed.env, ctx);
+    expect(sse.status).toBe(200);
+    expect(sse.headers.get('Content-Type') ?? '').toContain('text/event-stream');
+    const body = await sse.text();
+    await settle();
+    expect(body).toContain('event: response.created');
+    expect(body).toContain('event: response.output_text.delta');
+    expect(body).toContain('event: response.completed');
+    expect(body).toContain('data: [DONE]');
+    expect(body).toContain('Section 48 protects the right to life.');
+
+    const plain = setup();
+    const json = await worker.fetch(responses({ input: PLAIN_Q, stream: false }), plain.env, ctx);
+    expect(json.headers.get('Content-Type')).toBe('application/json');
+    expect(((await json.json()) as { object: string }).object).toBe('response');
   });
 });

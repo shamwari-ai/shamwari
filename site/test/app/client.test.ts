@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
 import { createMock } from '../../chat-mock/server.mjs';
-import { createClient, parseAnswer, parseCitations, parseReasons, safeUrl } from '../../src/chat/client';
+import { createClient, parseAnswer, parseCitations, parseReasons, safeUrl, takeSseEvents } from '../../src/chat/client';
 
 let server: Server;
 let base = '';
@@ -118,6 +118,78 @@ describe('ask()', () => {
       fetch: ((_u: string, init: RequestInit) => new Promise((_, rej) => init.signal!.addEventListener('abort', () => rej(new Error('abort'))))) as typeof fetch,
     });
     expect(await c.ask(q('hi'))).toMatchObject({ ok: false, error: { kind: 'offline' } });
+  });
+
+  it('asks the gateway to stream', async () => {
+    let sent: { stream?: boolean } = {};
+    const c = createClient({
+      baseUrl: base,
+      getKey: () => 'sk_shamwari_x',
+      fetch: (async (_u: string, init: RequestInit) => {
+        sent = JSON.parse(String(init.body));
+        return new Response(JSON.stringify({ id: 'a', choices: [{ message: { role: 'assistant', content: 'ok' } }], shamwari: { scope: 'platform' } }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }) as typeof fetch,
+    });
+    await c.ask(q('hi'));
+    expect(sent.stream).toBe(true);
+  });
+
+  it('reads SSE tokens incrementally through onProgress and returns the finished answer', async () => {
+    const progress: string[] = [];
+    const sse =
+      'data: {"id":"s1","choices":[{"delta":{"role":"assistant","content":""},"finish_reason":null}]}\n\n' +
+      'data: {"id":"s1","choices":[{"delta":{"content":"Hel"},"finish_reason":null}]}\n\n' +
+      'data: {"id":"s1","choices":[{"delta":{"content":"lo"},"finish_reason":null}]}\n\n' +
+      'data: {"id":"s1","choices":[{"delta":{},"finish_reason":"stop"}],"shamwari":{"scope":"platform","grounded":true,"citations":[]}}\n\n' +
+      'data: [DONE]\n\n';
+    const c = createClient({
+      baseUrl: 'http://stream.example',
+      getKey: () => 'sk_shamwari_x',
+      fetch: (async () => new Response(sse, { status: 200, headers: { 'Content-Type': 'text/event-stream' } })) as typeof fetch,
+    });
+    const r = await c.ask(q('hi'), { onProgress: (t) => progress.push(t) });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.value.text).toBe('Hello');
+    expect(r.value.id).toBe('s1');
+    expect(progress).toEqual(['Hel', 'Hello']);
+  });
+
+  it('stops an in-flight SSE read when the caller aborts', async () => {
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('data: {"id":"s1","choices":[{"delta":{"content":"Hi"},"finish_reason":null}]}\n\n'));
+      },
+    });
+    const ac = new AbortController();
+    const c = createClient({
+      baseUrl: 'http://stream.example',
+      getKey: () => 'sk_shamwari_x',
+      fetch: (async () => new Response(stream, { status: 200, headers: { 'Content-Type': 'text/event-stream' } })) as typeof fetch,
+    });
+    const pending = c.ask(q('hi'), { signal: ac.signal });
+    setTimeout(() => ac.abort(), 30);
+    const r = await pending;
+    expect(r.ok).toBe(false);
+  });
+
+  it('treats an SSE error event as unavailable', async () => {
+    const sse = 'data: {"error":{"message":"cut off"}}\n\ndata: [DONE]\n\n';
+    const c = createClient({
+      baseUrl: 'http://stream.example',
+      getKey: () => 'sk_shamwari_x',
+      fetch: (async () => new Response(sse, { status: 200, headers: { 'Content-Type': 'text/event-stream' } })) as typeof fetch,
+    });
+    expect(await c.ask(q('hi'))).toMatchObject({ ok: false, error: { kind: 'unavailable' } });
+  });
+});
+
+describe('SSE framing', () => {
+  it('holds a partial event until the blank line arrives', () => {
+    expect(takeSseEvents('data: a\n\ndata: b')).toEqual({ events: ['data: a'], rest: 'data: b' });
   });
 });
 

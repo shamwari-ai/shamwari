@@ -4,6 +4,7 @@ import { DEFAULT_MAX_OUTPUT_TOKENS } from "./router";
 import { resolveLicenseClass, WORKERS_AI_FALLBACK_MODEL } from "./provenance";
 import { providerScope, ScopeRefusal } from "./scope";
 import { fromBody, fromError, InferenceFailed, type StepFailure } from "./failure";
+import { deltasFromSse } from "./sse";
 
 export interface InferenceResult {
   text: string;
@@ -78,6 +79,7 @@ async function post(
   model: string,
   messages: Message[],
   maxTokens: number,
+  stream = false,
 ): Promise<Response> {
   return fetch(url, {
     method: "POST",
@@ -91,6 +93,7 @@ async function post(
       // effort a real question spent all 2048 tokens thinking and came back with no text (checked live,
       // 2026-11-12); at "low" it answers in about 300 tokens. The weather Worker does the same.
       reasoning_effort: REASONING_EFFORT,
+      ...(stream ? { stream: true } : {}),
     }),
   });
 }
@@ -297,4 +300,255 @@ async function parse(
     substituted: provider !== target.provider || model !== target.model,
     path,
   };
+}
+
+/**
+ * An open token stream from one inference step. `consume` yields every content
+ * delta after the first (already peeked so a blank stream can degrade) and
+ * resolves to the same `InferenceResult` the non-streaming path would have
+ * returned, so sink, provenance and metering stay one shape.
+ */
+export interface InferenceStream {
+  first: string;
+  path: InferenceResult["path"];
+  provider: string;
+  model: string;
+  requestedProvider: string;
+  requestedModel: string;
+  licenseClass: LicenseClass;
+  substituted: boolean;
+  cacheHit: boolean;
+  consume: (onDelta: (text: string) => void) => Promise<InferenceResult>;
+  cancel: () => void;
+}
+
+function servedOf(
+  res: Response | null,
+  target: Target,
+): Pick<InferenceResult, "provider" | "model" | "requestedProvider" | "requestedModel" | "licenseClass" | "substituted"> {
+  const provider = res?.headers.get("cf-aig-provider")?.trim() || target.provider;
+  const model = res?.headers.get("cf-aig-model")?.trim() || target.model;
+  return {
+    provider,
+    model,
+    requestedProvider: target.provider,
+    requestedModel: target.model,
+    licenseClass: resolveLicenseClass(provider, model),
+    substituted: provider !== target.provider || model !== target.model,
+  };
+}
+
+function resultOf(
+  text: string,
+  finishReason: string,
+  inputTokens: number,
+  outputTokens: number,
+  cacheHit: boolean,
+  path: InferenceResult["path"],
+  served: ReturnType<typeof servedOf>,
+): InferenceResult {
+  return { text, finishReason, inputTokens, outputTokens, cacheHit, path, ...served };
+}
+
+/** A finished answer as a one-delta stream, for JSON upstreams and extractive text. */
+export function streamFromResult(out: InferenceResult): InferenceStream {
+  return {
+    first: out.text,
+    path: out.path,
+    provider: out.provider,
+    model: out.model,
+    requestedProvider: out.requestedProvider,
+    requestedModel: out.requestedModel,
+    licenseClass: out.licenseClass,
+    substituted: out.substituted,
+    cacheHit: out.cacheHit,
+    consume: async (onDelta) => {
+      if (out.text) onDelta(out.text);
+      return out;
+    },
+    cancel: () => undefined,
+  };
+}
+
+async function streamFromBody(
+  body: ReadableStream<Uint8Array>,
+  cacheHit: boolean,
+  path: InferenceResult["path"],
+  served: ReturnType<typeof servedOf>,
+): Promise<InferenceStream | null> {
+  const gen = deltasFromSse(body);
+  let first = "";
+  let finishReason = "stop";
+  let inputTokens = 0;
+  let outputTokens = 0;
+  const pending: string[] = [];
+
+  while (!first) {
+    const n = await gen.next();
+    if (n.done) break;
+    if (n.value.finishReason) finishReason = n.value.finishReason;
+    if (n.value.inputTokens !== undefined) inputTokens = n.value.inputTokens;
+    if (n.value.outputTokens !== undefined) outputTokens = n.value.outputTokens;
+    if (n.value.text) {
+      first = n.value.text;
+      pending.push(n.value.text);
+    }
+  }
+  if (!first.trim()) {
+    await gen.return(undefined);
+    return null;
+  }
+
+  let cancelled = false;
+  return {
+    first,
+    path,
+    provider: served.provider,
+    model: served.model,
+    requestedProvider: served.requestedProvider,
+    requestedModel: served.requestedModel,
+    licenseClass: served.licenseClass,
+    substituted: served.substituted,
+    cacheHit,
+    consume: async (onDelta) => {
+      let text = "";
+      for (const piece of pending) {
+        text += piece;
+        onDelta(piece);
+      }
+      pending.length = 0;
+      while (!cancelled) {
+        const n = await gen.next();
+        if (n.done) break;
+        if (n.value.finishReason) finishReason = n.value.finishReason;
+        if (n.value.inputTokens !== undefined) inputTokens = n.value.inputTokens;
+        if (n.value.outputTokens !== undefined) outputTokens = n.value.outputTokens;
+        if (n.value.text) {
+          text += n.value.text;
+          onDelta(n.value.text);
+        }
+      }
+      return resultOf(text, finishReason, inputTokens, outputTokens, cacheHit, path, served);
+    },
+    cancel: () => {
+      cancelled = true;
+      void gen.return(undefined);
+    },
+  };
+}
+
+async function viaGatewayStream(
+  env: Env,
+  target: Target,
+  messages: Message[],
+  meta: RequestMetadata,
+  maxTokens: number,
+  failures?: StepFailure[],
+): Promise<InferenceStream | null> {
+  providerScope({ scope: meta.scope, destination: "cloud" });
+  try {
+    const aigToken = await env.CF_AIG_TOKEN.get();
+    const res = await post(
+      `https://gateway.ai.cloudflare.com/v1/${env.CF_ACCOUNT_ID}/${env.CF_GATEWAY_ID}/compat/chat/completions`,
+      {
+        "cf-aig-authorization": `Bearer ${aigToken}`,
+        "cf-aig-metadata": JSON.stringify(buildMetadata(meta)),
+      },
+      `dynamic/${env.CF_ROUTE_NAME}`,
+      messages,
+      Math.min(maxTokens, DEFAULT_MAX_OUTPUT_TOKENS),
+      true,
+    );
+    if (!res.ok) {
+      const why = fromBody("ai-gateway", res.status, await res.text().catch(() => ""));
+      console.warn("gateway", res.status, why.code ?? "", why.message);
+      failures?.push(why);
+      return null;
+    }
+    const cacheHit = res.headers.get("cf-aig-cache-status") === "HIT";
+    const served = servedOf(res, target);
+    const ctype = res.headers.get("Content-Type") ?? "";
+    // An upstream that ignored `stream` and answered JSON is still an answer:
+    // turn it into a one-delta stream rather than failing the request.
+    if (ctype.includes("application/json") || !res.body) {
+      const out = await parse(res, target, cacheHit, "gateway");
+      if (out.text.trim()) return streamFromResult(out);
+      console.warn("gateway returned no text");
+      failures?.push({ step: "ai-gateway", status: res.status, message: "the model returned no text" });
+      return null;
+    }
+    const opened = await streamFromBody(res.body, cacheHit, "gateway", served);
+    if (opened) return opened;
+    console.warn("gateway returned no text");
+    failures?.push({ step: "ai-gateway", status: res.status, message: "the model returned no text" });
+  } catch (e) {
+    console.warn("gateway threw", String(e));
+    failures?.push(fromError("ai-gateway", e));
+  }
+  return null;
+}
+
+async function viaWorkersAIStream(
+  env: Env,
+  target: Target,
+  messages: Message[],
+  scope: Scope,
+  maxTokens: number,
+): Promise<InferenceStream> {
+  providerScope({ scope, destination: "cloud" });
+  const served = {
+    provider: "workers-ai",
+    model: WORKERS_AI_FALLBACK_MODEL,
+    requestedProvider: target.provider,
+    requestedModel: target.model,
+    licenseClass: resolveLicenseClass("workers-ai", WORKERS_AI_FALLBACK_MODEL),
+    substituted: true,
+  };
+  const input = {
+    messages,
+    reasoning_effort: REASONING_EFFORT,
+    stream: true,
+    ...(maxTokens < DEFAULT_MAX_OUTPUT_TOKENS ? { max_tokens: maxTokens } : {}),
+  };
+  const fb = (await env.AI.run(WORKERS_AI_FALLBACK_MODEL as never, input as never)) as
+    | ReadableStream<Uint8Array>
+    | WorkersAiOutput;
+
+  if (fb && typeof fb === 'object' && 'getReader' in fb) {
+    const opened = await streamFromBody(fb as ReadableStream<Uint8Array>, false, "workers-ai", served);
+    if (!opened) throw new Error("workers ai returned no text");
+    return opened;
+  }
+
+  const out = fb as WorkersAiOutput;
+  const text = workersAiText(out);
+  if (!text.trim()) throw new Error("workers ai returned no text");
+  return streamFromResult(
+    resultOf(text, "stop", out.usage?.prompt_tokens ?? 0, out.usage?.completion_tokens ?? 0, false, "workers-ai", served),
+  );
+}
+
+/**
+ * Streaming counterpart of `infer()`: same two-step degradation, same Rule 1
+ * check, same "no text is a failure". The first content delta is peeked
+ * before the stream is returned so a blank gateway answer still falls
+ * through to Workers AI.
+ */
+export async function inferStream(
+  env: Env,
+  target: Target,
+  messages: Message[],
+  meta: RequestMetadata,
+  maxTokens = DEFAULT_MAX_OUTPUT_TOKENS,
+): Promise<InferenceStream> {
+  const failures: StepFailure[] = [];
+  const first = await viaGatewayStream(env, target, messages, meta, maxTokens, failures);
+  if (first) return first;
+  try {
+    return await viaWorkersAIStream(env, target, messages, meta.scope, maxTokens);
+  } catch (e) {
+    if (e instanceof ScopeRefusal) throw e;
+    failures.push(fromError("workers-ai", e));
+    throw new InferenceFailed(failures);
+  }
 }

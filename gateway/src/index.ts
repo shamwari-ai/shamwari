@@ -9,7 +9,15 @@ import type { Capability, ScopeResolution } from './scope';
 import { OWN_INFORMATION_CODE, OWN_INFORMATION_NOTICE } from './personal';
 import { route, applyReach, isReach, policy, REACHES } from './router';
 import type { Reach } from './router';
-import { infer } from './gateway';
+import { infer, inferStream } from './gateway';
+import {
+  SSE_DONE,
+  chatChunk,
+  encodeSse,
+  jsonCompletionResponseToSse,
+  sseData,
+  sseResponse,
+} from './sse';
 import { ground } from './ground';
 import type { GroundResult } from './ground';
 import { extractiveAnswer, NO_SOURCE_MESSAGE } from './extractive';
@@ -131,6 +139,8 @@ interface ChatBody {
   own_information?: unknown;
   /** Platform-scope Agent Skills turned on for this conversation (src/skills.ts). */
   skills?: unknown;
+  /** `true` asks for an SSE token stream. Omitted or `false` is the JSON body this endpoint has always returned. */
+  stream?: unknown;
 }
 
 /** The response for a failed authentication, the same on every authenticated endpoint. */
@@ -466,10 +476,25 @@ const worker = {
     }
     const format: Format | undefined = isFormat(body.format) ? body.format : undefined;
 
+    if (body.stream !== undefined && typeof body.stream !== 'boolean') {
+      return json({ error: 'invalid_stream', allowed: [true, false] }, 400);
+    }
+    const wantStream = body.stream === true;
+
     const rawKey = req.headers.get('Idempotency-Key');
     if (rawKey !== null && !idem.KEY_PATTERN.test(rawKey)) {
       return json({ error: 'invalid_idempotency_key', pattern: idem.KEY_PATTERN.source }, 400);
     }
+
+    /** JSON assembled from a stream, for idempotent replay. Null when the answer is ordinary JSON. */
+    let assembledStream: Promise<string> | null = null;
+
+    const asWanted = async (res: Response): Promise<Response> => {
+      if (!wantStream || res.status !== 200) return res;
+      const text = await res.clone().text();
+      assembledStream = Promise.resolve(text);
+      return jsonCompletionResponseToSse(res);
+    };
 
     const produce = async (): Promise<Response> => {
       const requestId = crypto.randomUUID();
@@ -500,7 +525,7 @@ const worker = {
             },
           );
         }
-        return extractiveResponse(ctx, env, { ...rung, degraded: false });
+        return asWanted(extractiveResponse(ctx, env, { ...rung, degraded: false }));
       }
 
       // PERSONAL SCOPE, BY THE GATEWAY'S OWN RULES (owner decision, shamwari#291).
@@ -522,31 +547,46 @@ const worker = {
             },
           );
         }
-        return extractiveResponse(ctx, env, { ...rung, degraded: false });
+        return asWanted(extractiveResponse(ctx, env, { ...rung, degraded: false }));
       }
 
       const routed = applyReach(route(messages, body.model, env), reach, env);
       const target = routed.target;
+      const inferMessages = [
+        // Skills sit beside the constant prompt, never in place of it. Only reached when the
+        // request is not personal scope (the branch above returned the cited passage).
+        { role: 'system' as const, content: withSkills(g.systemPrompt, skills) },
+        ...messages.filter((m) => m.role !== 'system'),
+      ];
+      const inferMeta = {
+        tier: target.tier,
+        scope: decision.scope,
+        ownerEntityId: auth.ownerEntityId,
+        surface: env.SURFACE,
+        requestId,
+      };
       let result: Awaited<ReturnType<typeof infer>>;
+      let live: Awaited<ReturnType<typeof inferStream>> | null = null;
       try {
-        result = await infer(
-          env,
-          target,
-          [
-            // Skills sit beside the constant prompt, never in place of it. Only reached when the
-            // request is not personal scope (the branch above returned the cited passage).
-            { role: 'system', content: withSkills(g.systemPrompt, skills) },
-            ...messages.filter((m) => m.role !== 'system'),
-          ],
-          {
-            tier: target.tier,
-            scope: decision.scope,
-            ownerEntityId: auth.ownerEntityId,
-            surface: env.SURFACE,
-            requestId,
-          },
-          limits?.max_output_tokens,
-        );
+        if (wantStream) {
+          live = await inferStream(env, target, inferMessages, inferMeta, limits?.max_output_tokens);
+          result = {
+            text: live.first,
+            inputTokens: 0,
+            outputTokens: 0,
+            cacheHit: live.cacheHit,
+            provider: live.provider,
+            model: live.model,
+            requestedProvider: live.requestedProvider,
+            requestedModel: live.requestedModel,
+            licenseClass: live.licenseClass,
+            substituted: live.substituted,
+            path: live.path,
+            finishReason: 'stop',
+          };
+        } else {
+          result = await infer(env, target, inferMessages, inferMeta, limits?.max_output_tokens);
+        }
       } catch (e) {
         // Every inference path failed. With a Ground hit there is still a cited
         // answer to give; without one there is nothing honest to say, so the
@@ -566,180 +606,229 @@ const worker = {
           );
         }
         console.error('inference unavailable, answering from Ground', String(e));
-        return extractiveResponse(ctx, env, { ...rung, degraded: true });
+        return asWanted(extractiveResponse(ctx, env, { ...rung, degraded: true }));
       }
-      const latencyMs = Date.now() - started;
 
-      const now = new Date().toISOString();
-      const sink: SinkMessage[] = [
-        {
-          database: 'shamwari',
-          collection: 'conversations',
-          doc: {
-            ownerEntityId: auth.ownerEntityId,
-            ownerPersonId: auth.ownerPersonId,
-            requestId,
-            surfaceContext: env.SURFACE,
+      const finishGeneration = (served: typeof result) => {
+        const latencyMs = Date.now() - started;
+
+        const now = new Date().toISOString();
+        const sink: SinkMessage[] = [
+          {
+            database: 'shamwari',
+            collection: 'conversations',
+            doc: {
+              ownerEntityId: auth.ownerEntityId,
+              ownerPersonId: auth.ownerPersonId,
+              requestId,
+              surfaceContext: env.SURFACE,
+              scope: decision.scope,
+              language,
+              messages,
+              response: served.text,
+              citations: g.chunks.map((c) => ({
+                title: c.title,
+                heading: c.heading,
+                authority: c.authority,
+                url: c.source_url,
+                effectiveFrom: c.effective_from,
+              })),
+              teacherModel: `${served.provider}/${served.model}`,
+              // Resolved from the model that actually answered, not from the
+              // tier that was asked for. A dynamic route can substitute the
+              // model without a deploy, and the Workers AI fallback always
+              // does. See provenance.ts.
+              licenseClass: served.licenseClass,
+              requestedModel: `${served.requestedProvider}/${served.requestedModel}`,
+              modelSubstituted: served.substituted,
+              tier: target.tier,
+              reach: reach ?? null,
+              grounded: g.hit,
+              // Two independent gates, and a row needs both.
+              //
+              // licenseClass gates the teacher model's terms. This gates the
+              // user's: a personal-scope exchange is the user's own pod data and
+              // is never Mind training material, whatever licence the teacher
+              // model carries. Core rejects that combination outright.
+              //
+              // The licenceClass half is here too because the pipeline reads
+              // trainingEligible, and a restricted row that is merely *labelled*
+              // restricted while still flagged eligible relies on every future
+              // reader joining the two fields correctly.
+              //
+              // Channel traffic (SMS, USSD) is never trainable. It arrives from
+              // people who have not been asked, in the channel where they are
+              // most likely to type something personal, so it is metered and
+              // nothing more until the owner decides on consent.
+              //
+              // And no caller is trainable without recorded consent: storing a
+              // conversation is not consent to train on it. Core refuses a
+              // trainable row that does not carry trainingConsent: true.
+              trainingConsent: auth.trainingConsent === true,
+              trainingEligible:
+                conversationTrainable(
+                  decision.scope,
+                  served.licenseClass,
+                  req.headers.has('X-Shamwari-Channel'),
+                  auth.keyType,
+                  ownInformation(decision, g).answered_without_own_information,
+                  auth.trainingConsent === true,
+                ),
+              promoted: false,
+              lastMessageAt: now,
+              createdAt: now,
+            },
+          },
+          {
+            database: 'platform',
+            collection: 'usageEvents',
+            doc: {
+              ownerEntityId: auth.ownerEntityId,
+              apiKeyId: auth.apiKeyId,
+              requestId,
+              billingPeriod: billingPeriod(),
+              // A label, not content: lets the metering side report spend by scope.
+              scope: decision.scope,
+              tier: target.tier,
+              reach: reach ?? null,
+              reachClamped: routed.clamped,
+              routedTier: routed.routedTier,
+              provider: served.provider,
+              model: served.model,
+              requestedProvider: served.requestedProvider,
+              requestedModel: served.requestedModel,
+              modelSubstituted: served.substituted,
+              licenseClass: served.licenseClass,
+              inputTokens: served.inputTokens,
+              outputTokens: served.outputTokens,
+              // An estimate from a versioned table, never billing-grade; null
+              // when the model that served is not priced.
+              costUsdEstimate: estimateCostUsd(
+                `${served.provider}/${served.model}`,
+                served.inputTokens,
+                served.outputTokens,
+              ),
+              priceTableVersion: PRICE_TABLE_VERSION,
+              cacheHit: served.cacheHit,
+              groundHit: g.hit,
+              inferencePath: served.path,
+              latencyMs,
+              createdAt: now,
+            },
+          },
+        ];
+
+        // The web chat (X-Shamwari-Channel: pwa) keeps no content on the server
+        // (owner decision, 2026-10-31): no conversation document, so no message or
+        // answer text is stored and nothing from it can become training material.
+        // What remains is the usage event, which already carries the request id,
+        // scope, model, token counts, path and time, and never any text.
+        if (isPwa(req)) {
+          for (let i = sink.length - 1; i >= 0; i--) if (sink[i]?.collection === 'conversations') sink.splice(i, 1);
+        }
+
+        // Usage goes to the meter, which may be the Servers API; everything
+        // else (conversations, messages) stays on the sink queue.
+        const meter = usageMeter(env);
+        // A queue refuses an empty batch, and the web chat keeps no conversation,
+        // so there can be nothing left for the sink queue after the usage events.
+        const queued = sink.filter((b) => b.collection !== 'usageEvents').map((b) => ({ body: b }));
+        ctx.waitUntil(
+          Promise.all([
+            queued.length > 0
+              ? env.SINK.sendBatch(queued).catch((e) => console.error('sink enqueue failed', String(e)))
+              : Promise.resolve(),
+            ...sink.filter((b) => b.collection === 'usageEvents').map((b) => meter.record(b.doc)),
+          ]),
+        );
+
+        return {
+          id: requestId,
+          model: `shamwari-${target.tier}`,
+          choices: [
+            {
+              index: 0,
+              message: { role: 'assistant', content: served.text },
+              finish_reason: served.finishReason,
+            },
+          ],
+          usage: {
+            prompt_tokens: served.inputTokens,
+            completion_tokens: served.outputTokens,
+            total_tokens: served.inputTokens + served.outputTokens,
+          },
+          shamwari: {
+            tier: target.tier,
+            reach: reach ?? null,
+            reach_clamped: routed.clamped,
+            truncated: served.finishReason === 'length',
             scope: decision.scope,
             language,
-            messages,
-            response: result.text,
-            citations: g.chunks.map((c) => ({
-              title: c.title,
-              heading: c.heading,
-              authority: c.authority,
-              url: c.source_url,
-              effectiveFrom: c.effective_from,
-            })),
-            teacherModel: `${result.provider}/${result.model}`,
-            // Resolved from the model that actually answered, not from the
-            // tier that was asked for. A dynamic route can substitute the
-            // model without a deploy, and the Workers AI fallback always
-            // does. See provenance.ts.
-            licenseClass: result.licenseClass,
-            requestedModel: `${result.requestedProvider}/${result.requestedModel}`,
-            modelSubstituted: result.substituted,
-            tier: target.tier,
-            reach: reach ?? null,
             grounded: g.hit,
-            // Two independent gates, and a row needs both.
-            //
-            // licenseClass gates the teacher model's terms. This gates the
-            // user's: a personal-scope exchange is the user's own pod data and
-            // is never Mind training material, whatever licence the teacher
-            // model carries. Core rejects that combination outright.
-            //
-            // The licenceClass half is here too because the pipeline reads
-            // trainingEligible, and a restricted row that is merely *labelled*
-            // restricted while still flagged eligible relies on every future
-            // reader joining the two fields correctly.
-            //
-            // Channel traffic (SMS, USSD) is never trainable. It arrives from
-            // people who have not been asked, in the channel where they are
-            // most likely to type something personal, so it is metered and
-            // nothing more until the owner decides on consent.
-            //
-            // And no caller is trainable without recorded consent: storing a
-            // conversation is not consent to train on it. Core refuses a
-            // trainable row that does not carry trainingConsent: true.
-            trainingConsent: auth.trainingConsent === true,
-            trainingEligible:
-              conversationTrainable(
-                decision.scope,
-                result.licenseClass,
-                req.headers.has('X-Shamwari-Channel'),
-                auth.keyType,
-                ownInformation(decision, g).answered_without_own_information,
-                auth.trainingConsent === true,
-              ),
-            promoted: false,
-            lastMessageAt: now,
-            createdAt: now,
+            ...ownInformation(decision, g),
+            cache_hit: served.cacheHit,
+            inference_path: served.path,
+            model_served: `${served.provider}/${served.model}`,
+            // Surfaced rather than buried in the usage event: a dynamic route
+            // substituting the model is otherwise invisible to the caller.
+            model_substituted: served.substituted,
+            latency_ms: latencyMs,
+            citations: citationsOf(g.chunks),
           },
-        },
-        {
-          database: 'platform',
-          collection: 'usageEvents',
-          doc: {
-            ownerEntityId: auth.ownerEntityId,
-            apiKeyId: auth.apiKeyId,
-            requestId,
-            billingPeriod: billingPeriod(),
-            // A label, not content: lets the metering side report spend by scope.
-            scope: decision.scope,
-            tier: target.tier,
-            reach: reach ?? null,
-            reachClamped: routed.clamped,
-            routedTier: routed.routedTier,
-            provider: result.provider,
-            model: result.model,
-            requestedProvider: result.requestedProvider,
-            requestedModel: result.requestedModel,
-            modelSubstituted: result.substituted,
-            licenseClass: result.licenseClass,
-            inputTokens: result.inputTokens,
-            outputTokens: result.outputTokens,
-            // An estimate from a versioned table, never billing-grade; null
-            // when the model that served is not priced.
-            costUsdEstimate: estimateCostUsd(
-              `${result.provider}/${result.model}`,
-              result.inputTokens,
-              result.outputTokens,
-            ),
-            priceTableVersion: PRICE_TABLE_VERSION,
-            cacheHit: result.cacheHit,
-            groundHit: g.hit,
-            inferencePath: result.path,
-            latencyMs,
-            createdAt: now,
-          },
-        },
-      ];
+        };
+      };
 
-      // The web chat (X-Shamwari-Channel: pwa) keeps no content on the server
-      // (owner decision, 2026-10-31): no conversation document, so no message or
-      // answer text is stored and nothing from it can become training material.
-      // What remains is the usage event, which already carries the request id,
-      // scope, model, token counts, path and time, and never any text.
-      if (isPwa(req)) {
-        for (let i = sink.length - 1; i >= 0; i--) if (sink[i]?.collection === 'conversations') sink.splice(i, 1);
+      if (live) {
+        const created = Math.floor(Date.now() / 1000);
+        const model = `shamwari-${target.tier}`;
+        let resolveAssembled: (body: string) => void = () => undefined;
+        assembledStream = new Promise<string>((resolve) => {
+          resolveAssembled = resolve;
+        });
+        const stream = new ReadableStream<Uint8Array>({
+          async start(controller) {
+            const send = (chunk: unknown) => controller.enqueue(encodeSse(sseData(chunk)));
+            send(chatChunk(requestId, model, created, { role: 'assistant', content: '' }, null));
+            try {
+              const served = await live.consume((piece) => {
+                send(chatChunk(requestId, model, created, { content: piece }, null));
+              });
+              const payload = finishGeneration(served);
+              send(
+                chatChunk(requestId, model, created, {}, served.finishReason, {
+                  usage: payload.usage,
+                  shamwari: payload.shamwari,
+                }),
+              );
+              controller.enqueue(encodeSse(SSE_DONE));
+              resolveAssembled(JSON.stringify(payload, null, 2));
+            } catch (e) {
+              live.cancel();
+              console.error('chat stream failed', requestId, String(e));
+              send({ error: { message: 'The answer stream ended before it finished.', type: 'server_error' } });
+              controller.enqueue(encodeSse(SSE_DONE));
+              resolveAssembled('');
+            } finally {
+              controller.close();
+            }
+          },
+          cancel() {
+            live.cancel();
+            resolveAssembled('');
+          },
+        });
+        return sseResponse(stream);
       }
 
-      // Usage goes to the meter, which may be the Servers API; everything
-      // else (conversations, messages) stays on the sink queue.
-      const meter = usageMeter(env);
-      // A queue refuses an empty batch, and the web chat keeps no conversation,
-      // so there can be nothing left for the sink queue after the usage events.
-      const queued = sink.filter((b) => b.collection !== 'usageEvents').map((b) => ({ body: b }));
-      ctx.waitUntil(
-        Promise.all([
-          queued.length > 0
-            ? env.SINK.sendBatch(queued).catch((e) => console.error('sink enqueue failed', String(e)))
-            : Promise.resolve(),
-          ...sink.filter((b) => b.collection === 'usageEvents').map((b) => meter.record(b.doc)),
-        ]),
-      );
-
-      return json({
-        id: requestId,
-        model: `shamwari-${target.tier}`,
-        choices: [
-          {
-            index: 0,
-            message: { role: 'assistant', content: result.text },
-            finish_reason: result.finishReason,
-          },
-        ],
-        usage: {
-          prompt_tokens: result.inputTokens,
-          completion_tokens: result.outputTokens,
-          total_tokens: result.inputTokens + result.outputTokens,
-        },
-        shamwari: {
-          tier: target.tier,
-          reach: reach ?? null,
-          reach_clamped: routed.clamped,
-          truncated: result.finishReason === 'length',
-          scope: decision.scope,
-          language,
-          grounded: g.hit,
-          ...ownInformation(decision, g),
-          cache_hit: result.cacheHit,
-          inference_path: result.path,
-          model_served: `${result.provider}/${result.model}`,
-          // Surfaced rather than buried in the usage event: a dynamic route
-          // substituting the model is otherwise invisible to the caller.
-          model_substituted: result.substituted,
-          latency_ms: latencyMs,
-          citations: citationsOf(g.chunks),
-        },
-      });
+      return json(finishGeneration(result));
     };
 
     // Compact is a shape, applied last, so both rungs and the replay agree.
     const shaped = async (): Promise<Response> => {
       const res = await produce();
       if (format !== 'compact' || res.status !== 200) return res;
+      // Compact is a JSON envelope for narrow channels. A stream stays SSE.
+      if ((res.headers.get('Content-Type') ?? '').includes('text/event-stream')) return res;
       return new Response(JSON.stringify(toCompact(await res.json(), reach === 'r0')), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
@@ -769,6 +858,7 @@ const worker = {
       mode: body.mode,
       reach: body.reach,
       format: body.format,
+      ...(wantStream ? { stream: true } : {}),
     });
     const begun = await idem.begin(env.AUTH_CACHE, k, fp);
     if (begun.state === 'conflict') {
@@ -783,10 +873,13 @@ const worker = {
     if (begun.state === 'replay') {
       // No quota check, no Ground, no inference, no usage event: a replay is
       // free, is not stored again, and is an answer the caller already earned.
-      return new Response(begun.body, {
+      const replay = new Response(begun.body, {
         status: begun.status,
         headers: { 'Content-Type': 'application/json', 'Idempotent-Replayed': 'true' },
       });
+      return wantStream && begun.status === 200
+        ? jsonCompletionResponseToSse(replay, { 'Idempotent-Replayed': 'true' })
+        : replay;
     }
 
     try {
@@ -797,18 +890,17 @@ const worker = {
       }
       const res = await shaped();
       if (res.status === 200) {
-        const text = await res.clone().text();
-        ctx.waitUntil(
+        const store = (text: string) =>
           worthStoring(text)
-            ? idem.complete(
-                env.AUTH_CACHE,
-                k,
-                fp,
-                { status: res.status, body: text },
-                decision.scope,
-              )
-            : idem.release(env.AUTH_CACHE, k),
-        );
+            ? idem.complete(env.AUTH_CACHE, k, fp, { status: res.status, body: text }, decision.scope)
+            : idem.release(env.AUTH_CACHE, k);
+        // A stream is not consumed until the caller reads it, so its assembled
+        // JSON is stored in waitUntil rather than awaited here (that would deadlock).
+        if (wantStream) ctx.waitUntil((assembledStream ?? Promise.resolve('')).then(store));
+        else {
+          const text = await res.clone().text();
+          ctx.waitUntil(store(text));
+        }
       } else {
         ctx.waitUntil(idem.release(env.AUTH_CACHE, k));
       }
