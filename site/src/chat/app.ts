@@ -13,6 +13,7 @@ import {
   renderError,
   renderPending,
   renderUser,
+  updatePendingText,
   updateUser,
   type ErrorActions,
   type QueueActions,
@@ -823,6 +824,10 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     const startedIn = epoch;
     inflight.add(m.id);
     syncBusy();
+    // Load the formatter while the answer is on its way, so the first tokens
+    // can be drawn formatted and a fresh thread does not wait on the fetch
+    // after the answer has already arrived (shamwari#423).
+    void loadMarkdown();
     let pending: HTMLElement | null = null;
     let slow: ReturnType<typeof setTimeout> | undefined;
     const stopper = new AbortController();
@@ -870,7 +875,13 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       let res: Awaited<ReturnType<typeof client.ask>> = withSkills
         ? await client.ask(
             { messages: contextFor(th, m), scope: m.scope === 'community' ? 'community' : GENERAL, ...withSkills },
-            { idempotencyKey: key, signal: stopper.signal },
+            {
+              idempotencyKey: key,
+              signal: stopper.signal,
+              onProgress: (text) => {
+                if (shown() && pending) updatePendingText(pending, text);
+              },
+            },
           )
         : { ok: false, error: { kind: 'offline', status: null, retryAfterSec: null, upgradeUrl: null } };
       // No credential could be obtained (the renewal failed on the network, say) for
@@ -1025,6 +1036,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     // would otherwise make the page look idle for a moment before the question is marked as on its way.
     setBusy('ask', true);
     try {
+      void loadMarkdown();
       const m: StoredMessage = { id: newId(), role: 'user', text: clean, at: Date.now(), scope: GENERAL, status: 'sent' };
       // The skills on in this chat go with the question, and with every retry of it. A personal one makes it personal scope;
       // if the skills cannot be read it is personal too (chat/skills.ts: it fails closed).

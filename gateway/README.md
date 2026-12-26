@@ -407,6 +407,17 @@ from `usageEvents`. Reach changes nothing about scope: r0 to r2 all hand text to
 a provider, so personal scope is still a 409 on every one of them. The clamped
 tier's `licenseClass` still comes from `router.ts`, never from the policy file.
 
+## Streaming
+
+`"stream": true` on `/v1/chat/completions` returns `Content-Type: text/event-stream`.
+Chunks are OpenAI `chat.completion.chunk` objects as `data: {...}\n\n`, and the
+stream ends with `data: [DONE]\n\n`. The last chunk carries `usage` and the
+same `shamwari` object as the JSON body. Tokens are forwarded from AI Gateway
+(or the Workers AI fallback) as they arrive. Omitting `stream`, or sending
+`false`, is the JSON body this endpoint has always returned. Errors before any
+token is produced stay JSON (401, 409, 429, 503). `/v1/responses` with
+`"stream": true` uses the Open Responses event sequence and the same `[DONE]`.
+
 ## Idempotent requests and the compact envelope
 
 Two opt-ins on `/v1/chat/completions` for callers on weak networks, where a
@@ -465,7 +476,7 @@ curl localhost:8787/v1/responses \
 router as on the chat endpoint. `metadata` (at most 16 string pairs) is checked
 and echoed, never stored. `truncation` (`auto` or `disabled`; nothing is
 truncated here), `tool_choice` `auto` or `none` with no tools, `store: false`,
-`stream: false`, `parallel_tool_calls`, `max_tool_calls`, `safety_identifier`
+`stream` (`true` or `false`), `parallel_tool_calls`, `max_tool_calls`, `safety_identifier`
 and `prompt_cache_key` are accepted and echoed. Shamwari's own request fields
 `scope`, `reach` and `mode` are forwarded exactly as on the chat endpoint: an
 explicit `"scope": "personal"` is the same 409.
@@ -488,9 +499,14 @@ response, the same object the chat endpoint returns (`citations`, `scope`,
 meaning. `output_text.annotations` stays empty, because a `url_citation` needs a
 character span and a URL, and Ground citations have no span and not always a URL.
 
+**Streaming.** `"stream": true` is accepted. The response is
+`Content-Type: text/event-stream`: Open Responses events (`response.created`,
+`response.output_text.delta`, `response.completed` or `response.incomplete`)
+and a terminal `data: [DONE]`. Errors before the stream starts stay JSON.
+`"stream": false` or omitting it is the JSON `ResponseResource` as before.
+
 **Refused, never silently dropped** (400, `invalid_request`,
-`code: "unsupported_parameter"` with the `param`): `stream: true` (the chat path
-does not stream; see "Not in this phase"), `background: true`,
+`code: "unsupported_parameter"` with the `param`): `background: true`,
 `previous_response_id` (the spec says a server MUST load it, and nothing is
 stored), `store: true`, `conversation`, any `tools`, a `tool_choice` of
 `required`, a named function or `allowed_tools` (the spec makes each a MUST the
@@ -573,6 +589,6 @@ When premium tier is added, `licenseClass` stays `restricted` in
 
 ## Not in this phase
 
-Streaming (on both `/v1/chat/completions` and `/v1/responses`), semantic caching, premium tier, self-serve billing, Shamwari Mind,
+Semantic caching, premium tier, self-serve billing, Shamwari Mind,
 `code.shamwari.ai` sandboxes. Meter usage now and invoice the first ten
 customers by hand — you want to be talking to them anyway.
