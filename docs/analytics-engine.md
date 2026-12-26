@@ -12,23 +12,23 @@ changed here.
 
 ## What is recorded
 
-| Field | Slot | Values |
-| --- | --- | --- |
-| route | index1, blob1 | `/health`, `/v1/models`, `/v1/ground/context`, `/v1/chat/completions`, `/v1/responses`, `/v1/channels/sms`, `/v1/channels/ussd`, or `other` |
-| model | blob2 | served model id, or `none` / `unknown` |
-| tier | blob3 | `economy`, `standard`, `premium`, `extractive`, `retrieval`, `none` |
-| status | blob4 | HTTP status as a string |
-| cache status | blob5 | `hit`, `miss`, `none` |
-| scope | blob6 | `platform`, `community`, `personal`, `none` |
-| inference path | blob7 | `gateway`, `workers-ai`, `extractive`, `mind`, `none` |
-| Ground | blob8 | `hit`, `miss`, `none` |
-| outcome | blob9 | `ok` or `error` (status ≥ 400) |
-| latency_ms | double1 | end-to-end milliseconds |
-| ttfb_ms | double2 | milliseconds until the Worker returned the response (headers; for SSE, time to first byte of the stream) |
-| input tokens | double3 | prompt tokens, or 0 |
-| output tokens | double4 | completion tokens, or 0 |
-| error | double5 | 1 when status ≥ 400, else 0 |
-| cache hit | double6 | 1 when cache status is `hit`, else 0 |
+| Field          | Slot          | Values                                                                                                                                      |
+| -------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| route          | index1, blob1 | `/health`, `/v1/models`, `/v1/ground/context`, `/v1/chat/completions`, `/v1/responses`, `/v1/channels/sms`, `/v1/channels/ussd`, or `other` |
+| model          | blob2         | served model id, or `none` / `unknown`                                                                                                      |
+| tier           | blob3         | `economy`, `standard`, `premium`, `extractive`, `retrieval`, `none`                                                                         |
+| status         | blob4         | HTTP status as a string                                                                                                                     |
+| cache status   | blob5         | `hit`, `miss`, `none`                                                                                                                       |
+| scope          | blob6         | `platform`, `community`, `personal`, `none`                                                                                                 |
+| inference path | blob7         | `gateway`, `workers-ai`, `extractive`, `mind`, `none`                                                                                       |
+| Ground         | blob8         | `hit`, `miss`, `none`                                                                                                                       |
+| outcome        | blob9         | `ok` or `error` (status ≥ 400)                                                                                                              |
+| latency_ms     | double1       | end-to-end milliseconds                                                                                                                     |
+| ttfb_ms        | double2       | milliseconds until the Worker returned the response (headers; for SSE, time to first byte of the stream)                                    |
+| input tokens   | double3       | prompt tokens, or 0                                                                                                                         |
+| output tokens  | double4       | completion tokens, or 0                                                                                                                     |
+| error          | double5       | 1 when status ≥ 400, else 0                                                                                                                 |
+| cache hit      | double6       | 1 when cache status is `hit`, else 0                                                                                                        |
 
 **Never stored:** prompt text, answer text, API keys, owner ids, emails,
 query strings, citation text.
