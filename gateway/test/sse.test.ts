@@ -33,6 +33,14 @@ describe('SSE framing', () => {
     expect(parseUpstreamDelta('not json')).toBeNull();
   });
 
+  it('reads streamed tool-call deltas', () => {
+    const calls = [{ index: 0, id: 'call_1', function: { name: 'write_file', arguments: '{' } }];
+    expect(parseUpstreamDelta(JSON.stringify({ choices: [{ delta: { tool_calls: calls } }] }))).toMatchObject({
+      text: '',
+      toolCalls: calls,
+    });
+  });
+
   it('turns a finished JSON completion into role, content, finish and [DONE]', () => {
     const sse = completionJsonToSse({
       id: 'abc',

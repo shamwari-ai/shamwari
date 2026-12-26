@@ -127,7 +127,9 @@ describe('streaming timeout does not break a live SSE body', () => {
     expect(seen).toBeInstanceOf(AbortSignal);
     expect(live.first).toBe('Hello');
     const chunks: string[] = [];
-    const consumed = live.consume((t) => chunks.push(t));
+    const consumed = live.consume((t) => {
+      if (t.text) chunks.push(t.text);
+    });
     streamController!.enqueue(
       encoder.encode(`data: ${JSON.stringify({ choices: [{ delta: { content: ' world' }, finish_reason: 'stop' }] })}\n\n`),
     );

@@ -430,6 +430,24 @@ same `shamwari` object as the JSON body. Tokens are forwarded from AI Gateway
 token is produced stay JSON (401, 409, 429, 503). `/v1/responses` with
 `"stream": true` uses the Open Responses event sequence and the same `[DONE]`.
 
+## Factory / agentic path
+
+Public chat stays grounded: Ground sets the system prompt, a caller system
+turn is dropped, and `tools` / `tool_choice` are refused with 403
+`agentic_scope_required`. The factory path (#429) is the same
+`POST /v1/chat/completions`, opened only when the data-scope gate has already
+chosen `platform` and the caller is authorised:
+
+- `X-Shamwari-Channel: factory` (the Factory Worker stamps this), or
+- an API key whose verify response lists `factory:run` or `agents:build`.
+
+On that path the gateway forwards `tools`, `tool_choice` and `stream`
+(including SSE `tool_calls` deltas), keeps the caller's system prompt rather
+than Ground's, still runs authentication, quota, `resolveScope` and the
+own-information rule first, and stores no conversation document. A question
+that needs the person's own information is still the extractive rung: no
+model, no tools. `/v1/responses` still refuses tools.
+
 ## Idempotent requests and the compact envelope
 
 Two opt-ins on `/v1/chat/completions` for callers on weak networks, where a
