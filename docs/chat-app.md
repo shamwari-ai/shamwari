@@ -388,7 +388,7 @@ a build with `PUBLIC_CHAT_SKILLS=false` leaves it out and Plugins goes back to a
   (`SKILL.md`; put it in a folder named after the skill, as the spec asks) and import (a `.md` file; one with fixable problems opens in
   the form, a field the spec does not allow is named and left out on save). Two skills cannot share a name.
 - **Three sources.** _Personal_: written in Lite (scope `personal`). _Platform_: published by Shamwari (scope `platform`, read-only;
-  `PLATFORM_SKILLS` in `chat/skills.ts` is empty until the owner decides which to publish). _Plugin_: imported from a SKILL.md file
+  `PLATFORM_SKILLS` in `chat/skills.ts` is loaded from the canonical `SKILL.md` files under `skills/`). _Plugin_: imported from a SKILL.md file
   (another tool's, or the person's own), with the scope chosen at import, `personal` unless the person picks the other option.
 - **Storage.** On the device: IndexedDB `skills` (database version 4), per person like the chats. Each skill is one self-contained
   record, `{ id, source, scope, skillMd, createdAt, updatedAt }`, where `skillMd` is the whole SKILL.md text and the source of truth,
@@ -411,7 +411,10 @@ a build with `PUBLIC_CHAT_SKILLS=false` leaves it out and Plugins goes back to a
 - **Languages.** Every new string is in `strings.ts`, `strings-sn.ts` and `strings-nd.ts`. The builder's words are English in the Shona
   and Ndebele files (the fallback those files already use for Plugins, Skills and MCP) except Cancel, Delete and Name, which reuse words the
   files already have. A native speaker should write the rest.
-- **Not built yet:** a Skills entry in the "+" menu; publishing platform skills; sync to the profile; skill resources beyond `SKILL.md`
+- **Published platform skills** (#435): `skills/zimbabwe-law-and-tax`, `skills/shona-ndebele-drafting` and
+  `skills/shamwari-api-and-opencode`. They appear in the Skills tab as "From Shamwari", can be turned on and exported, and cannot
+  be edited or deleted there. Tests: `site/test/app/platform-skills.test.ts`, `gateway/test/platform-skills.test.ts`.
+- **Not built yet:** a Skills entry in the "+" menu; sync to the profile; skill resources beyond `SKILL.md`
   (`scripts/`, `references/`, `assets/` are not read, and a skill's `allowed-tools` grants nothing: Lite runs no tools).
 - **Budget:** the first load went from 49,316 to about 50,800 bytes gzipped of the 51,200 R2 budget (the new English strings, the
   record type and the skill path in the send code); the builder and the SKILL.md reader load only when the Plugins section is opened.

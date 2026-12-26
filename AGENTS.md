@@ -43,6 +43,7 @@ Each rule has tests. Read them before touching the files they cover.
 | `db/`           | reference SQL and Mongo setup (not run by Core)             | SQL, JS                          |
 | `scripts/`      | `e2e.sh` (Worker against real Core) and generators          | bash                             |
 | `docs/`         | design notes, runbooks, decisions                           | Markdown                         |
+| `skills/`       | starter Agent Skills published in the chat Skills tab       | SKILL.md                         |
 | `integrations/` | entries prepared for outside catalogs (models.dev)          | TOML, SVG                        |
 
 ## Build and test
