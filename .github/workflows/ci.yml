@@ -66,12 +66,12 @@ jobs:
           {
             # The gateway's tests read some of the docs (the status and sign-in pages) and two files
             # from core/ (the usage-field list and main.py), so those count.
-            echo "gateway=$(hit '^(gateway/|core/|docs/)')"
+            echo "gateway=$(hit '^(gateway/|core/|docs/|skills/)')"
             # Core's end-to-end contract runs the gateway Worker against Core.
             echo "core=$(hit '^(core/|gateway/|scripts/|db/|\.github/workflows/deploy\.yml)')"
             echo "docs_site=$(hit '^docs-site/')"
-            echo "site=$(hit '^(site/|docs/)')"
-            echo "app=$(hit '^site/')"
+            echo "site=$(hit '^(site/|docs/|skills/)')"
+            echo "app=$(hit '^(site/|skills/)')"
             echo "mobile=$(hit '^mobile/')"
             echo "factory=$(hit '^factory/')"
           } >> "$GITHUB_OUTPUT"

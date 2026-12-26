@@ -192,7 +192,29 @@ test('edit, export as SKILL.md, and delete', async ({ page }) => {
   page.once('dialog', (d) => void d.accept());
   await item.getByRole('button', { name: 'Delete: short-answers' }).click();
   await expect(item).toHaveCount(0);
-  await expect(page.getByText('No skills yet. Write one, or import a SKILL.md file.')).toBeVisible();
+  await expect(page.locator('.skill-item', { hasText: 'zimbabwe-law-and-tax' })).toBeVisible();
+});
+
+test('published platform skills are listed, read-only, and sent with the question when turned on', async ({ page }) => {
+  const sent = chatRequests(page);
+  await openChat(page);
+  await openSkills(page);
+  const item = page.locator('.skill-item', { hasText: 'zimbabwe-law-and-tax' });
+  await expect(item).toBeVisible();
+  await expect(item.locator('.side-chip')).toHaveText('From Shamwari');
+  await expect(item.getByRole('button', { name: 'Edit: zimbabwe-law-and-tax' })).toHaveCount(0);
+  await expect(item.getByRole('button', { name: 'Delete: zimbabwe-law-and-tax' })).toHaveCount(0);
+  await item.getByRole('switch', { name: 'On in this chat: zimbabwe-law-and-tax' }).click();
+  await expect(page.locator('#skills-note')).toHaveText('Skills on in this chat: 1.');
+  await page.keyboard.press('Escape');
+  await ask(page, 'What does the Constitution say about equality?');
+  await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0]).not.toHaveProperty('own_information');
+  const skills = (sent[0] as { skills: { name: string; description: string; instructions: string }[] }).skills;
+  expect(skills).toHaveLength(1);
+  expect(skills[0]!.name).toBe('zimbabwe-law-and-tax');
+  expect(skills[0]!.description).toMatch(/Cite Zimbabwean law/);
+  expect(skills[0]!.instructions).toContain('Shamwari cites the instrument');
 });
 
 test('the Skills tab meets the Bundu floor: the list, and the builder open with an error showing', async ({ page }) => {
