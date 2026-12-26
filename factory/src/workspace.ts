@@ -1,5 +1,6 @@
 import { Files } from "@cloudflare/sandbox";
 import { DurableObject } from "cloudflare:workers";
+import { artifactsClientFromEnv } from "./artifacts";
 import { gatewayOrigin, type Env } from "./env";
 import type { OutboundProps } from "./outbound";
 import { INACTIVITY_TIMEOUT_MS, WorkspaceCore } from "./workspace-core";
@@ -35,11 +36,16 @@ export class FactoryWorkspace extends DurableObject<Env> {
       gatewayOrigin: gatewayOrigin(env),
       now: Date.now,
       wait: (ms) => scheduler.wait(ms),
+      artifacts: artifactsClientFromEnv(env),
     });
   }
 
   async fetch(request: Request): Promise<Response> {
     return this.core.fetch(request);
+  }
+
+  async setOwner(owner: string): Promise<void> {
+    this.core.setOwner(owner);
   }
 
   async setGatewayCredential(token: string, expiresAt: number): Promise<void> {

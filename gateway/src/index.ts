@@ -47,6 +47,8 @@ import type { AppliedSkill } from './skills';
 import { fromError, InferenceFailed, publicReasons } from './failure';
 import { boundMessages, MAX_MESSAGE_CHARS } from './limits';
 import { recordResponse } from './metrics';
+import { handleArtifacts, isArtifactsPath } from './artifacts-http';
+import { artifactsClientFromEnv } from './artifacts';
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body, null, 2), {
@@ -452,6 +454,7 @@ const worker = {
         service: 'shamwari-gateway',
         version: '1.0.0',
         mind: env.MIND_AVAILABLE === 'true',
+        artifacts: artifactsClientFromEnv(env).configured,
       });
     }
     // The model ids a caller may name (src/models.ts). Authenticated like the rest
@@ -460,6 +463,13 @@ const worker = {
       const authed = await authenticate(req, env);
       if (!authed.ok) return authFailure(authed);
       return json(modelList(env));
+    }
+    // Factory checkpoints and Ground corpus revisions (#431). Authenticated,
+    // not metered: listing costs nothing to serve. Platform-scope only.
+    if (isArtifactsPath(url.pathname)) {
+      const authed = await authenticate(req, env);
+      if (!authed.ok) return authFailure(authed);
+      return handleArtifacts(req, env, authed.auth);
     }
     if (url.pathname === '/v1/ground/context' && req.method === 'POST') {
       return groundContext(req, env, ctx);

@@ -198,6 +198,19 @@ describe("the OpenCode UI at the root of the hostname", () => {
   });
 });
 
+describe("Factory checkpoints", () => {
+  it("lists checkpoints without starting the container", async () => {
+    const f = fake();
+    f.core.setOwner("alice");
+    const r = await f.core.fetch(
+      new Request(`${ORIGIN}/checkpoints`, { method: "GET" }),
+    );
+    expect(r.status).toBe(200);
+    expect(await r.json()).toMatchObject({ configured: false, artifacts: [] });
+    expect(f.events.some((e) => e.kind === "start")).toBe(false);
+  });
+});
+
 describe("the gateway credential held for the Outbound entrypoint", () => {
   it("is handed out while valid and withheld once it lapses", async () => {
     const f = fake();

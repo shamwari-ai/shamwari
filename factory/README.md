@@ -47,6 +47,7 @@ browser ── https://factory.shamwari.ai/... ──▶ shamwari-factory Worker
 | `src/outbound.ts`       | the `Outbound` entrypoint every container request goes through                 |
 | `src/egress.ts`         | the allow-list and the credential injection, as pure rules                     |
 | `src/opencode.ts`       | OpenCode's configuration and environment                                       |
+| `src/artifacts.ts`      | Factory checkpoints and Ground revisions on Cloudflare Artifacts (#431)        |
 | `Dockerfile`            | the workspace image: Node, Git, ripgrep, OpenCode, `sandbox-shim`              |
 
 ```bash
@@ -60,8 +61,9 @@ unauthenticated access is refused and reaches no workspace; the allow-list
 refuses everything but the gateway's two inference paths and `github.com`; no
 credential is in the container's environment or configuration; one person
 cannot reach another's workspace; OpenCode's configuration uses only keys the
-pinned release reads and enables only the `shamwari` provider; and the
-configuration cannot switch anything on.
+pinned release reads and enables only the `shamwari` provider; the
+configuration cannot switch anything on; and checkpoint routes list empty
+when the Artifacts binding is absent (`docs/artifacts.md`).
 
 ## Versions and where they were checked (2026-11-18)
 

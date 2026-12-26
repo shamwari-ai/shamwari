@@ -1,3 +1,8 @@
+import {
+  artifactsClientFromEnv,
+  type ArtifactsClient,
+} from "./artifacts";
+import { handleFactoryCheckpoints } from "./artifacts-http";
 import { OPENCODE_ARGV, OPENCODE_PORT, CA_PATH, opencodeEnv } from "./opencode";
 
 /**
@@ -70,6 +75,7 @@ export interface WorkspaceDeps {
   gatewayOrigin: string;
   now(): number;
   wait(ms: number): Promise<void>;
+  artifacts?: ArtifactsClient;
 }
 
 interface StoredCredential {
@@ -80,8 +86,18 @@ interface StoredCredential {
 export class WorkspaceCore {
   private setup: Promise<void> | null = null;
   private serverReady = false;
+  private owner: string | null = null;
 
   constructor(private readonly d: WorkspaceDeps) {}
+
+  /** The verified WorkOS user id. Set by the Worker before checkpoint routes run. */
+  setOwner(owner: string): void {
+    this.owner = owner;
+  }
+
+  private artifacts(): ArtifactsClient {
+    return this.d.artifacts ?? artifactsClientFromEnv({});
+  }
 
   /** Set up each new container, and a running one after the Durable Object restarts. */
   ensureRunning(): Promise<void> {
@@ -170,6 +186,20 @@ export class WorkspaceCore {
    */
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
+    if (url.pathname === "/checkpoints" || url.pathname.startsWith("/checkpoints/")) {
+      if (!this.owner) {
+        return new Response(JSON.stringify({ error: "owner_required" }), {
+          status: 500,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      const handled = await handleFactoryCheckpoints(
+        request,
+        this.artifacts(),
+        this.owner,
+      );
+      if (handled) return handled;
+    }
     const accept = request.headers.get("Accept") ?? "";
     const page =
       request.method === "GET" &&

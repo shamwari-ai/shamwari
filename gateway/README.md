@@ -143,7 +143,15 @@ shape (`{"object": "list", "data": [{"id", "object": "model", "owned_by"}]}`),
 so OpenAI-compatible clients can discover them. It needs the same
 `Authorization: Bearer` credential as the chat endpoint and answers a bad key
 or an auth outage the same way (401, 403, 503), but it is not metered or
-quota-checked. It carries no CORS headers, like every endpoint but the chat one.
+quota-checked. It carries no CORS headers, like every endpoint but the chat
+and Artifacts tab ones.
+
+### Session artifacts: `GET /v1/artifacts`
+
+Factory build checkpoints and Ground corpus revisions (#431,
+`docs/artifacts.md`). Authenticated, not metered. Platform-scope only.
+When the optional `ARTIFACTS` binding is absent, lists are empty and writes
+answer 503.
 
 The list is derived in `src/models.ts`, not written down: the aliases in
 `model_aliases` whose tier has a model configured in `targets()` and is

@@ -1,3 +1,6 @@
+import type { ArtifactsBindingLike, ArtifactsClient } from './artifacts';
+import type { GitWriter } from './artifacts-git';
+
 export interface Env {
   AI: Ai;
   AUTH_CACHE: KVNamespace;
@@ -14,6 +17,14 @@ export interface Env {
   SHAMWARI_DOCS?: AiSearchInstance;
   /** Retrieval-only AI Search over public Bundu docs. Optional, same rules. */
   BUNDU_DOCS?: AiSearchInstance;
+  /**
+   * Optional Cloudflare Artifacts binding (#431). Absent until a namespace is
+   * provisioned; list endpoints then return an empty, unconfigured payload.
+   */
+  ARTIFACTS?: ArtifactsBindingLike;
+  /** Test-only override. Production never sets this. */
+  artifactsClient?: ArtifactsClient;
+  artifactsGit?: GitWriter;
 
   CF_ACCOUNT_ID: string;
   /** Secrets Store binding: the AI Gateway authentication token. Read with `.get()`. */

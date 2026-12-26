@@ -106,9 +106,11 @@ refuses `tools`. Owner steps that remain:
 - **Sleep after 15 idle minutes** (`setInactivityTimeout`). A sleeping
   workspace costs nothing; a new one starts on the next request.
 - **Files go with the container.** A workspace that sleeps loses its clone and
-  any work not pushed. Snapshots (free during their beta) or a bucket mount are
-  the follow-up if that matters to users; pushing to GitHub is the answer
-  today.
+  any work not pushed. Platform-scope checkpoints on Cloudflare Artifacts
+  (`docs/artifacts.md`, #431) are the snapshot path: `POST /checkpoints` on
+  the workspace, listed later by the Artifacts tab. The Artifacts binding
+  stays optional until a namespace is provisioned. Pushing to GitHub is
+  still available.
 - **Cost per active hour** at Cloudflare's published rates (13 Nov 2026):
   about $0.036 memory + $0.002 disk + CPU used (at most $0.036 for the half
   vCPU), so $0.04 to $0.08, beyond the Workers Paid plan's included usage.

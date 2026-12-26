@@ -22,6 +22,7 @@ import {
 /** What the router needs from a workspace Durable Object stub. */
 export interface WorkspaceStub {
   setGatewayCredential(token: string, expiresAt: number): Promise<void>;
+  setOwner(owner: string): Promise<void>;
   fetch(req: Request): Promise<Response>;
 }
 
@@ -102,6 +103,7 @@ export async function route(req: Request, deps: RouterDeps): Promise<Response> {
   const stub = deps.workspace(workspaceName(identity.userId));
   let res: Response;
   try {
+    await stub.setOwner(identity.userId);
     await stub.setGatewayCredential(identity.accessToken, identity.expiresAt);
     res = await stub.fetch(forwardable(req));
   } catch (err) {

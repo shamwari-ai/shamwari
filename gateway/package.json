@@ -20,6 +20,7 @@
     "wrangler": "^4.176.0"
   },
   "dependencies": {
+    "isomorphic-git": "1.45.16",
     "jose": "^6.3.1"
   }
 }
