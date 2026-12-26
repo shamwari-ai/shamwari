@@ -137,6 +137,63 @@ Claude Code — a coding agent working here starts with a real map of the
 codebase instead of grepping cold. If you use a different agent, `graft
 init --agents <yours>` wires it in.
 
+## Official plugin and MCP servers
+
+The repository is the Shamwari plugin. Manifests live in
+[`.cursor-plugin/plugin.json`](./.cursor-plugin/plugin.json) and
+[`.claude-plugin/plugin.json`](./.claude-plugin/plugin.json). Skills load
+from [`skills/`](./skills/). MCP servers are the seven first-party
+endpoints:
+
+| Server          | URL                              | Auth  |
+| --------------- | -------------------------------- | ----- |
+| Kweli           | `https://kweli.mukoko.com/mcp`   | none  |
+| Mukoko News     | `https://news.mukoko.com/mcp`    | none  |
+| Mukoko Weather  | `https://weather.mukoko.com/mcp` | none  |
+| Mukoko Events   | `https://events.mukoko.com/mcp`  | OAuth |
+| Mzizi           | `https://mcp.mzizi.dev/mcp`      | none  |
+| Shamwari Docs   | `https://docs.shamwari.ai/mcp`   | none  |
+| Shamwari GitHub | `https://github.shamwari.ai/mcp` | OAuth |
+
+Validate the manifests with `node scripts/validate-plugin.mjs`.
+
+### Cursor
+
+1. Open **Customize → Plugins**.
+2. Add a marketplace from `https://github.com/shamwari-ai/shamwari`, or
+   import this repository.
+3. Install the `shamwari` plugin.
+
+For a local checkout, copy or symlink the repo into
+`~/.cursor/plugins/local/shamwari` and reload the window.
+
+### Claude Code
+
+```
+/plugin marketplace add shamwari-ai/shamwari
+/plugin install shamwari@shamwari
+```
+
+Mukoko Events and Shamwari GitHub prompt for OAuth on first use.
+
+### OpenCode
+
+Install the skills from this repository, then add each MCP server:
+
+```bash
+npx skills add shamwari-ai/shamwari -a opencode -g
+
+opencode mcp add kweli --global --url https://kweli.mukoko.com/mcp
+opencode mcp add mukoko-news --global --url https://news.mukoko.com/mcp
+opencode mcp add mukoko-weather --global --url https://weather.mukoko.com/mcp
+opencode mcp add mukoko-events --global --url https://events.mukoko.com/mcp
+opencode mcp add mzizi --global --url https://mcp.mzizi.dev/mcp
+opencode mcp add shamwari-docs --global --url https://docs.shamwari.ai/mcp
+opencode mcp add shamwari-github --global --url https://github.shamwari.ai/mcp
+```
+
+If a server lists `needs authentication`, run `/mcps` and sign in.
+
 ## Ecosystem
 
 The monorepo is being broken up along the plan in `docs/repo-split.md`. Until
@@ -185,7 +242,10 @@ Questions before that? [hello@shamwari.ai](mailto:hello@shamwari.ai).
 ```
 AGENTS.md                      the two rules, build/test commands, branch and commit conventions
 LICENSE  NOTICE                Apache-2.0; third-party model and corpus terms
-.github/workflows/ci.yml       gateway types + tests, Core imports, secret scan
+.cursor-plugin/  .claude-plugin/  official plugin manifests for Cursor and Claude Code
+mcp.json  plugin.json          portable MCP list and Agent Plugins manifest
+skills/                        canonical Agent Skills and the @shamwari/skills package
+.github/workflows/ci.yml       gateway types + tests, Core imports, secret scan, plugin validation
 docs/architecture-and-gtm.md   product architecture + go-to-market
 docs/repo-split.md             proposal for breaking up this monorepo
 docs/desired-cloudflare-state.md  what should exist in the CF account

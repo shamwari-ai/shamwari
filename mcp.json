@@ -1,0 +1,33 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "kweli": {
+      "type": "streamable-http",
+      "url": "https://kweli.mukoko.com/mcp"
+    },
+    "mukoko-news": {
+      "type": "streamable-http",
+      "url": "https://news.mukoko.com/mcp"
+    },
+    "mukoko-weather": {
+      "type": "streamable-http",
+      "url": "https://weather.mukoko.com/mcp"
+    },
+    "mukoko-events": {
+      "type": "streamable-http",
+      "url": "https://events.mukoko.com/mcp"
+    },
+    "mzizi": {
+      "type": "streamable-http",
+      "url": "https://mcp.mzizi.dev/mcp"
+    },
+    "shamwari-docs": {
+      "type": "streamable-http",
+      "url": "https://docs.shamwari.ai/mcp"
+    },
+    "shamwari-github": {
+      "type": "streamable-http",
+      "url": "https://github.shamwari.ai/mcp"
+    }
+  }
+}

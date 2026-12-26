@@ -1,0 +1,32 @@
+{
+  "mcpServers": {
+    "kweli": {
+      "type": "http",
+      "url": "https://kweli.mukoko.com/mcp"
+    },
+    "mukoko-news": {
+      "type": "http",
+      "url": "https://news.mukoko.com/mcp"
+    },
+    "mukoko-weather": {
+      "type": "http",
+      "url": "https://weather.mukoko.com/mcp"
+    },
+    "mukoko-events": {
+      "type": "http",
+      "url": "https://events.mukoko.com/mcp"
+    },
+    "mzizi": {
+      "type": "http",
+      "url": "https://mcp.mzizi.dev/mcp"
+    },
+    "shamwari-docs": {
+      "type": "http",
+      "url": "https://docs.shamwari.ai/mcp"
+    },
+    "shamwari-github": {
+      "type": "http",
+      "url": "https://github.shamwari.ai/mcp"
+    }
+  }
+}
