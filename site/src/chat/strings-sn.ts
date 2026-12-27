@@ -92,6 +92,8 @@ export const sn: Strings = {
   navPlugins: 'Plugins',
   comingSoon: 'Kuchauya munguva pfupi',
   chatsEmpty: 'Hurukuro dzekare dzinoonekwa pano.',
+  // Storage recovery guidance remains in English until native review.
+  historyUnavailable: 'Saved chats may still be on this device but cannot all be loaded. Do not clear site data. Close other Shamwari tabs, save any open draft, and reopen here.',
   artifactsEmpty: 'Mhinduro dzaunochengeta dzinoonekwa pano.',
   pluginsTab: 'Plugins',
   skillsTab: 'Skills',

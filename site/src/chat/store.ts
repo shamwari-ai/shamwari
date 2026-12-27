@@ -127,6 +127,8 @@ export interface SkillRecord {
 }
 
 export interface Store {
+  /** Whether writes can survive closing this tab. Never assume an in-memory fallback is durable. */
+  readonly durable: boolean;
   /** Let go of the database connection (a store that is no longer used). */
   close?(): void;
   list(): Promise<Thread[]>;
@@ -172,6 +174,7 @@ export function memoryStore(): Store {
   const files = new Map<string, StoredFile>();
   const skills = new Map<string, SkillRecord>();
   return {
+    durable: false,
     list: async () => [...threads.values()].sort((a, b) => b.updatedAt - a.updatedAt),
     put: async (t) => void threads.set(t.id, structuredClone(t)),
     remove: async (id) => void threads.delete(id),
@@ -240,23 +243,46 @@ export async function openStore(userKey: string | null = null): Promise<Store> {
   try {
     const db = await new Promise<IDBDatabase>((ok, no) => {
       const open = indexedDB.open(dbName(userKey), 5);
+      let blocked = false;
       open.onupgradeneeded = () => {
         // Version 2 adds projects and artifacts, version 3 the files (attachments), version 4 the skills, version 5 local tasks; existing records are preserved.
         for (const name of [TABLE, PROJECTS, ARTIFACTS, FILES, SKILLS, TASKS]) {
           if (!open.result.objectStoreNames.contains(name)) open.result.createObjectStore(name, { keyPath: 'id' });
         }
       };
-      open.onsuccess = () => ok(open.result);
+      open.onsuccess = () => {
+        // A blocked request may eventually succeed after the old tab closes. We already returned
+        // temporary storage; do not leak an unused connection that blocks a later upgrade.
+        if (blocked) open.result.close();
+        else ok(open.result);
+      };
       open.onerror = () => no(open.error);
-      open.onblocked = () => no(new Error('blocked'));
+      open.onblocked = () => {
+        blocked = true;
+        no(new Error('blocked'));
+      };
     });
+    let durable = true;
+    const close = () => {
+      durable = false;
+      db.close();
+    };
+    // Installed PWAs and multiple tabs can overlap releases. Yield the old connection so the
+    // new release can upgrade, rather than making its history appear empty.
+    db.onversionchange = close;
+    db.onclose = () => { durable = false; };
     const tx = (name: string, mode: IDBTransactionMode) => db.transaction(name, mode).objectStore(name);
+    const put = (name: string, value: unknown) =>
+      commitWrite(db, [name], (write) => { write.objectStore(name).put(value); });
+    const remove = (name: string, id: string) =>
+      commitWrite(db, [name], (write) => { write.objectStore(name).delete(id); });
     return {
-      close: () => db.close(),
+      get durable() { return durable; },
+      close,
       list: async () =>
         ((await wrap(tx(TABLE, 'readonly').getAll())) as Thread[]).sort((a, b) => b.updatedAt - a.updatedAt),
-      put: async (t) => void (await wrap(tx(TABLE, 'readwrite').put(t))),
-      remove: async (id) => void (await wrap(tx(TABLE, 'readwrite').delete(id))),
+      put: (t) => put(TABLE, t),
+      remove: (id) => remove(TABLE, id),
       clear: async () => {
         const names = [TABLE, PROJECTS, ARTIFACTS, FILES, TASKS];
         await commitWrite(db, names, (write) => {
@@ -273,16 +299,16 @@ export async function openStore(userKey: string | null = null): Promise<Store> {
       }),
       projects: async () =>
         ((await wrap(tx(PROJECTS, 'readonly').getAll())) as Project[]).sort((a, b) => b.updatedAt - a.updatedAt),
-      putProject: async (p) => void (await wrap(tx(PROJECTS, 'readwrite').put(p))),
-      removeProject: async (id) => void (await wrap(tx(PROJECTS, 'readwrite').delete(id))),
+      putProject: (p) => put(PROJECTS, p),
+      removeProject: (id) => remove(PROJECTS, id),
       artifacts: async () =>
         ((await wrap(tx(ARTIFACTS, 'readonly').getAll())) as Artifact[]).sort((a, b) => b.savedAt - a.savedAt),
-      putArtifact: async (a) => void (await wrap(tx(ARTIFACTS, 'readwrite').put(a))),
-      removeArtifact: async (id) => void (await wrap(tx(ARTIFACTS, 'readwrite').delete(id))),
+      putArtifact: (a) => put(ARTIFACTS, a),
+      removeArtifact: (id) => remove(ARTIFACTS, id),
       files: async () => (await wrap(tx(FILES, 'readonly').getAll())) as StoredFile[],
-      putFile: async (f) => void (await wrap(tx(FILES, 'readwrite').put(f))),
+      putFile: (f) => put(FILES, f),
       getFile: async (id) => (await wrap(tx(FILES, 'readonly').get(id))) as StoredFile | undefined,
-      removeFile: async (id) => void (await wrap(tx(FILES, 'readwrite').delete(id))),
+      removeFile: (id) => remove(FILES, id),
       // One transaction and a cursor: the files are not all read into memory to find one chat's.
       removeFilesOf: (threadId) =>
         new Promise<void>((ok, no) => {
@@ -299,8 +325,8 @@ export async function openStore(userKey: string | null = null): Promise<Store> {
         }),
       skills: async () =>
         ((await wrap(tx(SKILLS, 'readonly').getAll())) as SkillRecord[]).sort((a, b) => b.updatedAt - a.updatedAt),
-      putSkill: async (k) => void (await wrap(tx(SKILLS, 'readwrite').put(k))),
-      removeSkill: async (id) => void (await wrap(tx(SKILLS, 'readwrite').delete(id))),
+      putSkill: (k) => put(SKILLS, k),
+      removeSkill: (id) => remove(SKILLS, id),
     };
   } catch {
     return memoryStore();
@@ -317,10 +343,13 @@ export interface SwitchableStore extends Store {
   readonly key: string | null;
   /** Counts every switch. A read that began under an older number belongs to someone else's store and must be dropped. */
   readonly generation: number;
+  /** A legacy move is incomplete; history may exist in the original store. */
+  readonly adoptionPending: boolean;
   switchTo(userKey: string | null, adopt?: boolean): Promise<void>;
 }
 
 const ADOPTED = 'shamwari.chat.adopted';
+const ADOPTION_OWNER = 'shamwari.chat.adoptionOwner';
 const adopted = (): boolean => {
   try {
     return localStorage.getItem(ADOPTED) === '1';
@@ -328,11 +357,24 @@ const adopted = (): boolean => {
     return true; // cannot tell: do not copy anything between people
   }
 };
-const markAdopted = (): void => {
+// Claim the legacy move for the first authenticated account before copying any records.
+// If a write fails, another account must not inherit the same legacy history.
+const claimAdoption = (key: string): boolean => {
+  try {
+    const owner = localStorage.getItem(ADOPTION_OWNER);
+    if (owner && owner !== key) return false;
+    localStorage.setItem(ADOPTION_OWNER, key);
+    return localStorage.getItem(ADOPTION_OWNER) === key;
+  } catch {
+    return false;
+  }
+};
+const markAdopted = (): boolean => {
   try {
     localStorage.setItem(ADOPTED, '1');
+    return localStorage.getItem(ADOPTED) === '1';
   } catch {
-    /* adopted() then reads as true */
+    return false;
   }
 };
 
@@ -340,8 +382,11 @@ export async function openSwitchableStore(initialKey: string | null): Promise<Sw
   let current = await openStore(initialKey);
   let key = initialKey;
   let generation = 0;
+  let adoptionPending = false;
   const delegate = <K extends keyof Store>(name: K): Store[K] => ((...a: unknown[]) => (current[name] as (...x: unknown[]) => unknown)(...a)) as Store[K];
   return {
+    get durable() { return current.durable; },
+    get adoptionPending() { return adoptionPending; },
     get key() {
       return key;
     },
@@ -373,22 +418,31 @@ export async function openSwitchableStore(initialKey: string | null): Promise<Sw
       if (next === key) return;
       const from = current;
       const to = await openStore(next);
-      // Adoption happens ONCE per device. The flag is set the moment the copy has succeeded, before the unowned store is
-      // cleared: if the clear then fails, the next person to sign in still does not adopt what is left, so one person's chats
-      // are never copied to another. (What is left is cleared again, below, the next time round.)
-      if (adopt && key === null && !adopted()) {
-        for (const t of await from.list()) await to.put(t);
-        for (const p of await from.projects()) await to.putProject(p);
-        for (const t of await from.tasks()) await to.putTask(t);
-        for (const a of await from.artifacts()) await to.putArtifact(a);
-        for (const f of await from.files()) await to.putFile(f);
-        for (const k of await from.skills()) await to.putSkill(k);
-        markAdopted();
-      }
-      if (key === null && adopted()) {
-        await from.clear().catch(() => undefined);
-        // The unowned store's skills moved with its chats: nothing of them is left for the next person.
-        for (const k of await from.skills().catch(() => [] as SkillRecord[])) await from.removeSkill(k.id).catch(() => undefined);
+      adoptionPending = false;
+      // Never copy a legacy store into a temporary destination or mark an unread
+      // source as migrated. Retain the original on failure; switching accounts
+      // must never expose it to a different signed-in account.
+      if (adopt && next !== null && key === null && !adopted() && claimAdoption(next)) {
+        adoptionPending = true;
+        if (from.durable && to.durable) {
+          try {
+            for (const t of await from.list()) await to.put(t);
+            for (const p of await from.projects()) await to.putProject(p);
+            for (const t of await from.tasks()) await to.putTask(t);
+            for (const a of await from.artifacts()) await to.putArtifact(a);
+            for (const f of await from.files()) await to.putFile(f);
+            for (const k of await from.skills()) await to.putSkill(k);
+            if (from.durable && to.durable && markAdopted()) {
+              // Every copy has committed before this point. Only this successful
+              // migration may clear the source; an old flag alone is not proof.
+              await from.clear();
+              for (const k of await from.skills()) await from.removeSkill(k.id);
+              adoptionPending = false;
+            }
+          } catch {
+            // Keep the source for recovery. The claim prevents another account from adopting it.
+          }
+        }
       }
       generation += 1;
       current = to;
