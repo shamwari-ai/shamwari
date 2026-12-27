@@ -81,7 +81,8 @@ export function parseAnswer(body: unknown): Answer | null {
   const text = str(b.choices?.[0]?.message?.content);
   const meta = asObject(b.shamwari);
   if (!text || typeof b.id !== 'string') return null;
-  const scope = meta.scope === 'personal' || meta.scope === 'community' ? meta.scope : 'platform';
+  const scope = meta.scope;
+  if (scope !== 'personal' && scope !== 'community' && scope !== 'platform') return null;
   return {
     id: b.id,
     text,
