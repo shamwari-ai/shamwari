@@ -19,9 +19,9 @@ import {
   type ErrorActions,
   type QueueActions,
 } from './render';
-import { newId, openSwitchableStore, titleOf, type Artifact, type Project, type StoredMessage, type Thread } from './store';
+import { contextFor, newId, openSwitchableStore, titleOf, type Artifact, type Project, type StoredMessage, type Thread } from './store';
 import { LANGUAGES, isLanguage, loadStrings } from './strings';
-import type { AskErrorKind, ChatMessage, Scope } from './types';
+import type { AskErrorKind, Scope } from './types';
 import { setBusy } from './busy';
 import { applyTheme } from './theme';
 import type { AuthMode } from './auth-mode';
@@ -837,22 +837,6 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   };
 
   // ---- asking --------------------------------------------------------------
-  const contextFor = (th: Thread, target: StoredMessage): ChatMessage[] => {
-    const out: ChatMessage[] = [];
-    // A question asked with a personal skill on is personal scope, and so is its answer: neither travels as context with a
-    // question that is not (Rule 1). With one that is, nothing goes to a model anyway.
-    let personal = false;
-    for (const m of th.messages) {
-      if (m === target) break;
-      if (m.role === 'user') personal = !!m.ownInformation && !target.ownInformation;
-      if (personal) continue;
-      if (m.role === 'assistant') out.push({ role: 'assistant', content: m.text });
-      else if (!m.error && m.status !== 'queued' && m.status !== 'local') out.push({ role: 'user', content: m.text });
-    }
-    out.push({ role: 'user', content: target.text });
-    return out.slice(-(saveData() ? CONTEXT_SAVER : CONTEXT));
-  };
-
   /**
    * Send one question and record what came back. Works on any thread, because a
    * question queued offline is delivered even if the person has since started a
@@ -935,7 +919,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
           : {};
       let res: Awaited<ReturnType<typeof client.ask>> = withSkills
         ? await client.ask(
-            { messages: contextFor(th, m), scope: m.scope === 'community' ? 'community' : GENERAL, ...withSkills },
+            { messages: contextFor(th.messages, m, saveData() ? CONTEXT_SAVER : CONTEXT), scope: m.scope === 'community' ? 'community' : GENERAL, ...withSkills },
             {
               idempotencyKey: key,
               signal: stopper.signal,

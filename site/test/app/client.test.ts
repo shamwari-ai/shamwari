@@ -210,9 +210,11 @@ describe('parsing', () => {
     expect(parseAnswer({ id: 'x', choices: [{ message: { content: '' } }] })).toBeNull();
   });
 
-  it('never invents the personal scope', () => {
-    const a = parseAnswer({ id: 'x', choices: [{ message: { content: 'hi' } }], shamwari: { scope: 'weird' } });
-    expect(a?.scope).toBe('platform');
+  it('requires an explicit known answer scope', () => {
+    const answer = { id: 'x', choices: [{ message: { content: 'hi' } }] };
+    expect(parseAnswer(answer)).toBeNull();
+    expect(parseAnswer({ ...answer, shamwari: { scope: 'weird' } })).toBeNull();
+    expect(parseAnswer({ ...answer, shamwari: { scope: 'personal' } })?.scope).toBe('personal');
   });
 });
 

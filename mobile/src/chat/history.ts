@@ -32,9 +32,10 @@ export function contextFor(items: Item[], askId: string, question: string): Chat
   for (let i = 0; i < items.length; i++) {
     const it = items[i]!;
     if (it.kind === 'q' && it.id === askId) break;
-    if (it.kind !== 'q') continue;
+    if (it.kind !== 'q' || it.ownInformation) continue;
     const next = items[i + 1];
-    if (next?.kind === 'a') {
+    // The answer's scope comes from the gateway, not the scope requested.
+    if (next?.kind === 'a' && (next.answer.scope === 'platform' || next.answer.scope === 'community')) {
       out.push({ role: 'user', content: it.text });
       out.push({ role: 'assistant', content: next.answer.text });
     }

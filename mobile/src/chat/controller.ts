@@ -16,7 +16,7 @@ import { requestFields, type SkillRecord } from '../lib/skills';
  * Every outside thing (network, keystore, timers, ids) is a port, so a test supplies fakes.
  */
 export type Item =
-  | { kind: 'q'; id: string; text: string; pending: boolean }
+  | { kind: 'q'; id: string; text: string; pending: boolean; ownInformation?: true }
   | { kind: 'a'; id: string; answer: Answer }
   | { kind: 'note'; id: string; msg: MsgKey };
 
@@ -239,6 +239,12 @@ export class ChatController {
             // Fail closed: unread skills make the question personal (Rule 1).
             skillFields = { own_information: true };
           }
+        }
+        if (gen !== this.generation) break;
+        if (skillFields.own_information) {
+          this.setItems((items) => items.map((item) =>
+            item.kind === 'q' && item.id === ask.id ? { ...item, ownInformation: true as const } : item,
+          ));
         }
         const r = await this.p.ask(
           { messages: contextFor(this.state.items, ask.id, ask.question), scope: 'platform', ...skillFields },

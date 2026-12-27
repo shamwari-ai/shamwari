@@ -30,6 +30,20 @@ describe('contextFor', () => {
     ]);
   });
 
+  it('uses the confirmed scope and excludes explicitly personal turns', () => {
+    const items: Item[] = [
+      q('1', 'one'), a('1', 'A1'),
+      q('2', 'two'), { kind: 'a', id: '2:a', answer: { ...answer('A2'), scope: 'personal' } },
+      { kind: 'q', id: '3', text: 'three', pending: false, ownInformation: true }, a('3', 'A3'),
+      q('4', 'now', true),
+    ];
+    expect(contextFor(items, '4', 'now')).toEqual([
+      { role: 'user', content: 'one' },
+      { role: 'assistant', content: 'A1' },
+      { role: 'user', content: 'now' },
+    ]);
+  });
+
   it('keeps only the last N messages, including the current question', () => {
     const items: Item[] = [];
     for (let i = 1; i <= 5; i++) items.push(q(String(i), `q${i}`), a(String(i), `a${i}`));

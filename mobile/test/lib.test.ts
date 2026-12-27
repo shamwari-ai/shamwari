@@ -56,6 +56,11 @@ describe('client contract', () => {
     expect(JSON.parse(seen!.body).scope).toBe('community'); // sent as declared, never rewritten
     expect(r.ok && r.value.citations[0]).toMatchObject({ title: 'Constitution', url: null });
   });
+  it('does not accept an answer with an unknown scope', async () => {
+    const c = createClient({ baseUrl: 'https://x.test', getKey: () => 'k',
+      fetch: (async () => new Response(JSON.stringify({ ...body, shamwari: { scope: 'unknown' } }))) as unknown as typeof fetch });
+    expect((await c.ask({ messages: [{ role: 'user', content: 'q' }] })).ok).toBe(false);
+  });
   it('refuses personal scope locally: no network call, no downgrade (Rule 1)', async () => {
     let calls = 0;
     const c = createClient({ baseUrl: 'https://x.test', getKey: () => 'k', fetch: (async () => { calls++; return new Response('{}'); }) as unknown as typeof fetch });
