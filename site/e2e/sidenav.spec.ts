@@ -31,19 +31,22 @@ test('each section opens its own list, aria-current follows, and the other lists
   await openChat(page);
   await makeProject(page, 'Harvest'); // opens Projects
   await expect(page.locator('[data-panel="projects"]')).toBeVisible();
-  await expect(page.locator('[data-panel="chat"]')).toHaveJSProperty('hidden', true);
+  await expect(page.locator('[data-panel="chat"]')).toHaveJSProperty('hidden', false);
   await expect(nav(page).getByRole('button', { name: 'Projects' })).toHaveAttribute('aria-current', 'page');
   await expect(nav(page).getByRole('button', { name: 'Chat' })).not.toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('#chat-sidebar :is(#projects, #artifacts)')).toHaveCount(0);
+  await expect(page).toHaveURL(/#projects$/);
   await expect(page.getByText('Harvest (0)')).toBeVisible(); // the existing projects, reused
 
   await openSection(page, 'Artifacts');
   await expect(page.locator('[data-panel="artifacts"]')).toBeVisible();
+  await expect(page).toHaveURL(/#artifacts$/);
   await expect(page.getByText('Answers you save appear here.')).toBeVisible(); // honest empty state
 
   await openSection(page, 'Chat');
   // (The Chat list is empty on a fresh device, so it has no size to see: check the panel itself.)
   await expect(page.locator('[data-panel="chat"]')).toHaveJSProperty('hidden', false);
-  await expect(page.locator('[data-panel]:not([hidden])')).toHaveCount(1);
+  await expect(page.locator('main > [data-panel]:not([hidden])')).toHaveCount(0);
 });
 
 test('Plugins opens on Skills; Plugins and MCP say there is nothing; the scripts load only then and nothing is sent', async ({ page }) => {
