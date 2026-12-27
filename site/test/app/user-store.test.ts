@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { memoryStore } from '../../src/chat/store';
+import { contextFor, memoryStore, type StoredMessage } from '../../src/chat/store';
 import { subjectOf, userKeyOf } from '../../src/chat/user';
 
 const jwtWith = (claims: object) => `h.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.s`;
@@ -33,5 +33,27 @@ describe('the in-memory store used when IndexedDB is unavailable', () => {
     expect((await s.list()).map((t) => t.id)).toEqual(['t1']);
     await s.clear();
     expect(await s.list()).toEqual([]);
+  });
+});
+
+describe('scope-aware inference context', () => {
+  it('includes only completed turns with explicit non-personal scope', () => {
+    const question = (id: string, ownInformation?: true): StoredMessage => ({ id, role: 'user', text: id, at: 1, ownInformation });
+    const reply = (id: string, scope: 'platform' | 'community' | 'personal'): StoredMessage => ({
+      id, role: 'assistant', text: id, at: 1,
+      answer: { id, text: id, scope, language: null, grounded: true, truncated: false, inferencePath: 'gateway', degraded: false, modelServed: null, citations: [] },
+    });
+    const target = question('now');
+    expect(contextFor([
+      question('a'), reply('A', 'platform'),
+      question('b'), reply('B', 'personal'),
+      question('c', true), reply('C', 'platform'),
+      question('unanswered'),
+      target,
+    ], target, 6)).toEqual([
+      { role: 'user', content: 'a' },
+      { role: 'assistant', content: 'A' },
+      { role: 'user', content: 'now' },
+    ]);
   });
 });
