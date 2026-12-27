@@ -448,12 +448,26 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   // ---- the drawer's sections: Chat, Projects, Artifacts, Plugins ------------------------------------------
   type Section = 'chat' | 'projects' | 'artifacts' | 'plugins';
   let pluginsLoaded = false;
-  const showSection = (name: Section) => {
+  const showSection = (name: Section, updateHistory = true) => {
+    if (updateHistory && (name === 'plugins' || location.hash === '#plugins')) {
+      const url = new URL(location.href);
+      url.hash = name === 'plugins' ? 'plugins' : '';
+      if (url.href !== location.href) history.pushState(null, '', url);
+    }
     document.querySelectorAll<HTMLElement>('[data-panel]').forEach((p) => (p.hidden = p.dataset.panel !== name));
     document.querySelectorAll<HTMLElement>('[data-section]').forEach((b) => {
       if (b.dataset.section === name) b.setAttribute('aria-current', 'page');
       else b.removeAttribute('aria-current');
     });
+    document.querySelectorAll<HTMLAnchorElement>('[data-slot="bottom-nav-item"]').forEach((link) => {
+      const current = link.hash === '#' + name;
+      if (current) link.setAttribute('aria-current', 'page');
+      else link.removeAttribute('aria-current');
+    });
+    if (name === 'plugins') {
+      closeDrawer();
+      document.getElementById('plugins-heading')?.focus({ preventScroll: true });
+    }
     if (name === 'plugins' && !pluginsLoaded) {
       pluginsLoaded = true;
       // Loaded on first use: the chat's first load does not carry the tabs or the skill builder.
@@ -473,15 +487,23 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     }
   };
   document.querySelectorAll<HTMLElement>('[data-section]').forEach((b) => b.addEventListener('click', () => showSection(b.dataset.section as Section)));
-  // Mzizi's shared BottomNav uses links. These fragments select existing local panels,
-  // not a page reload; the sidebar remains the single renderer for those sections.
+  const syncPluginsLocation = () => {
+    const panel = document.getElementById('plugins');
+    if (!panel || !document.querySelector('[data-section="plugins"]')) return;
+    if (location.hash === '#plugins') showSection('plugins', false);
+    else if (!panel.hidden) showSection('chat', false);
+  };
+  window.addEventListener('hashchange', syncPluginsLocation);
+  window.addEventListener('popstate', syncPluginsLocation);
+  syncPluginsLocation();
   const mobileNav = document.querySelector<HTMLElement>('[data-slot="mzizi-bottom-nav"]');
   mobileNav?.setAttribute('data-i18n-attr', 'aria-label:sections');
   const mobileLabels = { chat: 'navChat', projects: 'projects', artifacts: 'artifacts', plugins: 'navPlugins', settings: 'settings' };
   mobileNav?.querySelectorAll<HTMLAnchorElement>('a[data-slot="bottom-nav-item"]').forEach((link) => {
     const name = link.hash.slice(1).replace('settings-dialog', 'settings') as keyof typeof mobileLabels;
     link.querySelector('[data-slot="bottom-nav-label"]')?.setAttribute('data-i18n', mobileLabels[name]);
-    if (name !== 'chat' && name !== 'settings') {
+    if (name === 'plugins') link.setAttribute('aria-controls', 'plugins');
+    else if (name !== 'chat' && name !== 'settings') {
       link.setAttribute('aria-controls', 'chat-sidebar');
     }
     link.addEventListener('click', (event) => {
@@ -489,7 +511,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       input.blur();
       if (name === 'settings') { $('#open-settings').click(); return; }
       showSection(name);
-      if (name === 'chat') closeDrawer();
+      if (name === 'chat' || name === 'plugins') closeDrawer();
       else (drawer as HTMLElement & { showPopover(): void } | null)?.showPopover();
     });
   });
@@ -1635,6 +1657,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     offlineMode: () => offlineMode,
     openSection: (name: Section) => {
       showSection(name);
+      if (name === 'plugins') return;
       if (!matchMedia('(min-width: 64rem)').matches) (drawer as HTMLElement & { showPopover(): void } | null)?.showPopover();
       else if (document.documentElement.dataset.side === 'closed') sideToggle.click();
     },
