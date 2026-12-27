@@ -246,7 +246,7 @@ function renderAttachments(m: StoredMessage, s: Strings, files?: AttachmentActio
         'li',
         { class: 'attach-chip' },
         h('span', { class: 'attach-name' }, a.name),
-        h('span', { class: 'attach-meta' }, `${sizeLabel(a.size)} · ${s.attachKept}`),
+        h('span', { class: 'attach-meta' }, `${sizeLabel(a.size)} · ${s.attachKept} ${s.attachLocalOnly}`),
         files ? open : null,
       );
     }),

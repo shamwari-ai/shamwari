@@ -1,0 +1,14 @@
+---
+import BottomNav from '@bundu/ui/app/BottomNav.astro';
+import { en } from '../../src/chat/strings';
+const { showSkills } = Astro.props;
+const items = [
+  { href: '#chat', label: en.navChat, icon: 'message', current: true },
+  { href: '#projects', label: en.projects, icon: 'layers', current: false },
+  { href: '#artifacts', label: en.artifacts, icon: 'clipboard', current: false },
+  showSkills
+    ? { href: '#plugins', label: en.navPlugins, icon: 'grid', current: false }
+    : { href: '#settings-dialog', label: en.settings, icon: 'user', current: false },
+];
+---
+<BottomNav items={items} label={en.sections} />

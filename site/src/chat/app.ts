@@ -77,6 +77,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   }
   /** Messages with a request in flight. Replaces one global lock, so asking and the queue never block each other. */
   const inflight = new Set<string>();
+  const stoppers = new Map<string, AbortController>();
   let flushing = false;
   let flushAgain = false;
   let retryMs = RETRY_FIRST_MS;
@@ -350,6 +351,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       void loadMarkdown().then(() => markdownReady() && rebuild());
     }
     syncSkills();
+    syncComposer();
   };
 
   /** Close the chats drawer (a popover below 64rem) and the account menu: after an action they must not stay over the page. */
@@ -464,6 +466,27 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     }
   };
   document.querySelectorAll<HTMLElement>('[data-section]').forEach((b) => b.addEventListener('click', () => showSection(b.dataset.section as Section)));
+  // Mzizi's shared BottomNav uses links. These fragments select existing local panels,
+  // not a page reload; the sidebar remains the single renderer for those sections.
+  const mobileNav = document.querySelector<HTMLElement>('[data-slot="mzizi-bottom-nav"]');
+  mobileNav?.setAttribute('data-i18n-attr', 'aria-label:sections');
+  const mobileLabels = { chat: 'navChat', projects: 'projects', artifacts: 'artifacts', plugins: 'navPlugins', settings: 'settings' };
+  mobileNav?.querySelectorAll<HTMLAnchorElement>('a[data-slot="bottom-nav-item"]').forEach((link) => {
+    const name = link.hash.slice(1).replace('settings-dialog', 'settings') as keyof typeof mobileLabels;
+    link.querySelector('[data-slot="bottom-nav-label"]')?.setAttribute('data-i18n', mobileLabels[name]);
+    if (name !== 'chat' && name !== 'settings') {
+      link.setAttribute('aria-controls', 'chat-sidebar');
+    }
+    link.addEventListener('click', (event) => {
+      event.preventDefault();
+      input.blur();
+      if (name === 'settings') { $('#open-settings').click(); return; }
+      showSection(name);
+      if (name === 'chat') closeDrawer();
+      else (drawer as HTMLElement & { showPopover(): void } | null)?.showPopover();
+    });
+  });
+
 
   /** The muted time at the right of a history row: the hour today, the weekday this week, else the day and month. */
   const whenOf = (at: number): string => {
@@ -809,6 +832,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
 
   const syncBusy = () => {
     log.setAttribute('aria-busy', String(inflight.size > 0));
+    syncComposer();
     setBusy('send', inflight.size > 0); // a release reloads the page only when nothing is on its way
   };
 
@@ -865,6 +889,8 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     let pending: HTMLElement | null = null;
     let slow: ReturnType<typeof setTimeout> | undefined;
     const stopper = new AbortController();
+    stoppers.set(m.id, stopper);
+    syncComposer();
     try {
       // A question that was stopped is on its way again, under a fresh key: the gateway may still be working on the first try.
       const key = m.hint === 'stopped' ? `${m.id}.${Date.now().toString(36)}` : m.id;
@@ -1022,6 +1048,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     } finally {
       clearTimeout(slow);
       inflight.delete(m.id);
+      stoppers.delete(m.id);
       syncBusy();
     }
   }
@@ -1264,6 +1291,17 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
 
   // ---- controls ------------------------------------------------------------
   const sendBtn = $<HTMLButtonElement>('#send');
+  const stopBtn = $<HTMLButtonElement>('#stop-current');
+  const currentStop = () => [...thread.messages].reverse().map((m) => stoppers.get(m.id)).find((c) => c && !c.signal.aborted);
+  function syncComposer() {
+    const stop = !input.value.trim() && !!currentStop();
+    sendBtn.hidden = stop;
+    stopBtn.hidden = !stop;
+  }
+  stopBtn.addEventListener('click', () => {
+    currentStop()?.abort();
+    syncComposer();
+  });
   // Attachments load on first use (a tap on "+" or the microphone): most questions never need the code, and the first load stays small.
   let attachImpl: Attach | null = null;
   const attach = {
@@ -1287,10 +1325,35 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   }
   const autosize = () => {
     setBusy('draft', input.value.trim() !== ''); // text in the question box is not reloaded away by a release
+    form.toggleAttribute('data-draft', input.value.length > 0);
+    syncComposer();
     sendBtn.disabled = input.value.trim() === ''; // the round send button is muted until there is something to send
     input.style.height = 'auto';
     input.style.height = `${Math.min(input.scrollHeight, 128)}px`;
   };
+  // iOS Safari's keyboard can shrink and pan the visual viewport without resizing the layout viewport.
+  // Keep the pinned shell inside the visible area, without disabling pinch zoom.
+  const viewport = window.visualViewport;
+  if (viewport) {
+    const root = document.documentElement;
+    const updateViewport = () => {
+      if (!matchMedia('(max-width: 63.999rem)').matches || viewport.scale !== 1) {
+        root.style.removeProperty('--chat-viewport-height');
+        root.style.removeProperty('--chat-viewport-top');
+        delete root.dataset.keyboard;
+        return;
+      }
+      const follow = nearLatest();
+      root.style.setProperty('--chat-viewport-height', `${viewport.height}px`);
+      root.style.setProperty('--chat-viewport-top', `${viewport.offsetTop}px`);
+      root.toggleAttribute('data-keyboard', window.innerHeight - viewport.height > 120);
+      if (follow) scrollLatest();
+    };
+    viewport.addEventListener('resize', updateViewport);
+    viewport.addEventListener('scroll', updateViewport);
+    window.addEventListener('resize', updateViewport);
+    updateViewport();
+  }
   input.addEventListener('input', autosize);
   input.addEventListener('keydown', (e) => {
     if (commands?.onSlashKey(commandHost, e)) return; // the "/" menu has Up, Down, Enter and Escape while it is open

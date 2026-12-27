@@ -24,9 +24,10 @@ describe.skipIf(!built)('the built service worker forces the update', () => {
     expect(install).not.toContain('registration.active'); // not only on the first install
   });
 
-  it('on activate it deletes every older cache and claims every open page, unconditionally', () => {
+  it('on activate it retains one previous cache and claims every open page', () => {
     const activate = sw.slice(sw.indexOf("addEventListener('activate'"), sw.indexOf("addEventListener('fetch'"));
     expect(activate).toContain('caches.delete(k)');
+    expect(activate).toContain('.slice(0, -1)');
     expect(activate).toContain('self.clients.claim()');
     expect(activate).not.toMatch(/if \(!old\.length\)/);
   });

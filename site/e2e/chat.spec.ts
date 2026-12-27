@@ -250,6 +250,7 @@ test('the composer is one rounded container below the messages: no divider rule,
   await openChat(page);
   const dock = await page.locator('.dock').evaluate((el) => parseFloat(getComputedStyle(el).borderTopWidth));
   expect(dock, 'no rule across the page above the composer').toBe(0);
+  await page.locator('#q').focus(); // expanded while drafting
   const composer = await page.locator('.composer').evaluate((el) => {
     const c = getComputedStyle(el);
     const bar = document.querySelector('.composer-bar')!.getBoundingClientRect();

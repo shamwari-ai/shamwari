@@ -1,5 +1,6 @@
 import type { Strings } from './strings';
 import { sizeLabel } from './render';
+import { setBusy } from './busy';
 
 /**
  * Attachments, phase 1: a file or a voice note is kept ON THIS DEVICE and goes nowhere. Nothing here makes a network request:
@@ -59,6 +60,7 @@ export function initAttach(root: Document, o: Options): Attach {
   const draw = () => {
     const s = o.strings();
     list.hidden = pending.length === 0 && !recorder;
+    setBusy('attachments', !list.hidden || starting);
     list.replaceChildren(
       ...pending.map((p) => {
         const li = root.createElement('li');
@@ -68,7 +70,7 @@ export function initAttach(root: Document, o: Options): Attach {
         name.textContent = p.name;
         const meta = root.createElement('span');
         meta.className = 'attach-meta';
-        meta.textContent = `${sizeLabel(p.size)} · ${s.attachKept}`;
+        meta.textContent = `${sizeLabel(p.size)} · ${s.attachKept} ${s.attachLocalOnly}`;
         const rm = root.createElement('button');
         rm.type = 'button';
         rm.className = 'attach-remove';
@@ -112,17 +114,19 @@ export function initAttach(root: Document, o: Options): Attach {
   // ---- the "+" menu: Upload a file. (Skills are turned on in the Skills tab; a shortcut here is a follow-up.)
   plus.addEventListener('click', () => {
     if (menu.matches(':popover-open')) return;
-    const r = plus.getBoundingClientRect();
+    const r = $('#composer').getBoundingClientRect();
+    const top = window.visualViewport?.offsetTop ?? 0;
     menu.style.left = `${Math.max(8, Math.round(r.left))}px`;
     menu.style.top = `${Math.round(r.top - 4)}px`;
     menu.showPopover();
     // Opens upward: the composer is at the bottom of the screen.
     const box = menu.getBoundingClientRect();
-    menu.style.top = `${Math.max(8, Math.round(r.top - box.height - 4))}px`;
+    menu.style.top = `${Math.max(top + 8, Math.round(r.top - box.height - 4))}px`;
     menu.style.left = `${Math.max(8, Math.min(Math.round(r.left), Math.round(innerWidth - box.width - 8)))}px`;
     plus.setAttribute('aria-expanded', 'true');
     $('#plus-upload').focus();
   });
+  window.visualViewport?.addEventListener('resize', () => { if (menu.matches(':popover-open')) menu.hidePopover(); });
   menu.addEventListener('toggle', (e) => {
     if ((e as Event & { newState?: string }).newState === 'closed') plus.setAttribute('aria-expanded', 'false');
   });
@@ -168,6 +172,7 @@ export function initAttach(root: Document, o: Options): Attach {
       return;
     }
     starting = true;
+    setBusy('attachments', true);
     let stream: MediaStream | null = null;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -188,6 +193,7 @@ export function initAttach(root: Document, o: Options): Attach {
       o.say(o.strings().micDenied);
     } finally {
       starting = false;
+      draw();
     }
   });
 
