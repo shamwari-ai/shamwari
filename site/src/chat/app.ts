@@ -449,12 +449,12 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   type Section = 'chat' | 'projects' | 'artifacts' | 'plugins';
   let pluginsLoaded = false;
   const showSection = (name: Section, updateHistory = true) => {
-    if (updateHistory && (name === 'plugins' || location.hash === '#plugins')) {
+    if (updateHistory && (name !== 'chat' || /^#(?:projects|artifacts|plugins)$/.test(location.hash))) {
       const url = new URL(location.href);
-      url.hash = name === 'plugins' ? 'plugins' : '';
+      url.hash = name === 'chat' ? '' : name;
       if (url.href !== location.href) history.pushState(null, '', url);
     }
-    document.querySelectorAll<HTMLElement>('[data-panel]').forEach((p) => (p.hidden = p.dataset.panel !== name));
+    document.querySelectorAll<HTMLElement>('main#main > [data-panel]').forEach((p) => (p.hidden = p.dataset.panel !== name));
     document.querySelectorAll<HTMLElement>('[data-section]').forEach((b) => {
       if (b.dataset.section === name) b.setAttribute('aria-current', 'page');
       else b.removeAttribute('aria-current');
@@ -464,9 +464,9 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       if (current) link.setAttribute('aria-current', 'page');
       else link.removeAttribute('aria-current');
     });
-    if (name === 'plugins') {
+    if (name !== 'chat') {
       closeDrawer();
-      document.getElementById('plugins-heading')?.focus({ preventScroll: true });
+      document.getElementById(name + '-heading')?.focus({ preventScroll: true });
     }
     if (name === 'plugins' && !pluginsLoaded) {
       pluginsLoaded = true;
@@ -487,32 +487,31 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     }
   };
   document.querySelectorAll<HTMLElement>('[data-section]').forEach((b) => b.addEventListener('click', () => showSection(b.dataset.section as Section)));
-  const syncPluginsLocation = () => {
-    const panel = document.getElementById('plugins');
-    if (!panel || !document.querySelector('[data-section="plugins"]')) return;
-    if (location.hash === '#plugins') showSection('plugins', false);
-    else if (!panel.hidden) showSection('chat', false);
+  const syncWorkspaceLocation = () => {
+    const name = location.hash.slice(1);
+    if ((name === 'projects' || name === 'artifacts' || name === 'plugins') &&
+        document.querySelector('[data-section="' + name + '"]')) {
+      showSection(name, false);
+    } else if (document.querySelector('main#main > [data-panel]:not([hidden])')) {
+      showSection('chat', false);
+    }
   };
-  window.addEventListener('hashchange', syncPluginsLocation);
-  window.addEventListener('popstate', syncPluginsLocation);
-  syncPluginsLocation();
+  window.addEventListener('hashchange', syncWorkspaceLocation);
+  window.addEventListener('popstate', syncWorkspaceLocation);
+  syncWorkspaceLocation();
   const mobileNav = document.querySelector<HTMLElement>('[data-slot="mzizi-bottom-nav"]');
   mobileNav?.setAttribute('data-i18n-attr', 'aria-label:sections');
   const mobileLabels = { chat: 'navChat', projects: 'projects', artifacts: 'artifacts', plugins: 'navPlugins', settings: 'settings' };
   mobileNav?.querySelectorAll<HTMLAnchorElement>('a[data-slot="bottom-nav-item"]').forEach((link) => {
     const name = link.hash.slice(1).replace('settings-dialog', 'settings') as keyof typeof mobileLabels;
     link.querySelector('[data-slot="bottom-nav-label"]')?.setAttribute('data-i18n', mobileLabels[name]);
-    if (name === 'plugins') link.setAttribute('aria-controls', 'plugins');
-    else if (name !== 'chat' && name !== 'settings') {
-      link.setAttribute('aria-controls', 'chat-sidebar');
-    }
+    if (name !== 'chat' && name !== 'settings') link.setAttribute('aria-controls', name);
     link.addEventListener('click', (event) => {
       event.preventDefault();
       input.blur();
       if (name === 'settings') { $('#open-settings').click(); return; }
       showSection(name);
-      if (name === 'chat' || name === 'plugins') closeDrawer();
-      else (drawer as HTMLElement & { showPopover(): void } | null)?.showPopover();
+      closeDrawer();
     });
   });
 
@@ -1657,7 +1656,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     offlineMode: () => offlineMode,
     openSection: (name: Section) => {
       showSection(name);
-      if (name === 'plugins') return;
+      if (name !== 'chat') return;
       if (!matchMedia('(min-width: 64rem)').matches) (drawer as HTMLElement & { showPopover(): void } | null)?.showPopover();
       else if (document.documentElement.dataset.side === 'closed') sideToggle.click();
     },
