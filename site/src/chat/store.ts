@@ -1,4 +1,4 @@
-import type { Answer, AskError, Scope } from './types';
+import type { Answer, AskError, ChatMessage, Scope } from './types';
 import type { Task } from './task';
 
 /**
@@ -36,6 +36,25 @@ export interface StoredMessage {
    * skill text is sent. It is also kept out of the context of later questions that are not.
    */
   ownInformation?: true;
+}
+
+/** Project completed, explicitly non-personal turns into the inference context.
+ * The local conversation remains intact; visibility in history is not permission
+ * to forward it. The response scope is authoritative, not the requested scope.
+ */
+export function contextFor(messages: StoredMessage[], target: StoredMessage, limit: number): ChatMessage[] {
+  const out: ChatMessage[] = [];
+  for (let i = 0; i < messages.length; i++) {
+    const question = messages[i]!;
+    if (question === target || question.id === target.id) break;
+    if (question.role !== 'user' || question.ownInformation || question.scope === 'personal') continue;
+    const reply = messages[i + 1];
+    if (reply?.role !== 'assistant' || question.error || question.status === 'queued' || question.status === 'local' || question.status === 'failed') continue;
+    if (reply.answer?.scope !== 'platform' && reply.answer?.scope !== 'community') continue;
+    out.push({ role: 'user', content: question.text }, { role: 'assistant', content: reply.text });
+  }
+  out.push({ role: 'user', content: target.text });
+  return out.slice(-limit);
 }
 
 /** What a message remembers about an attachment; the bytes are stored apart, in `files`. */
