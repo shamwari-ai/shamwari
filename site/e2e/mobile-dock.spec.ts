@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openChat, closeChats } from './helpers';
+import { openChat } from './helpers';
 
 test('mobile dock opens real sections, compacts at rest and expands for a draft', async ({ page }) => {
   await openChat(page);
@@ -10,10 +10,14 @@ test('mobile dock opens real sections, compacts at rest and expands for a draft'
   const compact = await page.locator('#composer').boundingBox();
   await nav.getByRole('link', { name: 'Projects' }).click();
   await expect(page.locator('[data-panel="projects"]')).toBeVisible();
-  await closeChats(page);
+  await expect(nav.getByRole('link', { name: 'Projects' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('#chat-sidebar')).toBeHidden();
   await nav.getByRole('link', { name: 'Artifacts' }).click();
   await expect(page.locator('[data-panel="artifacts"]')).toBeVisible();
-  await closeChats(page);
+  await expect(nav.locator('[aria-current="page"]')).toHaveText('Artifacts');
+  await expect(page.locator('#chat-sidebar')).toBeHidden();
+  await nav.getByRole('link', { name: 'Chat' }).click();
+  await expect(nav.locator('[aria-current="page"]')).toHaveText('Chat');
   await q.fill('A draft message');
   await expect(nav).toBeVisible(); // focus alone must not make a send tap miss
   await page.evaluate(() => document.documentElement.setAttribute('data-keyboard', ''));
