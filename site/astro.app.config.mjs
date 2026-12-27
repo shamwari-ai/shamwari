@@ -6,7 +6,11 @@
 //
 // No React here: the chat is plain TypeScript (see docs/chat-app.md), which is what keeps the first load
 // small. Its frame is plain HTML and plain CSS on Mzizi's tokens (src/chat/tokens.css): no Tailwind (issue #329).
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'astro/config';
+
+// Canonical platform SKILL.md files live at the repo root (`skills/`), outside this package.
+const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 
 export default defineConfig({
   site: 'https://shamwari.ai',
@@ -18,5 +22,5 @@ export default defineConfig({
   // The build output goes under /chat/_astro/, not /_astro/: the Worker gates only /chat/ (worker/gate.ts), so every file the
   // page loads is inside the gated area, and the service worker's scope (/chat/) covers them all.
   build: { format: 'directory', inlineStylesheets: 'never', assets: 'chat/_astro' },
-  vite: { build: { assetsInlineLimit: 0 } },
+  vite: { build: { assetsInlineLimit: 0 }, server: { fs: { allow: [repoRoot] } } },
 });
