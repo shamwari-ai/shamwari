@@ -1,0 +1,47 @@
+---
+import { Card } from '@bundu/ui/ui/card';
+import StatusPill from './StatusPill.astro';
+import { STATUS } from '../data/status';
+
+// The hero's right-hand panel, in the way nyuchi.com lists what it runs:
+// the five products, each with its honest state. The state is read from the
+// one STATUS list that /project/ also renders, so the two cannot disagree.
+const stateOf = (title: string) => {
+  const item = STATUS.find((s) => s.title === title);
+  if (!item) throw new Error(`hero panel: no STATUS item titled "${title}"`);
+  return item.state;
+};
+const panel = [
+  { name: 'Chat', title: 'Shamwari Chat', note: 'Ask in English, Shona or Ndebele, with the source cited' },
+  { name: 'CLI', title: 'Shamwari CLI', note: 'Shamwari in your terminal' },
+  { name: 'Factory', title: 'Shamwari Factory', note: 'The coding agent, working in your GitHub repositories, for paying customers' },
+  { name: 'MCP', title: 'Shamwari MCP server', note: 'Connect Shamwari to your own agents and tools' },
+  { name: 'API', title: 'Shamwari API', note: 'An OpenAI-style API, pay as you go' },
+].map((p) => ({ ...p, state: stateOf(p.title) }));
+---
+<Card class="w-full max-w-md lg:ml-auto">
+  <div class="flex items-center gap-3 border-b border-border pb-4">
+    <svg viewBox="0 0 32 32" width="32" height="32" class="h-8 w-8" aria-hidden="true" focusable="false">
+      <rect width="32" height="32" rx="7" fill="var(--primary)" />
+      <path d="M9 21c0-6 3-10 7-10s7 4 7 10" fill="none" stroke="var(--primary-foreground)" stroke-width="2.4" stroke-linecap="round" />
+      <circle cx="16" cy="21.5" r="1.8" fill="var(--primary-foreground)" />
+    </svg>
+    <p class="eyebrow !mb-0">The five products</p>
+  </div>
+  <p class="pt-4 text-body-sm text-muted-foreground">
+    One companion, five ways in. Each is labelled with where it honestly stands.
+  </p>
+  <ul class="divide-y divide-border">
+    {panel.map((row) => (
+      <li class="flex items-start justify-between gap-4 py-4">
+        <div class="min-w-0">
+          <p class="font-serif text-h5 text-foreground">
+            {row.name}
+          </p>
+          <p class="mt-1 text-body-sm text-muted-foreground">{row.note}</p>
+        </div>
+        <StatusPill state={row.state} />
+      </li>
+    ))}
+  </ul>
+</Card>
