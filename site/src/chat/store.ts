@@ -1,4 +1,5 @@
 import type { Answer, AskError, Scope } from './types';
+import type { Task } from './task';
 
 /**
  * Conversation history lives on the device and nowhere else (decision recorded
@@ -111,6 +112,9 @@ export interface Store {
   put(thread: Thread): Promise<void>;
   remove(id: string): Promise<void>;
   clear(): Promise<void>;
+  tasks(): Promise<Task[]>;
+  putTask(task: Task): Promise<void>;
+  removeTask(id: string): Promise<void>;
   projects(): Promise<Project[]>;
   putProject(project: Project): Promise<void>;
   removeProject(id: string): Promise<void>;
@@ -142,6 +146,7 @@ export const titleOf = (text: string): string => {
 export function memoryStore(): Store {
   const threads = new Map<string, Thread>();
   const projects = new Map<string, Project>();
+  const tasks = new Map<string, Task>();
   const artifacts = new Map<string, Artifact>();
   const files = new Map<string, StoredFile>();
   const skills = new Map<string, SkillRecord>();
@@ -152,9 +157,13 @@ export function memoryStore(): Store {
     clear: async () => {
       threads.clear();
       projects.clear();
+      tasks.clear();
       artifacts.clear();
       files.clear();
     },
+    tasks: async () => [...tasks.values()].map((t) => structuredClone(t)).sort((a, b) => b.updatedAt - a.updatedAt),
+    putTask: async (t) => void tasks.set(t.id, structuredClone(t)),
+    removeTask: async (id) => void tasks.delete(id),
     projects: async () => [...projects.values()].sort((a, b) => b.updatedAt - a.updatedAt),
     putProject: async (p) => void projects.set(p.id, structuredClone(p)),
     removeProject: async (id) => void projects.delete(id),
@@ -179,6 +188,7 @@ const DB = 'shamwari-chat';
 const dbName = (userKey: string | null) => (userKey ? `${DB}-u-${userKey}` : DB);
 const TABLE = 'threads';
 const PROJECTS = 'projects';
+const TASKS = 'tasks';
 const ARTIFACTS = 'artifacts';
 const FILES = 'files';
 const SKILLS = 'skills';
@@ -193,10 +203,10 @@ export async function openStore(userKey: string | null = null): Promise<Store> {
   if (typeof indexedDB === 'undefined') return memoryStore();
   try {
     const db = await new Promise<IDBDatabase>((ok, no) => {
-      const open = indexedDB.open(dbName(userKey), 4);
+      const open = indexedDB.open(dbName(userKey), 5);
       open.onupgradeneeded = () => {
-        // Version 2 adds projects and artifacts, version 3 the files (attachments), version 4 the skills; what is already there is kept as it is.
-        for (const name of [TABLE, PROJECTS, ARTIFACTS, FILES, SKILLS]) {
+        // Version 2 adds projects and artifacts, version 3 the files (attachments), version 4 the skills, version 5 local tasks; existing records are preserved.
+        for (const name of [TABLE, PROJECTS, ARTIFACTS, FILES, SKILLS, TASKS]) {
           if (!open.result.objectStoreNames.contains(name)) open.result.createObjectStore(name, { keyPath: 'id' });
         }
       };
@@ -212,8 +222,12 @@ export async function openStore(userKey: string | null = null): Promise<Store> {
       put: async (t) => void (await wrap(tx(TABLE, 'readwrite').put(t))),
       remove: async (id) => void (await wrap(tx(TABLE, 'readwrite').delete(id))),
       clear: async () => {
-        await Promise.all([TABLE, PROJECTS, ARTIFACTS, FILES].map((n) => wrap(tx(n, 'readwrite').clear())));
+        await Promise.all([TABLE, PROJECTS, ARTIFACTS, FILES, TASKS].map((n) => wrap(tx(n, 'readwrite').clear())));
       },
+      tasks: async () =>
+        ((await wrap(tx(TASKS, 'readonly').getAll())) as Task[]).sort((a, b) => b.updatedAt - a.updatedAt),
+      putTask: async (t) => void (await wrap(tx(TASKS, 'readwrite').put(t))),
+      removeTask: async (id) => void (await wrap(tx(TASKS, 'readwrite').delete(id))),
       projects: async () =>
         ((await wrap(tx(PROJECTS, 'readonly').getAll())) as Project[]).sort((a, b) => b.updatedAt - a.updatedAt),
       putProject: async (p) => void (await wrap(tx(PROJECTS, 'readwrite').put(p))),
@@ -295,6 +309,9 @@ export async function openSwitchableStore(initialKey: string | null): Promise<Sw
     put: delegate('put'),
     remove: delegate('remove'),
     clear: delegate('clear'),
+    tasks: delegate('tasks'),
+    putTask: delegate('putTask'),
+    removeTask: delegate('removeTask'),
     projects: delegate('projects'),
     putProject: delegate('putProject'),
     removeProject: delegate('removeProject'),
@@ -319,6 +336,7 @@ export async function openSwitchableStore(initialKey: string | null): Promise<Sw
       if (adopt && key === null && !adopted()) {
         for (const t of await from.list()) await to.put(t);
         for (const p of await from.projects()) await to.putProject(p);
+        for (const t of await from.tasks()) await to.putTask(t);
         for (const a of await from.artifacts()) await to.putArtifact(a);
         for (const f of await from.files()) await to.putFile(f);
         for (const k of await from.skills()) await to.putSkill(k);

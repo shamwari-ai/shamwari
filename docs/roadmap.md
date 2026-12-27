@@ -4,6 +4,10 @@ Tracking: #103. Companion pages: `docs/launch-plan.md` (the 2026-10-31 launch
 plan and its recorded decisions), `docs/repo-split.md` (the monorepo extraction
 plan). Written 2026-12-26.
 
+The 2026-12-27 product direction and release ordering is recorded in
+[Workspace convergence](./workspace-convergence.md). It builds on this audit;
+issue and deployment states below are the dated snapshot, not current claims.
+
 **How to read this.** This page is the current map. `docs/launch-plan.md` is
 kept as the launch record: its tables still describe 2026-10-31, and several of
 those rows have moved since. Facts about this repo were checked on `main`
