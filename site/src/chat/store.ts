@@ -58,6 +58,8 @@ export interface Thread {
   title: string;
   updatedAt: number;
   messages: StoredMessage[];
+  /** Assistant replies not yet read on this device. Missing means no unread replies (legacy chats). */
+  unreadReplyIds?: string[];
   /** Pinned chats sit at the top of the drawer. */
   pinned?: boolean;
   /** The project this chat belongs to, when it belongs to one. */

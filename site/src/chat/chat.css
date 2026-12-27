@@ -838,6 +838,26 @@ main:focus,
   margin-block-start: var(--inset-floor);
 }
 
+/* Unread boundary and receipt use the same semantic tokens as the shell. */
+.unread-divider {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-floor);
+  color: var(--primary);
+  font-size: var(--fs-small);
+}
+.unread-divider::before,
+.unread-divider::after {
+  content: '';
+  flex: 1;
+  border-block-start: 1px solid currentColor;
+}
+.message-receipt {
+  align-self: flex-end;
+  font-size: var(--fs-small);
+  line-height: 1;
+}
+
 /* Messages: no bubbles around the answer, no cards. */
 #log {
   display: flex;

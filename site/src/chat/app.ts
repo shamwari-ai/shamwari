@@ -14,6 +14,7 @@ import {
   renderPending,
   renderUser,
   updatePendingText,
+  setMessageReceipt,
   updateUser,
   type ErrorActions,
   type QueueActions,
@@ -109,10 +110,34 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   };
 
   const log = $('#log');
+  const threadEl = $('#thread');
   const input = $<HTMLTextAreaElement>('#q');
   const form = $<HTMLFormElement>('#composer');
   const strings = () => LANGUAGES[lang].strings;
   const nodes = new Map<string, HTMLElement>();
+  const nearLatest = () => threadEl.scrollHeight - threadEl.scrollTop - threadEl.clientHeight <= 64;
+  const scrollLatest = () => {
+    readIntent = false;
+    threadEl.scrollTo({ top: threadEl.scrollHeight, behavior: 'instant' });
+  };
+  let renderedThread: string | undefined;
+  let readIntent = false;
+  let unreadDivider: HTMLElement | null = null;
+  const updateUnread = () => {
+    unreadDivider?.remove();
+    unreadDivider = null;
+    const first = thread.messages.find((m) => thread.unreadReplyIds?.includes(m.id) && nodes.has(m.id));
+    if (!first) return;
+    unreadDivider = h('div', { class: 'unread-divider', role: 'separator', 'aria-label': strings().newMessages }, strings().newMessages);
+    nodes.get(first.id)!.before(unreadDivider);
+  };
+  const restoreFeed = () => {
+    if (document.documentElement.dataset.view !== 'app') return;
+    readIntent = false;
+    if (unreadDivider) unreadDivider.scrollIntoView({ block: 'start', behavior: 'instant' });
+    else scrollLatest();
+  };
+
 
   /**
    * The one place a thread is written. An empty thread is deleted, not skipped,
@@ -240,8 +265,9 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       return;
     }
     const existing = nodes.get(m.id);
-    if (existing) updateUser(existing, m, s, queueActionsFor(m));
-    else place(m.id, renderUser(m, s, queueActionsFor(m), attachmentActions));
+    const answered = thread.messages[thread.messages.indexOf(m) + 1]?.role === 'assistant';
+    if (existing) updateUser(existing, m, s, queueActionsFor(m), answered);
+    else place(m.id, renderUser(m, s, queueActionsFor(m), attachmentActions, answered));
     if (m.error) place(`${m.id}:error`, renderError(m.id, m.error, s, actionsFor(m)), m.id);
   };
 
@@ -303,13 +329,21 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   };
 
   const rebuild = () => {
+    const changed = renderedThread !== thread.id;
+    const previousTop = threadEl.scrollTop;
+    const wasLatest = nearLatest();
+    renderedThread = thread.id;
+    if (changed) readIntent = false;
     // Off while rebuilding: replacing the whole thread must not be read aloud again.
     log.setAttribute('aria-live', 'off');
     log.replaceChildren();
     nodes.clear();
     thread.messages.forEach(mount);
+    updateUnread();
     log.setAttribute('aria-live', 'polite');
     syncEmpty();
+    if (changed || wasLatest) restoreFeed();
+    else threadEl.scrollTo({ top: previousTop, behavior: 'instant' });
     // Stored answers are drawn formatted by a part loaded on first use. Until it is here they show as plain words, and
     // once it is, the thread is drawn again (with the log not live, so nothing is read out twice).
     if (!markdownReady() && thread.messages.some((x) => x.role === 'assistant' && x.answer)) {
@@ -399,7 +433,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     void renderHistory();
     showSection('chat');
     closeDrawer();
-    $('#thread').focus();
+    threadEl.focus({ preventScroll: true });
   };
 
   // ---- the drawer's sections: Chat, Projects, Artifacts, Plugins ------------------------------------------
@@ -846,12 +880,13 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       const held = [nodes.get(m.id), nodes.get(`${m.id}:error`)].some((n) => n?.contains(document.activeElement));
       await save(th);
       if (shown()) {
+        const follow = nearLatest() || held;
         mount(m);
         nodes.get(`${m.id}:error`)?.remove();
         nodes.delete(`${m.id}:error`);
         const s = strings();
         pending = place(`${m.id}:pending`, renderPending(m.id, s), m.id);
-        pending.scrollIntoView({ block: 'end' });
+        if (follow) pending.scrollIntoView({ block: 'end', behavior: 'instant' });
         if (held) {
           pending.tabIndex = -1;
           pending.focus({ preventScroll: true });
@@ -879,7 +914,12 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
               idempotencyKey: key,
               signal: stopper.signal,
               onProgress: (text) => {
-                if (shown() && pending) updatePendingText(pending, text);
+                if (shown() && pending) {
+                  updatePendingText(pending, text);
+                  const question = nodes.get(m.id);
+                  // A streamed response is evidence that something came back; a sent request alone is not.
+                  if (text && question) setMessageReceipt(question, '👀', strings().receiptStarted);
+                }
               },
             },
           )
@@ -890,6 +930,8 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       if (!res.ok && res.error.kind === 'unauthorized' && res.error.status === null && auth.signedIn()) {
         res = { ok: false, error: { ...res.error, kind: 'offline' } };
       }
+      // Capture the viewport before removing the pending bubble or inserting a reply.
+      const followReply = shown() && nearLatest() && th.messages.at(-1) === m && document.visibilityState === 'visible';
       pending?.remove();
       nodes.delete(`${m.id}:pending`);
       // The answer is drawn formatted, by a part loaded on first use (markdown.ts): have it before the answer is added to
@@ -924,13 +966,19 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
         // Right after its own question, which is not the end of the thread if
         // later questions were written while this one waited.
         th.messages.splice(th.messages.indexOf(m) + 1, 0, reply);
+        const follow = followReply && shown() && document.visibilityState === 'visible';
+        if (!follow) (th.unreadReplyIds ??= []).push(reply.id);
         delete m.attempts;
         delete m.hint;
         delete m.why;
         if (shown()) {
           mount(m);
           place(reply.id, renderAnswer(reply, res.value, strings(), lang, () => void saveAnswer(reply)), m.id);
-          nodes.get(reply.id)!.scrollIntoView({ block: 'start' });
+          updateUnread();
+          if (follow) {
+            readIntent = false;
+            nodes.get(reply.id)!.scrollIntoView({ block: 'start', behavior: 'instant' });
+          }
         }
         retryMs = RETRY_FIRST_MS;
       } else if (TRANSIENT.includes(res.error.kind)) {
@@ -1069,6 +1117,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
         m.status = 'local';
         await save(thread);
         mount(m);
+        scrollLatest();
       } else if (!navigator.onLine) {
         // Offline: do not even try. Save it, say so, send it when the network is back.
         m.status = 'queued';
@@ -1076,8 +1125,10 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
         // question is actually on the device, or a quick reload could lose it.
         await save(thread);
         mount(m);
+        scrollLatest();
         scheduleRetry();
       } else {
+        scrollLatest();
         await deliver(thread, m);
       }
     } finally {
@@ -1098,7 +1149,9 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   const setView = (view: 'app' | 'signin' | 'pending') => {
     // A modal left open (a saved answer) would stay modal behind a hidden chat and come back stale.
     if (view !== 'app') document.querySelectorAll<HTMLDialogElement>('dialog[open]').forEach((d) => d.close());
+    const previousView = document.documentElement.dataset.view;
     document.documentElement.dataset.view = view;
+    if (view === 'app' && previousView !== 'app') restoreFeed();
     // 'pending' is neither screen: the first answer from the session is awaited, so a person who has a session never sees
     // the sign-in flash and one who has none never sees the chat.
     authPanel.hidden = view !== 'signin';
@@ -1401,15 +1454,38 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
 
   // A round button above the composer takes the messages back to the end while they are scrolled up.
   const jump = $<HTMLButtonElement>('#jump-latest');
-  const threadEl = $('#thread');
   const syncJump = () => {
-    jump.hidden = threadEl.scrollHeight - threadEl.scrollTop - threadEl.clientHeight <= 64;
+    jump.hidden = nearLatest() && !thread.unreadReplyIds?.length;
   };
-  threadEl.addEventListener('scroll', syncJump, { passive: true });
+  const intendRead = () => { readIntent = true; };
+  threadEl.addEventListener('wheel', intendRead, { passive: true });
+  threadEl.addEventListener('touchmove', intendRead, { passive: true });
+  threadEl.addEventListener('pointerdown', intendRead);
+  threadEl.addEventListener('keydown', intendRead);
+  threadEl.addEventListener('scroll', () => {
+    if (readIntent && thread.unreadReplyIds?.length && document.visibilityState === 'visible') {
+      const bottom = threadEl.getBoundingClientRect().bottom;
+      const remaining = thread.unreadReplyIds.filter((id) => {
+        const node = nodes.get(id);
+        return !node || node.getBoundingClientRect().bottom > bottom;
+      });
+      if (remaining.length !== thread.unreadReplyIds.length) {
+        thread.unreadReplyIds = remaining;
+        updateUnread();
+        void store.put(thread).catch(() => { $('#toast').textContent = strings().storageFailed; });
+      }
+    }
+    syncJump();
+  }, { passive: true });
   new MutationObserver(syncJump).observe(log, { childList: true, subtree: true });
   addEventListener('resize', syncJump);
   jump.addEventListener('click', () => {
-    threadEl.scrollTo({ top: threadEl.scrollHeight });
+    scrollLatest();
+    if (thread.unreadReplyIds?.length) {
+      delete thread.unreadReplyIds;
+      updateUnread();
+      void store.put(thread).catch(() => { $('#toast').textContent = strings().storageFailed; });
+    }
     threadEl.focus({ preventScroll: true }); // the button is about to hide: keep keyboard focus in the page
   });
 
