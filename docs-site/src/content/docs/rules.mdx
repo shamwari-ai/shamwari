@@ -21,13 +21,9 @@ answer confidently while withholding the very data the question was about,
 and the person asking would have no way to know something was missing. An
 error is worse service and better faith.
 
-Nobody chooses a scope in Shamwari. The service decides it, from the question
-and what the signed-in person is allowed. When a question looks like it needs
-your own information and only Cloud is available, Shamwari answers from
-community and platform knowledge alone and **says so**, in a line on the
-answer: it was answered without your own information, and on-device Shamwari
-Mind will use it. Your own information is never sent to Cloud to make that
-possible.
+The service also classifies questions that need the person's own
+information. Personal-scope content is not sent to a third-party model, even
+when the client did not mark the scope correctly.
 
 The check runs twice on purpose: once at the edge, so a refused request costs
 nothing, and once inside the service that owns the database, where the edge
@@ -42,13 +38,14 @@ would not be an outage. It would be a broken promise.
 Every logged exchange is stamped with a provenance class at the moment it is
 generated, never inferred afterwards when the evidence is gone.
 
-Anthropic's and OpenAI's terms bar using their output to train a competing
-model. Qwen's and Kimi's permit it. So the stamp decides eligibility, and it
-is enforced three times over:
+The actual served model and its licence determine provenance. Restricted or
+unknown provenance is ineligible. Provenance alone is not consent: a
+conversation may be marked trainable only with explicit training consent,
+and personal-scope exchanges are never trainable. The invariant is enforced
+at multiple layers:
 
-1. The router assigns it, and the premium tier is hardcoded `restricted`.
-2. The service refuses to store an exchange without a valid one, rather than
-   defaulting it to something permissive.
+1. The router resolves provenance from the model that actually served.
+2. The service rejects invalid provenance and trainable rows without consent.
 3. The training corpus carries a database constraint that a restricted row
    physically cannot satisfy.
 

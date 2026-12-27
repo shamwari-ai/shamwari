@@ -1,6 +1,7 @@
 ---
 import { getCollection } from 'astro:content';
 import '../styles/tokens.css';
+import MineralStrip from '@bundu/ui/MineralStrip.astro';
 
 interface Props { title: string; summary: string; slug: string }
 const { title, summary, slug } = Astro.props;
@@ -26,9 +27,11 @@ const href = (id: string) => (id === 'index' ? '/' : `/${id}/`);
   />
 </head>
 <body>
+  <MineralStrip />
   <header class="masthead">
     <div class="inner">
       <a class="wordmark" href="/">Shamwari AI <span>Documentation</span></a>
+      <a class="product-link" href="https://www.shamwari.ai/">Product site</a>
     </div>
   </header>
 
@@ -70,6 +73,7 @@ const href = (id: string) => (id === 'index' ? '/' : `/${id}/`);
 </html>
 
 <style>
+  .product-link { margin-inline-start: 1rem; }
   .masthead { border-bottom: 1px solid var(--hairline); background: var(--surface); }
   .inner { max-width: 78rem; margin: 0 auto; padding: 1.5rem; }
   .wordmark {
