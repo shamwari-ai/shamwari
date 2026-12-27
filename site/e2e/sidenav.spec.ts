@@ -54,6 +54,10 @@ test('Plugins opens on Skills; Plugins and MCP say there is nothing; the scripts
   await openChat(page);
   expect(scripts.some((u) => /\/(plugins|skills-ui)\./.test(u)), 'not loaded with the chat').toBe(false);
   await openSection(page, 'Plugins');
+  await expect(page).toHaveURL(/#plugins$/);
+  await expect(page.getByRole('main').getByRole('heading', { name: 'Plugins', exact: true })).toBeFocused();
+  await expect(page.locator('#chat-sidebar #plugins')).toHaveCount(0);
+  await expect(page.locator('#thread')).toBeHidden();
   await expect.poll(() => scripts.some((u) => /\/plugins\./.test(u)) && scripts.some((u) => /\/skills-ui\./.test(u))).toBe(true);
   const tabs = page.getByRole('tab');
   await expect(tabs).toHaveText(['Skills', 'Plugins', 'MCP']);
@@ -77,6 +81,10 @@ test('Plugins opens on Skills; Plugins and MCP say there is nothing; the scripts
   await tabs.first().click();
   await tabs.nth(2).click();
   expect(requests).toEqual([]);
+  await page.goBack();
+  await expect(page.locator('#thread')).toBeVisible();
+  await page.goForward();
+  await expect(page.locator('main #plugins')).toBeVisible();
 });
 
 test('the rows meet the 49px floor and are keyboard reachable in order', async ({ page }) => {
