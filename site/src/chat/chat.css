@@ -1979,8 +1979,8 @@ html[data-offline-mode] .mode-chip {
 
 .stop-glyph { inline-size: 0.85rem; block-size: 0.85rem; border-radius: var(--radius-sm); background: currentColor; }
 
-/* Plugins is a workspace destination and scrolls independently of the drawer. */
-#plugins:not([hidden]) {
+/* Workspace destinations scroll independently of the drawer. */
+main#main > [data-panel]:not([hidden]) {
   flex: 1 1 0;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -1989,7 +1989,7 @@ html[data-offline-mode] .mode-chip {
   margin-inline: auto;
   padding: var(--inset-floor) var(--page-inset);
 }
-main:has(> #plugins:not([hidden])) > :is(#thread, .dock),
-[data-slot='app-main']:has(#plugins:not([hidden])) .chat-head {
+main:has(> [data-panel]:not([hidden])) > :is(#thread, .dock),
+[data-slot='app-main']:has(main#main > [data-panel]:not([hidden])) .chat-head {
   display: none;
 }
