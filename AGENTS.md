@@ -39,7 +39,7 @@ Each rule has tests. Read them before touching the files they cover.
 | `site/`                               | shamwari.ai landing page and the chat app at `/chat/`       | Astro                            |
 | `mobile/`                             | the mobile app                                              | Expo / React Native              |
 | `factory/`                            | Shamwari Factory: OpenCode per person in a Container (#330) | TypeScript, Workers + Containers |
-| `docs-site/`                          | stale mirror; pages moved to `shamwari-ai/docs`             | Astro                            |
+| `docs-site/`                          | canonical public docs; shared Mzizi tokens                  | Astro                            |
 | `db/`                                 | reference SQL and Mongo setup (not run by Core)             | SQL, JS                          |
 | `scripts/`                            | `e2e.sh` (Worker against real Core) and generators          | bash                             |
 | `docs/`                               | design notes, runbooks, decisions                           | Markdown                         |

@@ -1,55 +1,22 @@
-/* Sodalite: a deep blue matrix with chalky calcite veining. The palette is
-   the brand mineral named in CLAUDE.md, not a preference. Ochre appears
-   only where something is restricted or refused — it carries meaning, and
-   is never decoration.
+/* The docs consume the same published Mzizi tokens as the product site.
+   These legacy diagram roles are aliases, not a second palette. */
+@import '@bundu/ui/styles/tokens.css';
+@import '@bundu/ui/styles/color-scheme.css';
+@import '@bundu/ui/styles/brand-shamwari.css';
 
-   Every token has a base :root value. A colour defined only inside a
-   prefers-color-scheme block renders one theme's text on the other theme's
-   ground, and check.mjs fails the build for it. */
 :root {
-  --ink:        #0E1428;
-  --text:       #1B2338;
-  --granite:    #5D667C;
-  --paper:      #F4F6FA;
-  --surface:    #FFFFFF;
-  --hairline:   #D3DAE8;
-  --sodalite:   #2B4A9B;
-  --sodalite-q: #E4E9F6;
-  --ochre:      #9C5228;
-  --ochre-q:    #F6EAE1;
-
+  --text: var(--foreground);
+  --granite: var(--muted-foreground);
+  --paper: var(--background);
+  --hairline: var(--border);
+  --sodalite: var(--color-sodalite-on-container);
+  --sodalite-q: var(--color-sodalite-container);
+  --ochre: var(--color-terracotta-on-container);
+  --ochre-q: var(--color-terracotta-container);
   --measure: 66ch;
   --serif: Newsreader, Georgia, "Times New Roman", serif;
   --sans: Archivo, "Helvetica Neue", Arial, sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --ink:        #EDF0F7;
-    --text:       #D6DCEA;
-    --granite:    #939CB2;
-    --paper:      #0B1020;
-    --surface:    #131A2E;
-    --hairline:   #2A3350;
-    --sodalite:   #8AA6E8;
-    --sodalite-q: #1A2543;
-    --ochre:      #D89767;
-    --ochre-q:    #33231A;
-  }
-}
-
-:root[data-theme="dark"] {
-  --ink:        #EDF0F7;
-  --text:       #D6DCEA;
-  --granite:    #939CB2;
-  --paper:      #0B1020;
-  --surface:    #131A2E;
-  --hairline:   #2A3350;
-  --sodalite:   #8AA6E8;
-  --sodalite-q: #1A2543;
-  --ochre:      #D89767;
-  --ochre-q:    #33231A;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
