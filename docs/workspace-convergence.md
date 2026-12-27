@@ -18,18 +18,39 @@ platform use cases (#267); law is one specialist capability.
 
 ## Repo ownership and migration
 
-| Source today | Responsibility and next gate |
-| --- | --- |
-| `shamwari/site/src/chat`, `site/app-src` | Canonical web/PWA workspace; add Tasks/Activity and channel filtering to the existing shell; preserve offline and low-bandwidth budgets. |
-| `shamwari/mobile` | Native client parity for navigation, tasks, review, voice, notifications and account isolation; reuse stable domain contracts, not web DOM code. |
-| `shamwari/gateway` | Current edge, model routing, streams, tool policy and request limits; keep parity with `shamwari-gateway` Rust port (#66). No duplicate live gateway. |
-| `shamwari/core`, `db` | Authoritative scope, policy, provenance and service contracts; resolve Core health before claiming release readiness; extract together. |
-| `shamwari/factory` | Build execution, checkpoint and cancellation; join Chat and Build through a session identity, not a second app (#430, #431). |
-| `shamwari-mind`, `shamwari-sandbox` | Local inference and isolated personal execution; do not unlock cloud processing of personal content while these remain incomplete. |
-| `shamwari-web`, `shamwari-platform`, `shamwari-core` | Extraction/console targets, not independently rewritten products; retain existing migration gates in repo-split.md. |
-| `github-app` | Existing GitHub MCP, per-repository permission boundaries; no agent approval/merge escalation. |
-| `docs`, `.github` | Public claims match delivered code; org-wide CI, security and contribution gates. |
-| `librechat` | No new product development; owner decision #328 retains owned Chat. Do not delete/archive without explicit migration review. |
+| Source today                                         | Responsibility and next gate                                                                                                                          |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `shamwari/site/src/chat`, `site/app-src`             | Canonical web/PWA workspace; add Tasks/Activity and channel filtering to the existing shell; preserve offline and low-bandwidth budgets.              |
+| `shamwari/mobile`                                    | Native client parity for navigation, tasks, review, voice, notifications and account isolation; reuse stable domain contracts, not web DOM code.      |
+| `shamwari/gateway`                                   | Current edge, model routing, streams, tool policy and request limits; keep parity with `shamwari-gateway` Rust port (#66). No duplicate live gateway. |
+| `shamwari/core`, `db`                                | Authoritative scope, policy, provenance and service contracts; resolve Core health before claiming release readiness; extract together.               |
+| `shamwari/factory`                                   | Build execution, checkpoint and cancellation; join Chat and Build through a session identity, not a second app (#430, #431).                          |
+| `shamwari-mind`, `shamwari-sandbox`                  | Local inference and isolated personal execution; do not unlock cloud processing of personal content while these remain incomplete.                    |
+| `shamwari-web`, `shamwari-platform`, `shamwari-core` | Extraction/console targets, not independently rewritten products; retain existing migration gates in repo-split.md.                                   |
+| `github-app`                                         | Existing GitHub MCP, per-repository permission boundaries; no agent approval/merge escalation.                                                        |
+| `docs`, `.github`                                    | Public claims match delivered code; org-wide CI, security and contribution gates.                                                                     |
+| `librechat`                                          | No new product development; owner decision #328 retains owned Chat. Do not delete/archive without explicit migration review.                          |
+
+## Owner runtime direction — 2026-12-27
+
+Rust is the default for new backend and shared domain implementation. Prioritise
+the existing Rust gateway, Core extraction, execution and sandbox services,
+scope/consent/provenance policy and workspace task contracts. Prefer Rust/Wasm
+for shared browser and native domain logic where measured compatibility and
+size budgets permit. Browser storage, UI, device APIs and platform integration
+may retain thin native adapters; do not introduce duplicate implementations of
+security policy or business rules.
+
+Deno is the preferred JavaScript/TypeScript runtime and tooling where a
+non-Rust runtime is necessary. Existing Astro/Vite, Expo, Workers and SDK
+tooling remain transitional until their Deno or Rust replacements have
+reproducible build, deploy, parity and rollback evidence. No new Node-only
+backend service. Do not claim Node or Python has been removed until production
+entry points and deployment manifests prove it. The owner confirmed usage is
+currently low: favour prompt replacement of transitional runtimes instead of
+maintaining parallel stacks; keep privacy, build, parity and rollback gates.
+Track #66 and the existing
+per-repo extraction issues; keep current production healthy while porting.
 
 ## Workspace model
 
@@ -71,14 +92,14 @@ platform use cases (#267); law is one specialist capability.
 
 Confirmed through the Mzizi registry on 2026-12-27:
 
-| Surface | Existing candidates | Required work |
-| --- | --- | --- |
-| Workspace navigation | mzizi-sidebar, mzizi-bottom-nav, chat-layout | Channel/project grouping, active-account unread counts, responsive shell; use in-flow bottom navigation with the composer. |
-| Conversation | ai-chat, chat-input, prompt-input, message-thread, mzizi-conversation-row | Compose streaming, citations, cancel and attachments using shared primitives. Do not adopt Campfire-specific data bindings in Shamwari. |
-| Task inbox | task-board, progress, priority-selector, date-label | Extend upstream with a compact accessible task row/state indicator and artifact/review actions; avoid a product-only card fork. |
-| Settings | mzizi-settings-page, mzizi-settings-group, mzizi-settings-row | Searchable account, model, permissions, notifications, voice, language, appearance. |
-| Updates | mzizi-update-prompt | Connect actual service-worker lifecycle without interrupting a draft or active request (#439). |
-| Plugins and artifacts | Existing generic rows, cards and filters | Confirm gaps before adding a shared connection-health row, searchable connector directory and artifact preview. |
+| Surface               | Existing candidates                                                       | Required work                                                                                                                           |
+| --------------------- | ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Workspace navigation  | mzizi-sidebar, mzizi-bottom-nav, chat-layout                              | Channel/project grouping, active-account unread counts, responsive shell; use in-flow bottom navigation with the composer.              |
+| Conversation          | ai-chat, chat-input, prompt-input, message-thread, mzizi-conversation-row | Compose streaming, citations, cancel and attachments using shared primitives. Do not adopt Campfire-specific data bindings in Shamwari. |
+| Task inbox            | task-board, progress, priority-selector, date-label                       | Extend upstream with a compact accessible task row/state indicator and artifact/review actions; avoid a product-only card fork.         |
+| Settings              | mzizi-settings-page, mzizi-settings-group, mzizi-settings-row             | Searchable account, model, permissions, notifications, voice, language, appearance.                                                     |
+| Updates               | mzizi-update-prompt                                                       | Connect actual service-worker lifecycle without interrupting a draft or active request (#439).                                          |
+| Plugins and artifacts | Existing generic rows, cards and filters                                  | Confirm gaps before adding a shared connection-health row, searchable connector directory and artifact preview.                         |
 
 Use Mzizi Roots/Rust and pure Astro variants when available, React where
 appropriate for existing consumers, and preserve the current plain-TS PWA
@@ -90,7 +111,7 @@ reader, touch and constrained network.
 
 ## Owner refinement: channel appearance and Plugins
 
-The user-facing surface is **Plugins**, not Connections. Connection health is a plugin state. Channels have their own icon and colour, selected from the existing curated set (owner estimates about 40 choices; verify its source before adopting). Mzizi has 21 named colour families and theme variants; do not treat every light/dark value as a distinct user colour. Save canonical palette and icon IDs, never arbitrary SVG paths or ad-hoc hex. Use the shared semantic icons and washed theme, with accessible contrast and explicit text labels independent of status. Channel creation/editing supports name, description, colour, icon, live preview and save/cancel. Use the actual Shamwari network mark and the Mzizi header, mineral strip, sidebar, floating/in-flow bottom navigation and settings rows; no solid indigo custom header. Track #453, #454 and mzizi-dev/mzizi-registry#910.
+The user-facing surface is **Plugins**, not Connections. Connection health is a plugin state. Channels have their own icon and colour, selected from the existing curated set (owner estimates about 40 choices; verify its source before adopting). Mzizi has 21 named colour families and theme variants; do not treat every light/dark value as a distinct user colour. Save canonical palette and icon IDs, never arbitrary SVG paths or ad-hoc hex. Use the shared semantic icons and washed theme, with accessible contrast and explicit text labels independent of status. Channel creation/editing supports name, description, colour, icon, live preview and save/cancel. Use the actual Shamwari network mark and the Mzizi header, mineral strip, sidebar, floating/in-flow bottom navigation and settings rows; no solid indigo custom header. Track #453, #454, mzizi-dev/mzizi-registry#910 and #913.
 
 ## Order of delivery
 

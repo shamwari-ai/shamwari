@@ -199,6 +199,21 @@ const wrap = <T>(req: IDBRequest<T>): Promise<T> =>
     req.onerror = () => no(req.error);
   });
 
+/** Resolve writes only after IndexedDB commits them; a successful request may still be rolled back. */
+function commitWrite(db: IDBDatabase, names: string[], write: (tx: IDBTransaction) => void): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(names, 'readwrite');
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(tx.error ?? new Error('Storage transaction aborted'));
+    try {
+      write(tx);
+    } catch (error) {
+      tx.abort();
+      reject(error);
+    }
+  });
+}
+
 export async function openStore(userKey: string | null = null): Promise<Store> {
   if (typeof indexedDB === 'undefined') return memoryStore();
   try {
@@ -222,12 +237,19 @@ export async function openStore(userKey: string | null = null): Promise<Store> {
       put: async (t) => void (await wrap(tx(TABLE, 'readwrite').put(t))),
       remove: async (id) => void (await wrap(tx(TABLE, 'readwrite').delete(id))),
       clear: async () => {
-        await Promise.all([TABLE, PROJECTS, ARTIFACTS, FILES, TASKS].map((n) => wrap(tx(n, 'readwrite').clear())));
+        const names = [TABLE, PROJECTS, ARTIFACTS, FILES, TASKS];
+        await commitWrite(db, names, (write) => {
+          for (const name of names) write.objectStore(name).clear();
+        });
       },
       tasks: async () =>
         ((await wrap(tx(TASKS, 'readonly').getAll())) as Task[]).sort((a, b) => b.updatedAt - a.updatedAt),
-      putTask: async (t) => void (await wrap(tx(TASKS, 'readwrite').put(t))),
-      removeTask: async (id) => void (await wrap(tx(TASKS, 'readwrite').delete(id))),
+      putTask: (t) => commitWrite(db, [TASKS], (write) => {
+        write.objectStore(TASKS).put(t);
+      }),
+      removeTask: (id) => commitWrite(db, [TASKS], (write) => {
+        write.objectStore(TASKS).delete(id);
+      }),
       projects: async () =>
         ((await wrap(tx(PROJECTS, 'readonly').getAll())) as Project[]).sort((a, b) => b.updatedAt - a.updatedAt),
       putProject: async (p) => void (await wrap(tx(PROJECTS, 'readwrite').put(p))),
