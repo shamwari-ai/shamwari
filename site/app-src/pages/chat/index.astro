@@ -15,6 +15,7 @@ import { en } from '../../../src/chat/strings';
 import { authModeOf } from '../../../src/chat/auth-mode';
 import { skillsEnabled } from '../../../src/chat/features';
 import Icon from '@bundu/ui/Icon.astro';
+import MineralStrip from '@bundu/ui/MineralStrip.astro';
 import MobileNavigation from '../../components/MobileNavigation.astro';
 import UpdatePrompt from '../../components/UpdatePrompt.astro';
 
@@ -49,6 +50,7 @@ const showSkills = skillsEnabled(import.meta.env.PUBLIC_CHAT_SKILLS);
   <meta name="apple-mobile-web-app-title" content="Shamwari" />
 </head>
 <body>
+  <MineralStrip />
   <a class="skip" href="#q" data-i18n="skipToQuestion">Skip to the question box</a>
   <div data-slot="app-shell" id="chat">
   {/* The session list. Below 64rem a popover laid over the page (Escape and a tap outside close it); from 64rem a column
@@ -228,8 +230,8 @@ const showSkills = skillsEnabled(import.meta.env.PUBLIC_CHAT_SKILLS);
                   model). It shows the state and opens the skill commands; it never picks a scope (chat/app.ts). */}
               <button type="button" id="mode-chip" class="mode-chip" aria-haspopup="dialog"><span class="sr-only" data-i18n="scopeLabel">{en.scopeLabel}</span><span id="mode-text" data-i18n="skillGeneral">{en.skillGeneral}</span></button>
               <span class="composer-gap"></span>
-              <button type="button" id="mic" class="bar-icon" aria-pressed="false" aria-label={en.recordVoice} data-i18n-attr="aria-label:recordVoice"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg></button>
-              <button type="submit" id="send" class="send-round" disabled aria-label={en.send} data-i18n-attr="aria-label:send"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" /></svg><span class="sr-only" data-i18n="send">{en.send}</span></button>
+              <button type="button" id="mic" class="bar-icon" aria-pressed="false" aria-label={en.recordVoice} data-i18n-attr="aria-label:recordVoice"><Icon name="mic" class="i" /></button>
+              <button type="submit" id="send" class="send-round" disabled aria-label={en.send} data-i18n-attr="aria-label:send"><Icon name="arrow-up" class="i" /><span class="sr-only" data-i18n="send">{en.send}</span></button>
               <button type="button" id="stop-current" class="send-round" hidden aria-label={en.stop} data-i18n-attr="aria-label:stop"><span class="stop-glyph" aria-hidden="true"></span></button>
             </div>
           </form>
