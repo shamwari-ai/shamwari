@@ -14,6 +14,7 @@ import {
   renderPending,
   renderUser,
   updatePendingText,
+  setMessageReceipt,
   updateUser,
   type ErrorActions,
   type QueueActions,
@@ -76,6 +77,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   }
   /** Messages with a request in flight. Replaces one global lock, so asking and the queue never block each other. */
   const inflight = new Set<string>();
+  const stoppers = new Map<string, AbortController>();
   let flushing = false;
   let flushAgain = false;
   let retryMs = RETRY_FIRST_MS;
@@ -109,10 +111,34 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   };
 
   const log = $('#log');
+  const threadEl = $('#thread');
   const input = $<HTMLTextAreaElement>('#q');
   const form = $<HTMLFormElement>('#composer');
   const strings = () => LANGUAGES[lang].strings;
   const nodes = new Map<string, HTMLElement>();
+  const nearLatest = () => threadEl.scrollHeight - threadEl.scrollTop - threadEl.clientHeight <= 64;
+  const scrollLatest = () => {
+    readIntent = false;
+    threadEl.scrollTo({ top: thread.messages.length ? threadEl.scrollHeight : 0, behavior: 'instant' });
+  };
+  let renderedThread: string | undefined;
+  let readIntent = false;
+  let unreadDivider: HTMLElement | null = null;
+  const updateUnread = () => {
+    unreadDivider?.remove();
+    unreadDivider = null;
+    const first = thread.messages.find((m) => thread.unreadReplyIds?.includes(m.id) && nodes.has(m.id));
+    if (!first) return;
+    unreadDivider = h('div', { class: 'unread-divider', role: 'separator', 'aria-label': strings().newMessages }, strings().newMessages);
+    nodes.get(first.id)!.before(unreadDivider);
+  };
+  const restoreFeed = () => {
+    if (document.documentElement.dataset.view !== 'app') return;
+    readIntent = false;
+    if (unreadDivider) unreadDivider.scrollIntoView({ block: 'start', behavior: 'instant' });
+    else scrollLatest();
+  };
+
 
   /**
    * The one place a thread is written. An empty thread is deleted, not skipped,
@@ -240,8 +266,9 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       return;
     }
     const existing = nodes.get(m.id);
-    if (existing) updateUser(existing, m, s, queueActionsFor(m));
-    else place(m.id, renderUser(m, s, queueActionsFor(m), attachmentActions));
+    const answered = thread.messages[thread.messages.indexOf(m) + 1]?.role === 'assistant';
+    if (existing) updateUser(existing, m, s, queueActionsFor(m), answered);
+    else place(m.id, renderUser(m, s, queueActionsFor(m), attachmentActions, answered));
     if (m.error) place(`${m.id}:error`, renderError(m.id, m.error, s, actionsFor(m)), m.id);
   };
 
@@ -303,19 +330,28 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   };
 
   const rebuild = () => {
+    const changed = renderedThread !== thread.id;
+    const previousTop = threadEl.scrollTop;
+    const wasLatest = nearLatest();
+    renderedThread = thread.id;
+    if (changed) readIntent = false;
     // Off while rebuilding: replacing the whole thread must not be read aloud again.
     log.setAttribute('aria-live', 'off');
     log.replaceChildren();
     nodes.clear();
     thread.messages.forEach(mount);
+    updateUnread();
     log.setAttribute('aria-live', 'polite');
     syncEmpty();
+    if (changed || wasLatest) restoreFeed();
+    else threadEl.scrollTo({ top: previousTop, behavior: 'instant' });
     // Stored answers are drawn formatted by a part loaded on first use. Until it is here they show as plain words, and
     // once it is, the thread is drawn again (with the log not live, so nothing is read out twice).
     if (!markdownReady() && thread.messages.some((x) => x.role === 'assistant' && x.answer)) {
       void loadMarkdown().then(() => markdownReady() && rebuild());
     }
     syncSkills();
+    syncComposer();
   };
 
   /** Close the chats drawer (a popover below 64rem) and the account menu: after an action they must not stay over the page. */
@@ -399,7 +435,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     void renderHistory();
     showSection('chat');
     closeDrawer();
-    $('#thread').focus();
+    threadEl.focus({ preventScroll: true });
   };
 
   // ---- the drawer's sections: Chat, Projects, Artifacts, Plugins ------------------------------------------
@@ -430,6 +466,27 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     }
   };
   document.querySelectorAll<HTMLElement>('[data-section]').forEach((b) => b.addEventListener('click', () => showSection(b.dataset.section as Section)));
+  // Mzizi's shared BottomNav uses links. These fragments select existing local panels,
+  // not a page reload; the sidebar remains the single renderer for those sections.
+  const mobileNav = document.querySelector<HTMLElement>('[data-slot="mzizi-bottom-nav"]');
+  mobileNav?.setAttribute('data-i18n-attr', 'aria-label:sections');
+  const mobileLabels = { chat: 'navChat', projects: 'projects', artifacts: 'artifacts', plugins: 'navPlugins', settings: 'settings' };
+  mobileNav?.querySelectorAll<HTMLAnchorElement>('a[data-slot="bottom-nav-item"]').forEach((link) => {
+    const name = link.hash.slice(1).replace('settings-dialog', 'settings') as keyof typeof mobileLabels;
+    link.querySelector('[data-slot="bottom-nav-label"]')?.setAttribute('data-i18n', mobileLabels[name]);
+    if (name !== 'chat' && name !== 'settings') {
+      link.setAttribute('aria-controls', 'chat-sidebar');
+    }
+    link.addEventListener('click', (event) => {
+      event.preventDefault();
+      input.blur();
+      if (name === 'settings') { $('#open-settings').click(); return; }
+      showSection(name);
+      if (name === 'chat') closeDrawer();
+      else (drawer as HTMLElement & { showPopover(): void } | null)?.showPopover();
+    });
+  });
+
 
   /** The muted time at the right of a history row: the hour today, the weekday this week, else the day and month. */
   const whenOf = (at: number): string => {
@@ -775,6 +832,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
 
   const syncBusy = () => {
     log.setAttribute('aria-busy', String(inflight.size > 0));
+    syncComposer();
     setBusy('send', inflight.size > 0); // a release reloads the page only when nothing is on its way
   };
 
@@ -831,6 +889,8 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     let pending: HTMLElement | null = null;
     let slow: ReturnType<typeof setTimeout> | undefined;
     const stopper = new AbortController();
+    stoppers.set(m.id, stopper);
+    syncComposer();
     try {
       // A question that was stopped is on its way again, under a fresh key: the gateway may still be working on the first try.
       const key = m.hint === 'stopped' ? `${m.id}.${Date.now().toString(36)}` : m.id;
@@ -846,12 +906,13 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       const held = [nodes.get(m.id), nodes.get(`${m.id}:error`)].some((n) => n?.contains(document.activeElement));
       await save(th);
       if (shown()) {
+        const follow = nearLatest() || held;
         mount(m);
         nodes.get(`${m.id}:error`)?.remove();
         nodes.delete(`${m.id}:error`);
         const s = strings();
         pending = place(`${m.id}:pending`, renderPending(m.id, s), m.id);
-        pending.scrollIntoView({ block: 'end' });
+        if (follow) pending.scrollIntoView({ block: 'end', behavior: 'instant' });
         if (held) {
           pending.tabIndex = -1;
           pending.focus({ preventScroll: true });
@@ -879,7 +940,12 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
               idempotencyKey: key,
               signal: stopper.signal,
               onProgress: (text) => {
-                if (shown() && pending) updatePendingText(pending, text);
+                if (shown() && pending) {
+                  updatePendingText(pending, text);
+                  const question = nodes.get(m.id);
+                  // A streamed response is evidence that something came back; a sent request alone is not.
+                  if (text && question) setMessageReceipt(question, '👀', strings().receiptStarted);
+                }
               },
             },
           )
@@ -890,6 +956,8 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       if (!res.ok && res.error.kind === 'unauthorized' && res.error.status === null && auth.signedIn()) {
         res = { ok: false, error: { ...res.error, kind: 'offline' } };
       }
+      // Capture the viewport before removing the pending bubble or inserting a reply.
+      const followReply = shown() && (nearLatest() || !readIntent) && th.messages.at(-1) === m && document.visibilityState === 'visible';
       pending?.remove();
       nodes.delete(`${m.id}:pending`);
       // The answer is drawn formatted, by a part loaded on first use (markdown.ts): have it before the answer is added to
@@ -924,13 +992,19 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
         // Right after its own question, which is not the end of the thread if
         // later questions were written while this one waited.
         th.messages.splice(th.messages.indexOf(m) + 1, 0, reply);
+        const follow = followReply && shown() && document.visibilityState === 'visible';
+        if (!follow) (th.unreadReplyIds ??= []).push(reply.id);
         delete m.attempts;
         delete m.hint;
         delete m.why;
         if (shown()) {
           mount(m);
           place(reply.id, renderAnswer(reply, res.value, strings(), lang, () => void saveAnswer(reply)), m.id);
-          nodes.get(reply.id)!.scrollIntoView({ block: 'start' });
+          updateUnread();
+          if (follow) {
+            readIntent = false;
+            nodes.get(reply.id)!.scrollIntoView({ block: 'start', behavior: 'instant' });
+          }
         }
         retryMs = RETRY_FIRST_MS;
       } else if (TRANSIENT.includes(res.error.kind)) {
@@ -974,6 +1048,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     } finally {
       clearTimeout(slow);
       inflight.delete(m.id);
+      stoppers.delete(m.id);
       syncBusy();
     }
   }
@@ -1069,6 +1144,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
         m.status = 'local';
         await save(thread);
         mount(m);
+        scrollLatest();
       } else if (!navigator.onLine) {
         // Offline: do not even try. Save it, say so, send it when the network is back.
         m.status = 'queued';
@@ -1076,8 +1152,10 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
         // question is actually on the device, or a quick reload could lose it.
         await save(thread);
         mount(m);
+        scrollLatest();
         scheduleRetry();
       } else {
+        scrollLatest();
         await deliver(thread, m);
       }
     } finally {
@@ -1098,7 +1176,9 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   const setView = (view: 'app' | 'signin' | 'pending') => {
     // A modal left open (a saved answer) would stay modal behind a hidden chat and come back stale.
     if (view !== 'app') document.querySelectorAll<HTMLDialogElement>('dialog[open]').forEach((d) => d.close());
+    const previousView = document.documentElement.dataset.view;
     document.documentElement.dataset.view = view;
+    if (view === 'app' && previousView !== 'app') restoreFeed();
     // 'pending' is neither screen: the first answer from the session is awaited, so a person who has a session never sees
     // the sign-in flash and one who has none never sees the chat.
     authPanel.hidden = view !== 'signin';
@@ -1211,6 +1291,17 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
 
   // ---- controls ------------------------------------------------------------
   const sendBtn = $<HTMLButtonElement>('#send');
+  const stopBtn = $<HTMLButtonElement>('#stop-current');
+  const currentStop = () => [...thread.messages].reverse().map((m) => stoppers.get(m.id)).find((c) => c && !c.signal.aborted);
+  function syncComposer() {
+    const stop = !input.value.trim() && !!currentStop();
+    sendBtn.hidden = stop;
+    stopBtn.hidden = !stop;
+  }
+  stopBtn.addEventListener('click', () => {
+    currentStop()?.abort();
+    syncComposer();
+  });
   // Attachments load on first use (a tap on "+" or the microphone): most questions never need the code, and the first load stays small.
   let attachImpl: Attach | null = null;
   const attach = {
@@ -1234,10 +1325,41 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   }
   const autosize = () => {
     setBusy('draft', input.value.trim() !== ''); // text in the question box is not reloaded away by a release
+    form.toggleAttribute('data-draft', input.value.length > 0);
+    syncComposer();
     sendBtn.disabled = input.value.trim() === ''; // the round send button is muted until there is something to send
     input.style.height = 'auto';
     input.style.height = `${Math.min(input.scrollHeight, 128)}px`;
   };
+  // iOS Safari's keyboard can shrink and pan the visual viewport without resizing the layout viewport.
+  // Keep the pinned shell inside the visible area, without disabling pinch zoom.
+  const viewport = window.visualViewport;
+  if (viewport) {
+    const root = document.documentElement;
+    const updateViewport = () => {
+      if (!matchMedia('(max-width: 63.999rem)').matches || viewport.scale !== 1) {
+        root.style.removeProperty('--chat-viewport-height');
+        root.style.removeProperty('--chat-viewport-top');
+        delete root.dataset.keyboard;
+        return;
+      }
+      const follow = nearLatest();
+      root.style.setProperty('--chat-viewport-height', `${viewport.height}px`);
+      root.style.setProperty('--chat-viewport-top', `${viewport.offsetTop}px`);
+      root.toggleAttribute('data-keyboard', window.innerHeight - viewport.height > 120);
+      if (follow) scrollLatest();
+    };
+    viewport.addEventListener('resize', updateViewport);
+    viewport.addEventListener('scroll', updateViewport);
+    window.addEventListener('resize', updateViewport);
+    updateViewport();
+  }
+  // On a touch device, moving focus off the input on pointerdown can dismiss
+  // the keyboard and move the dock before the subsequent click lands.
+  document.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'touch' || document.activeElement !== input || !(e.target instanceof Element)) return;
+    if (e.target.closest('#composer button, #empty [data-example]')) e.preventDefault();
+  });
   input.addEventListener('input', autosize);
   input.addEventListener('keydown', (e) => {
     if (commands?.onSlashKey(commandHost, e)) return; // the "/" menu has Up, Down, Enter and Escape while it is open
@@ -1401,15 +1523,38 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
 
   // A round button above the composer takes the messages back to the end while they are scrolled up.
   const jump = $<HTMLButtonElement>('#jump-latest');
-  const threadEl = $('#thread');
   const syncJump = () => {
-    jump.hidden = threadEl.scrollHeight - threadEl.scrollTop - threadEl.clientHeight <= 64;
+    jump.hidden = !thread.messages.length || nearLatest();
   };
-  threadEl.addEventListener('scroll', syncJump, { passive: true });
+  const intendRead = () => { readIntent = true; };
+  threadEl.addEventListener('wheel', intendRead, { passive: true });
+  threadEl.addEventListener('touchmove', intendRead, { passive: true });
+  threadEl.addEventListener('pointerdown', intendRead);
+  threadEl.addEventListener('keydown', intendRead);
+  threadEl.addEventListener('scroll', () => {
+    if (readIntent && thread.unreadReplyIds?.length && document.visibilityState === 'visible') {
+      const bottom = threadEl.getBoundingClientRect().bottom;
+      const remaining = thread.unreadReplyIds.filter((id) => {
+        const node = nodes.get(id);
+        return !node || node.getBoundingClientRect().bottom > bottom;
+      });
+      if (remaining.length !== thread.unreadReplyIds.length) {
+        thread.unreadReplyIds = remaining;
+        updateUnread();
+        void store.put(thread).catch(() => { $('#toast').textContent = strings().storageFailed; });
+      }
+    }
+    syncJump();
+  }, { passive: true });
   new MutationObserver(syncJump).observe(log, { childList: true, subtree: true });
   addEventListener('resize', syncJump);
   jump.addEventListener('click', () => {
-    threadEl.scrollTo({ top: threadEl.scrollHeight });
+    scrollLatest();
+    if (thread.unreadReplyIds?.length) {
+      delete thread.unreadReplyIds;
+      updateUnread();
+      void store.put(thread).catch(() => { $('#toast').textContent = strings().storageFailed; });
+    }
     threadEl.focus({ preventScroll: true }); // the button is about to hide: keep keyboard focus in the page
   });
 

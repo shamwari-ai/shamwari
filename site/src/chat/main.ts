@@ -1,7 +1,7 @@
 import { startApp } from './app';
 import { LANGUAGES } from './strings';
 import { authModeOf } from './auth-mode';
-import { whenIdle } from './busy';
+import { isBusy, whenIdle } from './busy';
 import { checkForUpdate, reloadOnTakeover, startUpdateChecks } from './update-reload';
 import { applyTheme, savedTheme } from './theme';
 
@@ -39,22 +39,59 @@ if (apiBase) {
 // Offline shell. Registered after load so it never competes with the first paint,
 // and scoped to /chat/ so the marketing pages are never served from it.
 if ('serviceWorker' in navigator) {
+  let updatePending = false;
+  const pageBuild = document.querySelector<HTMLMetaElement>('meta[name="shamwari-build"]')?.content;
+  const note = document.getElementById('update-note')!;
+  const updateNow = note.querySelector<HTMLButtonElement>('[data-slot="update-prompt-update"]')!;
+  updateNow.id = 'update-now';
+  updateNow.dataset.i18n = 'reloadNow';
+  const later = note.querySelector<HTMLButtonElement>('[data-slot="update-prompt-later"]')!;
+  later.id = 'update-later';
+  later.dataset.i18n = 'updateLater';
+  const locale = () => LANGUAGES[document.documentElement.lang as keyof typeof LANGUAGES]?.strings ?? LANGUAGES.en.strings;
+  const waitLine = document.createElement('p');
+  waitLine.id = 'update-wait';
+  waitLine.dataset.i18n = 'updateWait';
+  waitLine.hidden = true;
+  let offeredVersion: string | undefined;
+  let reloadRequested = false;
+  const offer = () => {
+    updatePending = true;
+    note.dispatchEvent(new CustomEvent('update-prompt:show', { detail: { version: offeredVersion, currentVersion: pageBuild } }));
+    const title = note.querySelector<HTMLElement>('[data-slot="update-prompt-title"]');
+    if (title) {
+      title.dataset.i18n = 'updateReady';
+      title.textContent = locale().updateReady;
+      document.getElementById('update-announcement')!.textContent = title.textContent;
+    }
+    // The shared component's English body is replaced by the actual, language-neutral build IDs.
+    const body = note.querySelector<HTMLElement>('[data-slot="update-prompt-body"]');
+    if (body) {
+      body.textContent = offeredVersion ? (pageBuild ? `${pageBuild} → ${offeredVersion}` : offeredVersion) : '';
+      body.hidden = !offeredVersion;
+    }
+    note.querySelector('[data-slot="update-prompt-text"]')?.append(waitLine);
+    waitLine.textContent = locale().updateWait;
+    updateNow.textContent = locale().reloadNow;
+    later.textContent = locale().updateLater;
+  };
+  const reload = () => {
+    if (reloadRequested) return;
+    reloadRequested = true;
+    try { sessionStorage.setItem('shamwari.updateReload', String(Date.now())); } catch { /* blocked storage */ }
+    location.reload();
+  };
   // Updates are forced (chat/update-reload.ts): a new release's worker takes over at once and the page reloads once,
   // when nothing is being sent or written. There is no "waiting" worker to offer any more.
-  navigator.serviceWorker.addEventListener(
-    'controllerchange',
-    reloadOnTakeover(!!navigator.serviceWorker.controller, {
-      reload: () => location.reload(),
+  const handleTakeover = reloadOnTakeover(!!navigator.serviceWorker.controller, {
+      reload,
       now: Date.now,
       storage: sessionStorage,
       whenIdle,
       setTimeout: (fn, ms) => void setTimeout(fn, ms),
       // The new release is in charge. In view: say so and wait for "Update now". In the background: it applies by
       // itself once nothing is being sent or written, so the person comes back to the new version.
-      onReady: () => {
-        const note = document.getElementById('update-note');
-        if (note) note.hidden = false;
-      },
+      onReady: offer,
       visible: () => document.visibilityState === 'visible',
       onHidden: (fn) => {
         const hidden = () => {
@@ -64,12 +101,23 @@ if ('serviceWorker' in navigator) {
         };
         document.addEventListener('visibilitychange', hidden);
       },
-    }),
-  );
-  document.getElementById('update-now')?.addEventListener('click', () => location.reload());
-  document.getElementById('update-later')?.addEventListener('click', () => {
-    const note = document.getElementById('update-note');
-    if (note) note.hidden = true;
+    });
+  navigator.serviceWorker.addEventListener('controllerchange', handleTakeover);
+  note.addEventListener('update-prompt:update', () => {
+    if (isBusy()) {
+      waitLine.hidden = false;
+      updateNow.disabled = true;
+      // Cancel the requested automatic refresh if Later is pressed; preserve the draft.
+      const request = ++reloadChoice;
+      whenIdle(() => { if (request === reloadChoice) reload(); });
+    } else reload();
+  });
+  let reloadChoice = 0;
+  note.addEventListener('update-prompt:dismiss', () => {
+    reloadChoice++;
+    updateNow.disabled = false;
+    waitLine.hidden = true;
+    document.getElementById('update-announcement')!.textContent = '';
   });
   // "Check for updates" in Settings: the answer is one of the status lines under it, in the page's language.
   const showUpdateStatus = (which: string) => {
@@ -80,8 +128,18 @@ if ('serviceWorker' in navigator) {
     if (!worker) return;
     const ch = new MessageChannel();
     ch.port1.onmessage = (e) => {
-      for (const el of document.querySelectorAll('[data-current-version]')) el.textContent = String(e.data);
+      ch.port1.close();
+      const running = String(e.data);
+      const current = pageBuild || running;
+      for (const el of document.querySelectorAll('[data-current-version]')) el.textContent = current;
       for (const el of document.querySelectorAll<HTMLElement>('[data-current-version-line]')) el.hidden = false;
+      // A suspended PWA may miss controllerchange. Compare the actual HTML build with its controller.
+      if (worker === navigator.serviceWorker.controller && pageBuild && pageBuild !== running) {
+        offeredVersion = running;
+        if (!updatePending) handleTakeover();
+        if (!updatePending) offer(); // first claim of a stale document
+        if (note.dataset.state === 'open') offer();
+      }
     };
     worker.postMessage('version', [ch.port2]);
   };
@@ -94,15 +152,25 @@ if ('serviceWorker' in navigator) {
         // once it is ready, and after any takeover, so the version line is never left blank.
         void navigator.serviceWorker.ready.then((ready) => showCurrent(ready.active));
         navigator.serviceWorker.addEventListener('controllerchange', () => showCurrent(navigator.serviceWorker.controller));
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') showCurrent(navigator.serviceWorker.controller);
+        });
+        addEventListener('pageshow', () => showCurrent(navigator.serviceWorker.controller));
         startUpdateChecks(reg, { document, setInterval: (fn, ms) => setInterval(fn, ms) });
         const button = document.getElementById('check-update') as HTMLButtonElement | null;
         if (button) {
           button.hidden = false;
           button.addEventListener('click', () => {
             button.disabled = true;
+            if (updatePending) {
+              showUpdateStatus('updating');
+              offer();
+              button.disabled = false;
+              return;
+            }
             showUpdateStatus('checking');
             void checkForUpdate(reg).then((result) => {
-              showUpdateStatus(result);
+              showUpdateStatus(updatePending ? 'updating' : result);
               button.disabled = false;
             });
           });

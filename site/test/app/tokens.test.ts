@@ -31,6 +31,7 @@ describe('chat tokens', () => {
   it('is what the chat stylesheet imports, and the chat no longer pulls in Tailwind or all of @bundu/ui', () => {
     const chat = readFileSync(new URL('../../src/chat/chat.css', import.meta.url), 'utf8');
     expect(chat).toContain("@import './tokens.css';");
-    expect(chat).not.toMatch(/@import ['"](tailwindcss|@bundu\/ui)/);
+    expect(chat).toContain("@import '@bundu/ui/styles/pattern/mzizi-shell.css' layer(mzizi-shell);");
+    expect(chat).not.toMatch(/@import ['"]tailwindcss/);
   });
 });

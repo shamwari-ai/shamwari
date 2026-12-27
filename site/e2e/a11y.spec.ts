@@ -222,7 +222,7 @@ test('a drawer row scrolled up under the head is measured where it is visible, a
   // Park the column so the Projects row's rectangle starts 6px under the drawer head, whatever the scroll position was.
   await page.evaluate(() => {
     const chats = document.querySelector('.chats') as HTMLElement;
-    const head = document.querySelector('[data-slot="app-sidebar"] button')!.getBoundingClientRect().bottom;
+    const head = document.querySelector('[data-slot="sidebar-head"]')!.getBoundingClientRect().bottom;
     const row = [...chats.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Projects')!;
     chats.style.scrollBehavior = 'auto';
     chats.scrollTop += row.getBoundingClientRect().top - (head + 6);

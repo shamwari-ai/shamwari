@@ -216,7 +216,12 @@ export async function openPalette(host: CommandHost, only?: 'skills'): Promise<v
   field!.setAttribute('aria-label', s.commandPlaceholder);
   field!.placeholder = s.commandPlaceholder;
   field!.value = '';
-  palette!.set(await commandsFor(host, only));
+  const entries = await commandsFor(host, only);
+  if (only === 'skills' && entries.length === 1 && entries[0]?.label === s.skillsTab) {
+    entries[0].run();
+    return;
+  }
+  palette!.set(entries);
   palette!.filter('', s.commandsEmpty);
   dialog.showModal();
   field!.focus();

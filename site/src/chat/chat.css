@@ -7,6 +7,7 @@
  * mouse from 64rem). No web fonts and no Tailwind: the shell has to paint on 2G. Dark follows the device; data-theme wins.
  */
 @import './tokens.css';
+@import '@bundu/ui/styles/pattern/mzizi-shell.css' layer(mzizi-shell);
 
 :root {
   --sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', Arial, sans-serif;
@@ -300,7 +301,8 @@ html.app body {
    session list scroll. Pinch zoom stays on. */
 html.app body {
   position: fixed;
-  inset: 0;
+  inset: var(--chat-viewport-top, 0px) 0 auto;
+  height: var(--chat-viewport-height, 100dvh);
   width: 100%;
   max-width: 100%;
 }
@@ -308,14 +310,14 @@ html.app body {
   display: flex;
   width: 100%;
   max-width: 100%;
-  height: 100dvh;
+  height: var(--chat-viewport-height, 100dvh);
   overflow: hidden;
   overflow: clip;
 }
 [data-slot='app-main'] {
   flex: 1 1 0;
   min-width: 0;
-  height: 100dvh;
+  height: var(--chat-viewport-height, 100dvh);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -330,9 +332,9 @@ html[data-view='pending'] dialog {
 
 [data-slot='app-sidebar'] {
   position: fixed;
-  inset: 0 auto 0 0;
+  inset: var(--chat-viewport-top, 0px) auto auto 0;
   width: min(var(--side-w), 86vw);
-  height: 100dvh;
+  height: var(--chat-viewport-height, 100dvh);
   max-height: none;
   margin: 0;
   padding: 0;
@@ -388,7 +390,7 @@ html[data-view='pending'] dialog {
     width: var(--side-w);
   }
   .menu-btn,
-  .side-close,
+  .side-close-foot,
   [data-slot='app-topbar'] .brand {
     display: none;
   }
@@ -836,6 +838,26 @@ main:focus,
 }
 .trust {
   margin-block-start: var(--inset-floor);
+}
+
+/* Unread boundary and receipt use the same semantic tokens as the shell. */
+.unread-divider {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-floor);
+  color: var(--foreground);
+  font-size: var(--fs-small);
+}
+.unread-divider::before,
+.unread-divider::after {
+  content: '';
+  flex: 1;
+  border-block-start: 1px solid currentColor;
+}
+.message-receipt {
+  align-self: flex-end;
+  font-size: var(--fs-small);
+  line-height: 1;
 }
 
 /* Messages: no bubbles around the answer, no cards. */
@@ -1881,50 +1903,79 @@ html[data-offline-mode] .mode-chip {
   block-size: 0.875rem;
 }
 
-/* "A new version is available", as Mzizi's toast: a card with the 14px corner, a border, a large shadow and small body
-   text, at the bottom (above the prompt box), centred on a phone and at the right from 40rem. It stays until answered. */
-.update-toast {
-  position: absolute;
-  inset-inline: var(--page-inset);
-  bottom: calc(100% + var(--gap-floor));
-  z-index: 5;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--gap-floor) var(--inset-floor);
-  max-inline-size: 24rem;
-  margin-inline: auto;
-  padding: 0.75rem 1rem;
-  border: 1px solid var(--border);
+/* Shared Mzizi shell components. Only their positioning changes in a chat: both
+   stand in normal flow so they never cover the message composer or the thread. */
+[data-slot='app-shell']:has([data-slot='mzizi-bottom-nav']) [data-slot='app-main'] { padding-bottom: 0; }
+#update-note {
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  max-inline-size: var(--col);
+  width: 100%;
+  margin: 0 auto var(--gap-floor);
+}
+#update-note[data-state='closed'] { display: none; }
+#update-note [data-slot='update-prompt-body'] { color: var(--quiet); }
+#update-note button { min-height: var(--ctl); }
+[data-slot='mzizi-bottom-nav'], .side-close-foot { display: none; }
+@media (max-width: 63.999rem) {
+  .side-close-foot {
+    display: flex;
+    flex: none;
+    margin-block-start: var(--gap-floor);
+    padding: var(--gap-floor) var(--page-inset) max(var(--gap-floor), env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line);
+  }
+  .side-foot { padding-block-end: var(--gap-floor); }
+  [data-slot='mzizi-bottom-nav'][data-look='shell'] {
+    position: relative;
+    inset: auto;
+    z-index: auto;
+    display: flex;
+    flex: none;
+    margin: 0 auto max(1rem, env(safe-area-inset-bottom));
+    inline-size: min(28rem, calc(100% - 2 * var(--page-inset)));
+  }
+  [data-slot='mzizi-bottom-nav']::before { display: none; }
+  [data-slot='bottom-nav-group'] { gap: var(--gap-floor); }
+  [data-slot='bottom-nav-item'] { min-height: var(--ctl); }
+  [data-slot='bottom-nav-label'] { font-size: var(--fs-small); }
+  .dock { padding-block-end: var(--gap-floor); container-type: inline-size; }
+  #thread { min-height: 0; }
+  .composer { gap: var(--gap-floor); padding: var(--gap-floor); }
+  .composer:focus-within { outline-offset: 0; }
+  #q { padding-inline: var(--gap-floor); min-width: 0; }
+  .composer-bar { gap: var(--gap-floor); flex-wrap: wrap; }
+  .mode-chip { font-family: var(--sans); border-color: transparent; }
+  @container (min-width: 17rem) {
+  .composer:not(:focus-within):not([data-draft]):not(:has(.status-chips > :not([hidden]), #attach-list:not([hidden]))) {
+    display: grid;
+    grid-template-columns: var(--ctl) minmax(0, 1fr) auto var(--ctl);
+    align-items: center;
+    border-radius: var(--radius-full);
+  }
+  .composer:not(:focus-within):not([data-draft]):not(:has(.status-chips > :not([hidden]), #attach-list:not([hidden]))) .composer-bar { display: contents; }
+  .composer:not(:focus-within):not([data-draft]):not(:has(.status-chips > :not([hidden]), #attach-list:not([hidden]))) #q { grid-column: 2; grid-row: 1; overflow: hidden; }
+  .composer:not(:focus-within):not([data-draft]):not(:has(.status-chips > :not([hidden]), #attach-list:not([hidden]))) #plus { grid-column: 1; grid-row: 1; }
+  .composer:not(:focus-within):not([data-draft]):not(:has(.status-chips > :not([hidden]), #attach-list:not([hidden]))) #mic { grid-column: 3; grid-row: 1; }
+  .composer:not(:focus-within):not([data-draft]):not(:has(.status-chips > :not([hidden]), #attach-list:not([hidden]))) :is(#send, #stop-current) { grid-column: 4; grid-row: 1; }
+  .composer:not(:focus-within):not([data-draft]):not(:has(.status-chips > :not([hidden]), #attach-list:not([hidden]))) :is(.mode-chip, .composer-gap) { display: none; }
+  }
+  /* Only a real keyboard shrinks the dock; a focus change between controls must
+     never move a button between pointerdown and click. */
+  html[data-keyboard] [data-slot='mzizi-bottom-nav'] { display: none; }
+  html[data-keyboard] .dock { padding-block-end: 4px; }
+  .chat-sub { font-family: var(--sans); }
+}
+.attach-chip {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px var(--gap-floor);
+  padding: var(--gap-floor);
   border-radius: var(--radius-lg);
-  background: var(--card);
-  color: var(--foreground);
-  font-size: var(--fs-small);
-  box-shadow: 0 10px 15px -3px color-mix(in oklab, var(--foreground) 10%, transparent), 0 4px 6px -4px color-mix(in oklab, var(--foreground) 10%, transparent);
 }
-.update-toast[hidden] {
-  display: none;
-}
-.update-actions {
-  display: flex;
-  gap: var(--gap-floor);
-  margin-inline-start: auto;
-}
-@media (min-width: 40rem) {
-  .update-toast {
-    inset-inline-start: auto;
-    margin-inline: 0;
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .update-toast:not([hidden]) {
-    animation: rise 0.2s ease-out;
-  }
-}
-@keyframes rise {
-  from {
-    opacity: 0;
-    translate: 0 0.5rem;
-  }
-}
+.attach-name, .attach-meta { grid-column: 1; }
+.attach-name { font-family: var(--sans); font-weight: 600; }
+.attach-open, .attach-remove { grid-column: 2; grid-row: 1 / span 2; }
+
+.stop-glyph { inline-size: 0.85rem; block-size: 0.85rem; border-radius: var(--radius-sm); background: currentColor; }
