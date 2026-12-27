@@ -368,7 +368,7 @@ and Save answer are text buttons. Refusal and error boxes stay: they are notices
 ## Skills: Agent Skills from SKILL.md, with a builder (2026-11-17)
 
 Owner's request (2026-11-17), answering the audit in #291 ("Skills as SKILL.md: FAIL, the tab exists with no loader"). The drawer's
-**Plugins** row opens again, on a **Skills** tab first (Plugins and MCP still say there is nothing behind them). It is on by default;
+**Plugins** row opens again, on a **Skills** tab first (Plugins and MCP list the official first-party servers). It is on by default;
 a build with `PUBLIC_CHAT_SKILLS=false` leaves it out and Plugins goes back to a "Coming soon" row (`chat/features.ts`, held by
 `check.mjs` and `test/app/features.test.ts`).
 

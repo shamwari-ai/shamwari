@@ -170,6 +170,18 @@ public Shamwari/Bundu doc chunks with `search()` only (`src/ai-search.ts`,
 `docs/ai-search.md`). Ground remains the legal citation source. The binding
 is optional; default is off.
 
+### First-party MCP: `GET` and `POST /v1/mcp`
+
+`GET /v1/mcp` lists the official servers (Kweli, Mukoko News, Weather, Events,
+Mzizi, Shamwari Docs, Shamwari GitHub). `POST /v1/mcp` dispatches one JSON-RPC
+call (`{ server, method, params }`). Both need the same Bearer credential as
+chat. Each caller has a per-minute budget in `AUTH_CACHE`. Public and free
+sessions may only call read-only tools. Events and GitHub need a signed-in
+Mukoko person; that WorkOS token is forwarded and never stored. A Service
+Binding is used when `wrangler.jsonc` has one; otherwise the gateway calls the
+public HTTPS URL. Weather and Docs have no binding. Arguments that look like
+the person's own information are refused (rule 1).
+
 ## AI Gateway dynamic route
 
 `dynamic-route.json` specifies the target route for AI Gateway's Dynamic

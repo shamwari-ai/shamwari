@@ -13,6 +13,7 @@ const config = JSON.parse(
   routes?: { pattern: string; custom_domain?: boolean }[];
   analytics_engine_datasets?: { binding: string; dataset: string }[];
   ai_search?: { binding: string; instance_name: string }[];
+  services?: { binding: string; service: string }[];
 };
 
 describe('wrangler.jsonc production vars', () => {
@@ -56,5 +57,16 @@ describe('wrangler.jsonc production vars', () => {
   it('leaves AI Search off and unbound until the public-docs instance exists', () => {
     expect(config.vars.AI_SEARCH).toBe('off');
     expect(config.ai_search ?? []).toEqual([]);
+  });
+
+  it('binds only the verified first-party MCP Workers, and never D1', () => {
+    expect(config.services).toEqual([
+      { binding: 'KWELI_MCP', service: 'kweli-mcp' },
+      { binding: 'NEWS_MCP', service: 'mukoko-news-gateway' },
+      { binding: 'EVENTS_MCP', service: 'mukoko-events-mcp' },
+      { binding: 'MZIZI_MCP', service: 'mzizi-mcp' },
+      { binding: 'GITHUB_MCP', service: 'shamwari-github-mcp' },
+    ]);
+    expect(JSON.stringify(config)).not.toMatch(/d1_databases|"d1"/i);
   });
 });
