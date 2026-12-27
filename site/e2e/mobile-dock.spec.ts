@@ -42,3 +42,28 @@ test('tap Send after typing without a keyboard does not miss the button', async 
   await expect(page.locator('article.msg.user')).toHaveCount(1);
   await expect(page.locator('article.msg.bot:not(.pending)')).toBeVisible();
 });
+
+// Keep navigation glyphs and colour controlled by the shared Mzizi shell, not the chat's inline icon defaults.
+for (const theme of ['light', 'dark'] as const) {
+  test(`shared Mzizi dock and mineral strip in ${theme}`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: theme });
+    await openChat(page);
+    await page.evaluate((theme) => document.documentElement.setAttribute('data-theme', theme), theme);
+    const nav = page.locator('[data-slot="mzizi-bottom-nav"]');
+    await expect(nav).toBeVisible();
+    for (const icon of await nav.locator('[data-slot="icon"]').all()) {
+      const box = await icon.boundingBox();
+      expect(box!.width).toBeGreaterThanOrEqual(24);
+      expect(box!.height).toBeGreaterThanOrEqual(24);
+    }
+    const active = nav.locator('[aria-current="page"]');
+    const inactive = nav.locator('[data-slot="bottom-nav-item"]:not([aria-current="page"])').first();
+    expect(await active.evaluate((el) => getComputedStyle(el).color)).not.toBe(await inactive.evaluate((el) => getComputedStyle(el).color));
+    const strip = page.locator('[data-slot="mineral-strip"]');
+    await expect(strip).toBeVisible();
+    await expect(strip.locator('[data-mineral]')).toHaveCount(7);
+    for (const mineral of await strip.locator('[data-mineral]').all()) {
+      expect(await mineral.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)');
+    }
+  });
+}
