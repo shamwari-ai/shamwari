@@ -7,27 +7,26 @@ import { Button } from '@bundu/ui/ui/button';
 import GuideCards from '../components/GuideCards.astro';
 import ProductStatusPanel from '../components/ProductStatusPanel.astro';
 import DataScopes from '../components/DataScopes.astro';
-import { CORPUS_LAST_CHECKED } from '../data/status';
 const steps = [
   { title: 'You ask', body: 'In English, Shona or Ndebele, on a phone, on a slow connection. The app is built for weak networks and keeps a question you wrote offline until it can send it.' },
   { title: 'Shamwari finds the source', body: 'It looks the question up in Ground, the library of sources we have the right to use, before it answers. A question about you, your own data, is never sent to a cloud model: it is refused.' },
   { title: 'You get the answer and its source', body: 'The answer comes with the document and section it was taken from, or says plainly that it could not find one. It is not legal advice.' },
 ];
 const phases = [
-  { when: 'First', title: 'Farming information', body: 'Weather, market prices and extension material from sources Nyuchi owns or that are licence-clean, with no personal data in them.' },
+  { when: 'First', title: 'Everyday information', body: 'Farming, weather, market prices, news and places, with rights and provenance reviewed.' },
   { when: 'Second', title: 'The Constitution of Zimbabwe', body: 'Public, foundational and approved. The first place a legal answer can be traced to its section.' },
   { when: 'After that', title: 'Law and tax', body: 'Once the Acts have a licence we can use. Some free legal libraries do not allow commercial use, so we ask first and wait for a yes.' },
 ];
 ---
 <Layout
-  title="Shamwari AI — an African AI companion that shows its sources"
-  description="Shamwari is an AI companion built in Zimbabwe. It is built to answer in English, Shona and Ndebele, to show where every answer came from, and to keep your personal data away from any cloud model."
+  title="Shamwari AI — your AI companion for work and everyday life"
+  description="Shamwari is an AI workspace built in Zimbabwe for conversations, research and building. It is designed to show sources where available and keep personal-layer content away from third-party inference providers."
 >
   <Hero
     subtitle="Community pillar of the Bundu Ecosystem"
     title="A friend that serves; a friend that does not control."
-    description="For farmers, small businesses and anyone in Zimbabwe who needs an answer they can check, in English, Shona or Ndebele. Shamwari is being built to find the source, answer from it, and show you where it came from. It starts with farming information and the Constitution; law and tax follow once we have the right to use the sources. It runs on open-weights models, and it is built so that what it knows about you stays on your own device (Shamwari Mind) and the cloud model never sees it."
-    primaryCTA={{ text: 'Talk to us', href: '/contact/' }}
+    description="A workspace for everyday questions, research, projects and building with AI. Designed for slow connections and multilingual use, with sources where available. Shamwari Mind is the planned on-device layer for personal data."
+    primaryCTA={{ text: 'Open Shamwari', href: 'https://shamwari.ai/chat/' }}
     secondaryCTA={{ text: 'See where things stand', href: '/project/' }}
     variant="showcase"
     layout="split"
@@ -38,7 +37,7 @@ const phases = [
   <Section bg="secondary" border>
     <SectionHeader
       eyebrow="How an answer is built"
-      title="Every answer shows where it came from"
+      title="Understand where an answer comes from"
       description="A model that has only memorised the world goes stale, and it answers confidently anyway. Shamwari is built to read first and answer second, and to tell you when it could not find a source."
       max="max-w-2xl"
     />
@@ -49,7 +48,7 @@ const phases = [
     <SectionHeader
       eyebrow="What it starts with"
       title="One trusted source at a time"
-      description={`We use what we have the right to use, and we say so. Nothing is scraped first and asked about later. When we last checked, on ${CORPUS_LAST_CHECKED}, no source was loaded, so Shamwari cannot cite a real one yet; this is the order we are building it in.`}
+      description="We review sources for rights and provenance. Coverage varies by topic, and Shamwari should say when evidence is unavailable."
       max="max-w-2xl"
     />
     <GuideCards items={phases} />
