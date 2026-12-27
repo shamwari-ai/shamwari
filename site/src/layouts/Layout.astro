@@ -32,7 +32,7 @@ const year = new Date().getFullYear();
 // static site, so there's no server to render one per request. The slug
 // maps 1:1 onto the route: '/' -> og/home.png, '/blueprint/' -> og/blueprint.png.
 const slug = Astro.url.pathname === '/' ? 'home' : Astro.url.pathname.replaceAll('/', '');
-const ogImage = new URL(`/og/${slug}.png`, Astro.site);
+const ogImage = new URL(`/og/${slug === 'accessibility' ? 'home' : slug}.png`, Astro.site);
 const canonical = new URL(Astro.url.pathname, Astro.site);
 ---
 <!doctype html>

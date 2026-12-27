@@ -1354,6 +1354,12 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     window.addEventListener('resize', updateViewport);
     updateViewport();
   }
+  // On a touch device, moving focus off the input on pointerdown can dismiss
+  // the keyboard and move the dock before the subsequent click lands.
+  document.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'touch' || document.activeElement !== input || !(e.target instanceof Element)) return;
+    if (e.target.closest('#composer button, #empty [data-example]')) e.preventDefault();
+  });
   input.addEventListener('input', autosize);
   input.addEventListener('keydown', (e) => {
     if (commands?.onSlashKey(commandHost, e)) return; // the "/" menu has Up, Down, Enter and Escape while it is open
