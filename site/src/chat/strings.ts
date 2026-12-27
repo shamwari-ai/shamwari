@@ -98,6 +98,7 @@ export const en = {
   navPlugins: 'Plugins',
   comingSoon: 'Coming soon',
   chatsEmpty: 'Your earlier chats appear here.',
+  historyUnavailable: 'Saved chats may still be on this device but cannot all be loaded. Do not clear site data. Close other Shamwari tabs, save any open draft, and reopen here.',
   artifactsEmpty: 'Answers you save appear here.',
   pluginsTab: 'Plugins',
   skillsTab: 'Skills',

@@ -153,6 +153,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     try {
       if (th.messages.length) await store.put(th);
       else await store.remove(th.id);
+      if (!store.durable) $('#toast').textContent = strings().storageFailed;
     } catch {
       $('#toast').textContent = strings().storageFailed;
     }
@@ -176,13 +177,19 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     return changed;
   };
 
-  /** Every stored thread, newest first; a failing store reads as empty, never as a crash. */
+  let historyReadFailed = false;
+  /** Every stored thread, newest first; distinguish a failed read from an empty history. */
   const listThreads = async (): Promise<Thread[]> => {
     const gen = store.generation;
-    const stored = await store.list().catch(() => [] as Thread[]);
+    let failed = false;
+    const stored = await store.list().catch(() => {
+      failed = true;
+      return [] as Thread[];
+    });
     // The store was switched (to another person, or to nobody) while this read was out: what it returned belongs to the
     // store it began on, and must reach neither the screen nor the in-memory threads of whoever is there now.
     if (gen !== store.generation) return [];
+    historyReadFailed = failed;
     return stored.map((t) => {
       const known = live.get(t.id);
       if (known) return known;
@@ -697,7 +704,10 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     $('#history-list').replaceChildren(...groupedChats(loose, s));
     $('#side-chats').hidden = loose.length === 0;
     const none = loose.length + pinnedProjects.length + pinnedChats.length === 0;
-    $('#chats-empty').hidden = !none;
+    const unavailable = !store.durable || historyReadFailed || store.adoptionPending;
+    $('#history-unavailable').hidden = !unavailable;
+    $('#history-unavailable').textContent = s.historyUnavailable;
+    $('#chats-empty').hidden = !none || unavailable;
     $('#chats-empty').textContent = filterText && none ? s.noMatches : s.chatsEmpty;
 
     $('#artifact-list').replaceChildren(

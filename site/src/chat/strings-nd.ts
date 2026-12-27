@@ -92,6 +92,8 @@ export const nd: Strings = {
   navPlugins: 'Plugins',
   comingSoon: 'Kuzafika maduze',
   chatsEmpty: 'Izingxoxo zakho zakuqala zibonakala lapha.',
+  // Storage recovery guidance remains in English until native review.
+  historyUnavailable: 'Saved chats may still be on this device but cannot all be loaded. Do not clear site data. Close other Shamwari tabs, save any open draft, and reopen here.',
   artifactsEmpty: 'Impendulo ozigcinayo zibonakala lapha.',
   pluginsTab: 'Plugins',
   skillsTab: 'Skills',

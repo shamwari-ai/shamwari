@@ -96,6 +96,7 @@ const showSkills = skillsEnabled(import.meta.env.PUBLIC_CHAT_SKILLS);
             <summary class="chats-title"><span data-i18n="recents">{en.recents}</span><Icon name="chevron-down" class="chats-chev" /></summary>
             <div id="history"><ul id="history-list" class="side-list"></ul></div>
           </details>
+          <p id="history-unavailable" class="side-empty" role="status" hidden data-i18n="historyUnavailable">{en.historyUnavailable}</p>
           <p id="chats-empty" class="side-empty" data-i18n="chatsEmpty">{en.chatsEmpty}</p>
         </div>
         <div id="projects" data-panel="projects" hidden>
