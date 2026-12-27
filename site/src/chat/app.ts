@@ -119,7 +119,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   const nearLatest = () => threadEl.scrollHeight - threadEl.scrollTop - threadEl.clientHeight <= 64;
   const scrollLatest = () => {
     readIntent = false;
-    threadEl.scrollTo({ top: threadEl.scrollHeight, behavior: 'instant' });
+    threadEl.scrollTo({ top: thread.messages.length ? threadEl.scrollHeight : 0, behavior: 'instant' });
   };
   let renderedThread: string | undefined;
   let readIntent = false;
@@ -957,7 +957,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
         res = { ok: false, error: { ...res.error, kind: 'offline' } };
       }
       // Capture the viewport before removing the pending bubble or inserting a reply.
-      const followReply = shown() && nearLatest() && th.messages.at(-1) === m && document.visibilityState === 'visible';
+      const followReply = shown() && (nearLatest() || !readIntent) && th.messages.at(-1) === m && document.visibilityState === 'visible';
       pending?.remove();
       nodes.delete(`${m.id}:pending`);
       // The answer is drawn formatted, by a part loaded on first use (markdown.ts): have it before the answer is added to
@@ -1524,7 +1524,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   // A round button above the composer takes the messages back to the end while they are scrolled up.
   const jump = $<HTMLButtonElement>('#jump-latest');
   const syncJump = () => {
-    jump.hidden = nearLatest() && !thread.unreadReplyIds?.length;
+    jump.hidden = !thread.messages.length || nearLatest();
   };
   const intendRead = () => { readIntent = true; };
   threadEl.addEventListener('wheel', intendRead, { passive: true });

@@ -845,7 +845,7 @@ main:focus,
   display: flex;
   align-items: center;
   gap: var(--gap-floor);
-  color: var(--primary);
+  color: var(--foreground);
   font-size: var(--fs-small);
 }
 .unread-divider::before,
@@ -1940,26 +1940,26 @@ html[data-offline-mode] .mode-chip {
   [data-slot='bottom-nav-group'] { gap: var(--gap-floor); }
   [data-slot='bottom-nav-item'] { min-height: var(--ctl); }
   [data-slot='bottom-nav-label'] { font-size: var(--fs-small); }
-  .dock { padding-block-end: var(--gap-floor); }
+  .dock { padding-block-end: var(--gap-floor); container-type: inline-size; }
   #thread { min-height: 0; }
   .composer { gap: var(--gap-floor); padding: var(--gap-floor); }
   .composer:focus-within { outline-offset: 0; }
   #q { padding-inline: var(--gap-floor); min-width: 0; }
   .composer-bar { gap: var(--gap-floor); flex-wrap: wrap; }
   .mode-chip { font-family: var(--sans); border-color: transparent; }
-  @media (min-width: 20rem) {
-  .composer:not(:has(#q:focus)):not([data-draft]):not(:has(.status-chips > :not([hidden]), #attach-list:not([hidden]))) {
+  @container (min-width: 17rem) {
+  .composer:not(:focus-within):not([data-draft]):not(:has(.status-chips > :not([hidden]), #attach-list:not([hidden]))) {
     display: grid;
     grid-template-columns: var(--ctl) minmax(0, 1fr) auto var(--ctl);
     align-items: center;
     border-radius: var(--radius-full);
   }
-  .composer:not(:has(#q:focus)):not([data-draft]):not(:has(.status-chips > :not([hidden]), #attach-list:not([hidden]))) .composer-bar { display: contents; }
-  .composer:not(:has(#q:focus)):not([data-draft]):not(:has(.status-chips > :not([hidden]), #attach-list:not([hidden]))) #q { grid-column: 2; grid-row: 1; overflow: hidden; }
-  .composer:not(:has(#q:focus)):not([data-draft]):not(:has(.status-chips > :not([hidden]), #attach-list:not([hidden]))) #plus { grid-column: 1; grid-row: 1; }
-  .composer:not(:has(#q:focus)):not([data-draft]):not(:has(.status-chips > :not([hidden]), #attach-list:not([hidden]))) #mic { grid-column: 3; grid-row: 1; }
-  .composer:not(:has(#q:focus)):not([data-draft]):not(:has(.status-chips > :not([hidden]), #attach-list:not([hidden]))) :is(#send, #stop-current) { grid-column: 4; grid-row: 1; }
-  .composer:not(:has(#q:focus)):not([data-draft]):not(:has(.status-chips > :not([hidden]), #attach-list:not([hidden]))) :is(.mode-chip, .composer-gap) { display: none; }
+  .composer:not(:focus-within):not([data-draft]):not(:has(.status-chips > :not([hidden]), #attach-list:not([hidden]))) .composer-bar { display: contents; }
+  .composer:not(:focus-within):not([data-draft]):not(:has(.status-chips > :not([hidden]), #attach-list:not([hidden]))) #q { grid-column: 2; grid-row: 1; overflow: hidden; }
+  .composer:not(:focus-within):not([data-draft]):not(:has(.status-chips > :not([hidden]), #attach-list:not([hidden]))) #plus { grid-column: 1; grid-row: 1; }
+  .composer:not(:focus-within):not([data-draft]):not(:has(.status-chips > :not([hidden]), #attach-list:not([hidden]))) #mic { grid-column: 3; grid-row: 1; }
+  .composer:not(:focus-within):not([data-draft]):not(:has(.status-chips > :not([hidden]), #attach-list:not([hidden]))) :is(#send, #stop-current) { grid-column: 4; grid-row: 1; }
+  .composer:not(:focus-within):not([data-draft]):not(:has(.status-chips > :not([hidden]), #attach-list:not([hidden]))) :is(.mode-chip, .composer-gap) { display: none; }
   }
   /* Only a real keyboard shrinks the dock; a focus change between controls must
      never move a button between pointerdown and click. */
