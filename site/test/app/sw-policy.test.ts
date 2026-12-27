@@ -32,6 +32,39 @@ describe.skipIf(!built)('the built service worker forces the update', () => {
     expect(activate).not.toMatch(/if \(!old\.length\)/);
   });
 
+  it('serves the current shell and only retains older hashed assets', async () => {
+    const current = sw.match(/const CACHE = '([^']+)'/)![1];
+    const old = 'shamwari-chat-old';
+    const older = 'shamwari-chat-older';
+    const stores = new Map([
+      [older, new Map([['/chat/', 'older shell']])],
+      [old, new Map([['/chat/', 'old shell'], ['/chat/_astro/old.js', 'old chunk']])],
+      [current, new Map([['/chat/', 'new shell']])],
+      ['foreign-cache', new Map([['/chat/', 'foreign shell']])],
+    ]);
+    const listeners: Record<string, (e: unknown) => void> = {};
+    const self = { location: { origin: 'https://shamwari.ai' }, addEventListener: (type: string, fn: (e: unknown) => void) => (listeners[type] = fn), clients: { claim: async () => {} } };
+    const caches = {
+      keys: async () => [...stores.keys()],
+      delete: async (k: string) => stores.delete(k),
+      open: async (k: string) => ({ match: async (req: string | { url: string }) => stores.get(k)?.get(typeof req === 'string' ? req : new URL(req.url).pathname) }),
+    };
+    new Function('self', 'caches', 'fetch', sw)(self, caches, async () => 'network');
+    let activated: Promise<unknown> = Promise.resolve();
+    listeners.activate({ waitUntil: (p: Promise<unknown>) => (activated = p) });
+    await activated;
+    expect([...stores.keys()]).toEqual([old, current, 'foreign-cache']);
+    const request = (path: string, mode: string) => {
+      let response: Promise<unknown> | undefined;
+      listeners.fetch({ request: { method: 'GET', url: 'https://shamwari.ai' + path, mode }, respondWith: (p: Promise<unknown>) => (response = p) });
+      return response;
+    };
+    expect(await request('/chat/', 'navigate')).toBe('new shell');
+    expect(await request('/chat/_astro/old.js', 'cors')).toBe('old chunk');
+    expect(await request('/chat/other.js', 'cors')).toBe('network');
+    expect(request('/auth/login', 'navigate')).toBeUndefined();
+  });
+
   it('is served no-cache, so an update check is never answered from a stale copy', () => {
     const headers = readFileSync(join(dist, '_headers'), 'utf8');
     expect(headers).toMatch(/\/chat\/sw\.js\n\s+Cache-Control: no-cache/);
