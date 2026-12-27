@@ -88,6 +88,10 @@ accessible implementations belong upstream; no inline one-off UI styles.
 Validate each target, including light/dark, reduced motion, keyboard, screen
 reader, touch and constrained network.
 
+## Owner refinement: channel appearance and Plugins
+
+The user-facing surface is **Plugins**, not Connections. Connection health is a plugin state. Channels have their own icon and colour, selected from the existing curated set (owner estimates about 40 choices; verify its source before adopting). Mzizi has 21 named colour families and theme variants; do not treat every light/dark value as a distinct user colour. Save canonical palette and icon IDs, never arbitrary SVG paths or ad-hoc hex. Use the shared semantic icons and washed theme, with accessible contrast and explicit text labels independent of status. Channel creation/editing supports name, description, colour, icon, live preview and save/cancel. Use the actual Shamwari network mark and the Mzizi header, mineral strip, sidebar, floating/in-flow bottom navigation and settings rows; no solid indigo custom header. Track #453, #454 and mzizi-dev/mzizi-registry#910.
+
 ## Order of delivery
 
 1. **Production gate:** investigate #450 (Core health smoke failure) and
