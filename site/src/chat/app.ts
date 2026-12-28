@@ -405,12 +405,35 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     if (settingsDialog.open) settingsDialog.close();
   };
   // Settings is a modal: the drawer closes first, so nothing is left under it. Esc, the close button and a tap on the dim edge close it.
-  document.getElementById('open-settings')?.addEventListener('click', () => {
+  // The shared profile card's look and values come in their own file, fetched once the chat is up, so the first load stays small.
+  let profileCode: Promise<typeof import('./profile') | null> | null = null;
+  const loadProfile = () =>
+    (profileCode ??= import('./profile').catch(() => {
+      profileCode = null; // no network: Settings still works, and the next opening tries again
+      return null;
+    }));
+  const openSettings = () => {
     closeDrawer();
-    settingsDialog.showModal();
+    settingsDialog.showModal(); // at once: the card is hidden until its look is here, and nothing waits for it
+    void loadProfile();
+    // Offline mode makes no request at all.
+    if (auth.kind === 'mukoko' && auth.signedIn() && navigator.onLine && !offlineMode) void loadProfile().then((p) => p?.showProfile(strings().yourProfile));
+  };
+  /** Another person, or nobody: the name on the card goes at once. */
+  const forgetProfile = () => void profileCode?.then((p) => p?.clearProfile(strings().yourProfile));
+  // The shared parts carry English titles; name them in the chosen language.
+  settingsDialog.querySelectorAll<HTMLElement>('[data-group-title]').forEach((el) => {
+    const group = el.closest('[data-slot="mzizi-settings-group"]');
+    const key = el.dataset.groupTitle!;
+    group?.setAttribute('data-i18n-attr', `aria-label:${key}`);
+    group?.querySelector('[data-slot="settings-group-title"]')?.setAttribute('data-i18n', key);
   });
+  const profileCard = settingsDialog.querySelector('[data-slot="mzizi-profile-card"]');
+  profileCard?.setAttribute('data-i18n-attr', 'aria-label:yourProfile');
+  profileCard?.querySelector('h1')?.setAttribute('data-i18n', 'yourProfile');
+  document.getElementById('open-settings')?.addEventListener('click', openSettings);
   // The badge in the top bar (shown only while offline mode is on) opens Settings, where the switch is.
-  document.getElementById('offline-badge')?.addEventListener('click', () => settingsDialog.showModal());
+  document.getElementById('offline-badge')?.addEventListener('click', openSettings);
   document.getElementById('settings-close')?.addEventListener('click', () => settingsDialog.close());
   // A tap on the dim edge closes it: the dialog element itself is only the area outside its box. A drag that began inside
   // (selecting text, a select list) and ended out there must not close it, so the press has to start on the edge too.
@@ -1673,6 +1696,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     rememberUser(key);
     if (store.key === key) return;
     epoch += 1; // nothing in flight may write into the other store
+    forgetProfile();
     clearTimeout(retryTimer);
     if (dialog.open) dialog.close();
     resetArtifact();
@@ -1693,6 +1717,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
    */
   async function releaseStore(): Promise<void> {
     epoch += 1;
+    forgetProfile();
     clearTimeout(retryTimer);
     live.clear();
     saved.splice(0, saved.length);
@@ -1942,6 +1967,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   document.documentElement.dataset.ready = 'true';
   const afterAuth = () => {
     document.documentElement.dataset.authReady = 'true';
+    if (navigator.onLine && !offlineMode) setTimeout(() => void loadProfile(), 1500); // after the chat itself, ready for Settings
     void signals.opened();
     if (navigator.onLine && !offlineMode && hasQueued([thread, ...saved])) void flush();
   };

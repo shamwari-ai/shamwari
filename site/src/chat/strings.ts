@@ -197,6 +197,7 @@ export const en = {
   example2: 'What is the news on maize prices this week?',
   example3: 'Where is the nearest market in Masvingo?',
   settings: 'Settings',
+  yourProfile: 'Your profile',
   about: 'About',
   settingsData: 'Data on this device',
   settingsConnection: 'Connection',

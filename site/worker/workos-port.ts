@@ -140,6 +140,17 @@ export async function makePort(env: WorkerEnv, workosOverride?: WorkOS): Promise
       }
     },
 
+    async person(sealed) {
+      try {
+        const user = (await um.getSessionFromCookie({ sessionData: sealed, cookiePassword }))?.user;
+        if (!user) return null;
+        const name = [user.firstName, user.lastName].map((part) => part?.trim()).filter(Boolean).join(' ');
+        return { name: name || null, email: user.email || null };
+      } catch {
+        return null;
+      }
+    },
+
     async revoke(sealed) {
       // Not authenticate(): that fails for an expired access token, which is the usual state of a
       // cookie when someone comes back and signs out, and the WorkOS session would stay alive.

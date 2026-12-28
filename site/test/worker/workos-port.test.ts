@@ -224,3 +224,17 @@ describe('the WorkOS port', () => {
     expect(f.seen.revoke).toBeUndefined();
   });
 });
+
+describe('person', () => {
+  const person = async (user: unknown) => {
+    const f = fakeWorkos({ getSessionFromCookie: async () => (user ? { accessToken: jwt({ sid: 's' }), user } : undefined) });
+    return (await makePort(env, f.w)).person('S');
+  };
+  it('reads the name and email out of the sealed cookie, and only those', async () => {
+    expect(await person({ id: 'u1', firstName: 'Tendai', lastName: 'Moyo', email: 't@example.com', metadata: { a: 'b' } })).toEqual({ name: 'Tendai Moyo', email: 't@example.com' });
+    expect(await person({ firstName: null, lastName: null, email: 't@example.com' })).toEqual({ name: null, email: 't@example.com' });
+  });
+  it('is null when the cookie names nobody', async () => {
+    expect(await person(null)).toBeNull();
+  });
+});

@@ -393,6 +393,45 @@ test('while the first answer from the session is awaited, neither the sign-in no
   await expect(page.locator('#auth')).toBeHidden();
 });
 
+/** Mzizi's profile card (N13 identity), at the top of Settings. */
+const card = (page: Page) => page.locator('#settings-dialog [data-slot="mzizi-profile-card"]');
+
+test('Settings opens on the profile card every Mukoko app shows: the name, the email and the initials', async ({ page }) => {
+  await steer(page, { session: true, tokens: [tokenFor('user-A')], person: { name: 'Tendai Moyo', email: 'tendai@example.com' } });
+  await open(page);
+  await openAccount(page);
+  await expect(card(page).getByRole('heading', { name: 'Tendai Moyo' })).toBeVisible();
+  await expect(card(page).getByText('tendai@example.com')).toBeVisible();
+  await expect(card(page).locator('[data-slot="profile-photo"]')).toHaveText('TM');
+  // The shared look has arrived, and the card stays inside a 360px phone.
+  expect(await card(page).evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).toBe('21px');
+  expect(await page.locator('#settings-dialog').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  // A language change translates the page but never a person's name.
+  await page.getByRole('radio', { name: 'ChiShona' }).check();
+  await expect(card(page).getByRole('heading', { name: 'Tendai Moyo' })).toBeVisible();
+  expect(await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage })), 'kept in the page only').not.toContain('Tendai');
+});
+
+test('when the details cannot be read the card says "Your profile", in the chosen language, and Settings still works', async ({ page }) => {
+  await steer(page, { session: true, tokens: [tokenFor('user-A')] });
+  await open(page);
+  await openAccount(page);
+  await expect(card(page).getByRole('heading', { name: 'Your profile' })).toBeVisible();
+  await page.getByRole('radio', { name: 'ChiShona' }).check();
+  await expect(card(page).getByRole('heading', { name: 'Purofaira yako' })).toBeVisible();
+});
+
+test('after a sign-out the name is gone from the page', async ({ page }) => {
+  await steer(page, { session: true, tokens: [tokenFor('user-A')], person: { name: 'Tendai Moyo', email: 'tendai@example.com' } });
+  await open(page);
+  await openAccount(page);
+  await expect(card(page).getByRole('heading', { name: 'Tendai Moyo' })).toBeVisible();
+  await signOut(page);
+  await expect(page.locator('#auth')).toBeVisible();
+  await expect(card(page).locator('h1')).toHaveText('Your profile');
+  expect(await page.content()).not.toContain('Tendai');
+});
+
 test.describe('did this help (docs/product-signals.md)', () => {
   /** Every count the page sends, in order. */
   async function counts(page: Page) {

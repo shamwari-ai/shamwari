@@ -197,6 +197,7 @@ export const nd: Strings = {
   example2: 'Yiziphi izindaba ngamaxabiso emmbila leli sonto?',
   example3: 'Imakethe eseduze eMasvingo ikuphi?',
   settings: 'Izilungiso',
+  yourProfile: 'Iphrofayili yakho',
   about: 'Mayelana',
   settingsData: 'Idatha kule foni',
   settingsConnection: 'Ukuxhumana',

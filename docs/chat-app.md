@@ -105,9 +105,10 @@ Where the chat departs from the library, and why:
 - **Text has roles, not just a floor** (issue #488). `--read` (18 px on touch, 17 px with a mouse) is what is read or
   typed, `--ui` (17 / 16 px) names a control, `--meta` (15 px) says something about another thing. The floor's 14 px is
   a minimum, so no role uses it.
-- **Settings is a native `<dialog>` opened from the account row, not Mzizi's `AccountMenu`.** The
-  component names a signed-in person (their initials and name); this chat has none to show until
-  Mukoko sign-in is on. Switch to `AccountMenu` then. The dialog is modal (focus held, Esc closes,
+- **Settings is a native `<dialog>` opened from the account row, not Mzizi's `AccountMenu`.** It
+  opens on Mzizi's own profile card, the one every Mukoko app shows (`@bundu/ui/app/ProfileCard.astro`; `src/chat/profile.ts`
+  fills in the name and email from `GET /auth/me`), and its sections are Mzizi's `SettingsGroup`. The card's look, hexagons and
+  code are one lazy file, so they cost the first load about 0.5 KB. Profile photos and tabs are not here yet. The dialog is modal (focus held, Esc closes,
   the page behind it is inert), full screen below 40rem with a pinned 49 px close button, a centred
   box of at most 32rem above. Its markup is in the page, not a lazy chunk: the handlers it needs
   (language, delete, install, sign out) are bound at start, and the markup is the same bytes the old
