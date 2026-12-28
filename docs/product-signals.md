@@ -14,13 +14,13 @@ should end in one change to Shamwari, and the next week's numbers say whether th
 `POST /chat/signals` on the `shamwari-app` Worker (`site/worker/signals.ts`) writes one point per event to the Workers
 Analytics Engine dataset `shamwari_product` (binding `PRODUCT`). The full schema is at the top of that file.
 
-| Kind       | When                                              | What it carries                                                      |
-| ---------- | ------------------------------------------------- | -------------------------------------------------------------------- |
-| `open`     | the chat is opened, once a day per device         | the week this device first opened it; first time this week or not     |
-| `answered` | a question gets an answer, once a day per device  | the same                                                             |
-| `failed`   | a question does not get an answer                 | the kind of error the person saw                                     |
-| `rating`   | "Helpful" or "Not helpful" is tapped              | up or down, language, kind of question, how it was made, any source  |
-| `reason`   | a reason is tapped after "Not helpful"            | wrong, unclear, source or language, and the same                     |
+| Kind       | When                                             | What it carries                                                     |
+| ---------- | ------------------------------------------------ | ------------------------------------------------------------------- |
+| `open`     | the chat is opened, once a day per device        | the week this device first opened it; first time this week or not   |
+| `answered` | a question gets an answer, once a day per device | the same                                                            |
+| `failed`   | a question does not get an answer                | the kind of error the person saw                                    |
+| `rating`   | "Helpful" or "Not helpful" is tapped             | up or down, language, kind of question, how it was made, any source |
+| `reason`   | a reason is tapped after "Not helpful"           | wrong, unclear, source or language, and the same                    |
 
 Taking a rating back writes a count of -1, so sums are right.
 
