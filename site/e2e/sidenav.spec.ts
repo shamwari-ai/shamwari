@@ -95,10 +95,10 @@ test('Projects, Tasks, Artifacts and Plugins are made of the same shared parts a
   const look = async (name: string) => {
     await page.evaluate((h) => void (location.hash = h), name);
     const panel = page.locator(`#${name}-page`);
-    await expect(panel.locator('[data-page]:not([hidden]) [data-slot="settings-group-card"]').first()).toBeVisible();
+    await expect(panel.locator('[data-page]:not([hidden]) [data-slot="mzizi-settings-group"]:not([hidden]) [data-slot="settings-group-card"]').first()).toBeVisible();
     return panel.evaluate((el) => {
       const css = (q: string) => getComputedStyle(el.querySelector(q)!);
-      const card = css('[data-page]:not([hidden]) [data-slot="settings-group-card"]');
+      const card = css('[data-page]:not([hidden]) [data-slot="mzizi-settings-group"]:not([hidden]) [data-slot="settings-group-card"]');
       return { family: css('h1').fontFamily, corner: card.borderRadius, edge: card.borderTopColor, fill: card.backgroundColor };
     });
   };

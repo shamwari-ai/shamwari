@@ -174,6 +174,7 @@ export const nd: Strings = {
   saveAnswer: 'Gcina impendulo',
   answerSaved: 'Igcinwe ku-Ezigcinweyo',
   removeArtifact: 'Susa',
+  addTask: 'Add a task',
   deleteChat: 'Cima ingxoxo',
   deleteChatConfirm: 'Cima le ngxoxo kule ndlela?',
   deleteProject: 'Cima iphrojekthi',

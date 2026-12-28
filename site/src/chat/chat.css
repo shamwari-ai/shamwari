@@ -193,7 +193,7 @@ button:disabled {
 /* Mzizi: inputs are pills, like buttons; a multi-line field keeps a box corner (below). */
 select,
 input:not([type='checkbox'], [type='radio'], [type='file']),
-.skill-form textarea {
+:is(.skill-form, .page-stack) textarea {
   min-height: var(--ctl);
   max-width: 100%;
   padding: 0 var(--inset-floor);
@@ -201,7 +201,7 @@ input:not([type='checkbox'], [type='radio'], [type='file']),
   border-radius: var(--radius-full);
   background: var(--input);
 }
-.skill-form textarea {
+:is(.skill-form, .page-stack) textarea {
   inline-size: 100%;
   border-radius: var(--radius-lg);
   padding-block: var(--gap-floor);
@@ -1406,7 +1406,7 @@ summary > .cite-title {
   }
   select,
   input:not([type='checkbox'], [type='radio'], [type='file']),
-  .skill-form textarea {
+  :is(.skill-form, .page-stack) textarea {
     font-size: var(--ui);
   }
 }
