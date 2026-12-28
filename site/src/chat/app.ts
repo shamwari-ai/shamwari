@@ -23,6 +23,7 @@ import {
 import { contextFor, newId, openSwitchableStore, titleOf, type Artifact, type Project, type StoredMessage, type Thread } from './store';
 import { LANGUAGES, isLanguage, loadStrings } from './strings';
 import type { AskErrorKind, Scope } from './types';
+import { tasksForProject } from './task';
 import { setBusy } from './busy';
 import { applyTheme } from './theme';
 import type { AuthMode } from './auth-mode';
@@ -451,12 +452,12 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   };
 
   // ---- the drawer's sections: Chat, Projects, Artifacts, Plugins ------------------------------------------
-  type Section = 'chat' | 'projects' | 'artifacts' | 'plugins';
+  type Section = 'chat' | 'projects' | 'tasks' | 'artifacts' | 'plugins';
   let pluginsLoaded = false;
-  const showSection = (name: Section, updateHistory = true) => {
-    if (updateHistory && (name !== 'chat' || /^#(?:projects|artifacts|plugins)$/.test(location.hash))) {
+  const showSection = (name: Section, updateHistory = true, taskId?: string) => {
+    if (updateHistory && (name !== 'chat' || /^#(?:projects|artifacts|plugins|tasks(?:\/.*)?)$/.test(location.hash))) {
       const url = new URL(location.href);
-      url.hash = name === 'chat' ? '' : name;
+      url.hash = name === 'chat' ? '' : taskId && name === 'tasks' ? 'tasks/' + encodeURIComponent(taskId) : name;
       if (url.href !== location.href) history.pushState(null, '', url);
     }
     document.querySelectorAll<HTMLElement>('main#main > [data-panel]').forEach((p) => (p.hidden = p.dataset.panel !== name));
@@ -473,6 +474,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       closeDrawer();
       document.getElementById(name + '-heading')?.focus({ preventScroll: true });
     }
+    if (name === 'tasks') void renderTasks(taskId);
     if (name === 'plugins' && !pluginsLoaded) {
       pluginsLoaded = true;
       // Loaded on first use: the chat's first load does not carry the tabs or the skill builder.
@@ -491,9 +493,19 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
         .catch(() => (pluginsLoaded = false));
     }
   };
-  document.querySelectorAll<HTMLElement>('[data-section]').forEach((b) => b.addEventListener('click', () => showSection(b.dataset.section as Section)));
+  document.querySelectorAll<HTMLElement>('[data-section]').forEach((b) => b.addEventListener('click', () => {
+    if (b.dataset.section === 'artifacts') artifactProject = undefined;
+    showSection(b.dataset.section as Section);
+    if (b.dataset.section === 'artifacts') void renderHistory();
+  }));
   const syncWorkspaceLocation = () => {
-    const name = location.hash.slice(1);
+    const [name, id] = location.hash.slice(1).split('/', 2);
+    if (name === 'tasks') {
+      let taskId: string | undefined;
+      try { taskId = id ? decodeURIComponent(id) : undefined; } catch { /* invalid link */ }
+      showSection('tasks', false, taskId);
+      return;
+    }
     if ((name === 'projects' || name === 'artifacts' || name === 'plugins') &&
         document.querySelector('[data-section="' + name + '"]')) {
       showSection(name, false);
@@ -503,7 +515,6 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   };
   window.addEventListener('hashchange', syncWorkspaceLocation);
   window.addEventListener('popstate', syncWorkspaceLocation);
-  syncWorkspaceLocation();
   const mobileNav = document.querySelector<HTMLElement>('[data-slot="mzizi-bottom-nav"]');
   mobileNav?.setAttribute('data-i18n-attr', 'aria-label:sections');
   const mobileLabels = { chat: 'navChat', projects: 'projects', artifacts: 'artifacts', plugins: 'navPlugins', settings: 'settings' };
@@ -515,7 +526,9 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       event.preventDefault();
       input.blur();
       if (name === 'settings') { $('#open-settings').click(); return; }
+      if (name === 'artifacts') artifactProject = undefined;
       showSection(name);
+      if (name === 'artifacts') void renderHistory();
       closeDrawer();
     });
   });
@@ -703,6 +716,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   };
 
   let projectsNow: Project[] = [];
+  let artifactProject: string | undefined;
 
   const renderHistory = async () => {
     const s = strings();
@@ -723,7 +737,8 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     $('#side-pinned').hidden = pinnedProjects.length + pinnedChats.length === 0;
 
     // Projects (the pinned ones are listed again here: Pinned is a shortcut, not a move).
-    $('#project-list').replaceChildren(...projectsNow.map((p) => projectItem(p, everyChat, s)));
+    const projectQuery = $<HTMLInputElement>('#projects-search').value.trim().toLocaleLowerCase();
+    $('#project-list').replaceChildren(...projectsNow.filter((p) => p.name.toLocaleLowerCase().includes(projectQuery)).map((p) => projectItem(p, everyChat, s)));
 
     // Loose chats: not pinned, not in a project. The one on screen is among them, marked as the current one.
     const loose = all.filter((t) => !t.pinned && !t.projectId);
@@ -736,15 +751,24 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     $('#chats-empty').hidden = !none || unavailable;
     $('#chats-empty').textContent = filterText && none ? s.noMatches : s.chatsEmpty;
 
+    const query = $<HTMLInputElement>('#artifact-search').value.trim().toLocaleLowerCase();
+    const matches = artifacts.filter((a) => {
+      const project = a.projectId ?? everyChat.find((t) => t.id === a.threadId)?.projectId;
+      return (!artifactProject || project === artifactProject) &&
+        (!query || `${a.title} ${a.text}`.toLocaleLowerCase().includes(query));
+    });
+    $('#artifact-project').textContent = projectsNow.find((p) => p.id === artifactProject)?.name ?? '';
+    $('#artifact-project').hidden = !artifactProject;
     $('#artifact-list').replaceChildren(
-      ...artifacts.map((a) => {
+      ...matches.map((a) => {
         const b = h('button', { type: 'button', class: 'btn link' }, a.title || '…');
         b.addEventListener('click', () => showArtifact(a));
         return h('li', {}, b);
       }),
     );
-    $('#side-artifacts').hidden = artifacts.length === 0;
-    $('#artifacts-empty').hidden = artifacts.length > 0;
+    $('#side-artifacts').hidden = matches.length === 0;
+    $('#artifacts-empty').hidden = matches.length > 0;
+    $('#artifacts-empty').textContent = query ? s.noMatches : s.artifactsEmpty;
 
     syncChatTools();
   };
@@ -769,8 +793,15 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       await store.removeProject(p.id).catch(() => undefined);
       void renderHistory();
     });
+    const projectArtifacts = h('button', { type: 'button', class: 'btn' }, s.artifacts);
+    projectArtifacts.addEventListener('click', () => {
+      artifactProject = p.id;
+      $<HTMLInputElement>('#artifact-search').value = '';
+      showSection('artifacts');
+      void renderHistory();
+    });
     const summary = h('summary', {}, `${p.name} (${inside.length})`);
-    return h('li', {}, h('details', { class: 'project' }, summary, h('ul', { class: 'side-list' }, ...inside.map(threadButton)), h('div', { class: 'row' }, pin, del)));
+    return h('li', {}, h('details', { class: 'project' }, summary, h('ul', { class: 'side-list' }, ...inside.map(threadButton)), h('div', { class: 'row' }, projectArtifacts, pin, del)));
   };
 
   /** The open chat's tools: pin, project, delete. Only a chat with a question in it has any. */
@@ -824,17 +855,131 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
 
   // ---- artifacts: an answer kept apart from its chat ------------------------------------------------
   const dialog = $<HTMLDialogElement>('#artifact-view');
+  let taskRequest = 0;
+  const taskHref = (id: string) => '#tasks/' + encodeURIComponent(id);
+  const renderTasks = async (id?: string) => {
+    const request = ++taskRequest;
+    const generation = store.generation;
+    $('#task-list').replaceChildren();
+    $('#task-detail').hidden = true;
+    $('#task-artifacts').replaceChildren();
+    $('#task-title').textContent = '';
+    $('#task-status').textContent = '';
+    $('#tasks-empty').hidden = true;
+    try {
+      const [records, artifacts] = await Promise.all([store.tasks(), store.artifacts()]);
+      if (request !== taskRequest || generation !== store.generation || $('#tasks').hidden) return;
+      const tasks = tasksForProject(records);
+      $('#task-list').replaceChildren(...tasks.map((t) => h('li', {}, h('a', { href: taskHref(t.id), class: 'btn link' }, t.title))));
+      const task = tasks.find((t) => t.id === id);
+      if (task) {
+        $('#task-title').textContent = task.title;
+        $('#task-status').textContent = task.status.replaceAll('_', ' ');
+        $('#task-artifacts').replaceChildren(...artifacts.filter((a) => a.taskId === task.id).map((a) => {
+          const button = h('button', { type: 'button', class: 'btn link' }, a.title);
+          button.addEventListener('click', () => showArtifact(a));
+          return h('li', {}, button);
+        }));
+        $('#task-detail').hidden = false;
+        $('#task-title').focus();
+      } else {
+        $('#tasks-empty').textContent = id ? 'Task unavailable on this device.' : 'No tasks yet.';
+        $('#tasks-empty').hidden = tasks.length > 0 && !id;
+      }
+    } catch {
+      if (request !== taskRequest || generation !== store.generation || $('#tasks').hidden) return;
+      $('#tasks-empty').textContent = strings().storageFailed;
+      $('#tasks-empty').hidden = false;
+    }
+  };
+  $('#projects-search').addEventListener('input', () => void renderHistory());
+  const filterPlugins = () => {
+    const query = $<HTMLInputElement>('#plugins-search').value.trim().toLocaleLowerCase();
+    document.querySelectorAll<HTMLElement>('#plugins :is(.skill-item, .plugin-item, .mcp-item)').forEach((item) => {
+      item.hidden = Boolean(query) && !(item.textContent ?? '').toLocaleLowerCase().includes(query);
+    });
+  };
+  $('#plugins-search').addEventListener('input', filterPlugins);
+  new MutationObserver(filterPlugins).observe($('#plugins'), { childList: true, subtree: true });
+
   let shown: Artifact | null = null;
+  let shownGeneration = -1;
+  const version = $<HTMLSelectElement>('#artifact-version');
+  const editor = $<HTMLTextAreaElement>('#artifact-edit');
+  const expand = $('#artifact-expand');
+  $('#artifact-search').addEventListener('input', () => void renderHistory());
+  const resetArtifact = () => {
+    shown = null;
+    editor.value = '';
+    $('#artifact-text').textContent = '';
+    $('#artifact-title-view').textContent = '';
+    $('#artifact-task').textContent = '';
+    $('#artifact-cites').replaceChildren();
+    document.documentElement.removeAttribute('data-artifact-panel');
+    delete dialog.dataset.expanded;
+    expand.setAttribute('aria-pressed', 'false');
+  };
+  dialog.addEventListener('close', () => { if (!dialog.open) resetArtifact(); });
+  expand.addEventListener('click', () => {
+    const expanded = !dialog.hasAttribute('data-expanded');
+    dialog.toggleAttribute('data-expanded', expanded);
+    if (!dialog.matches(':modal')) document.documentElement.dataset.artifactPanel = expanded ? 'wide' : 'normal';
+    expand.setAttribute('aria-pressed', String(expanded));
+  });
+  const renderArtifactVersion = () => {
+    if (!shown) return;
+    const record = [shown, ...(shown.versions ?? [])][Number(version.value)] ?? shown;
+    $('#artifact-text').textContent = plainText(record.text);
+    $('#artifact-cites').replaceChildren(...record.citations.map((c) => h('li', {}, c.heading ? `${c.title} — ${c.heading}` : c.title)));
+  };
+  version.addEventListener('change', renderArtifactVersion);
+  $('#artifact-save-version').addEventListener('click', async () => {
+    const a = shown;
+    const text = editor.value.trim();
+    if (!a || shownGeneration !== store.generation || !text || text === a.text) return;
+    const next = { ...a, text, citations: [], savedAt: Date.now(), versions: [{ text: a.text, citations: a.citations, savedAt: a.savedAt }, ...(a.versions ?? [])] };
+    const gen = store.generation;
+    try {
+      await store.putArtifact(next);
+      if (gen === store.generation && shown === a) showArtifact(next);
+      void renderHistory();
+    } catch { $('#toast').textContent = strings().storageFailed; }
+  });
   const showArtifact = (a: Artifact) => {
     shown = a;
+    shownGeneration = store.generation;
     $('#artifact-title-view').textContent = a.title;
-    $('#artifact-text').textContent = plainText(a.text); // saved before plain text was kept: shown plain too
-    $('#artifact-cites').replaceChildren(
-      ...a.citations.map((c) => h('li', {}, c.heading ? `${c.title} — ${c.heading}` : c.title)),
-    );
+    const count = (a.versions?.length ?? 0) + 1;
+    version.replaceChildren(...Array.from({ length: count }, (_, i) => h('option', { value: String(i) }, String(count - i))));
+    version.value = '0';
+    editor.value = a.text;
+    renderArtifactVersion();
+    $('#artifact-task').hidden = true;
+    if (a.taskId) {
+      void store.tasks().then((tasks) => {
+        if (shown !== a || shownGeneration !== store.generation) return;
+        const origin = tasks.find((t) => t.id === a.taskId);
+        if (!origin) return;
+        const note = $('#artifact-task');
+        const link = h('a', { href: taskHref(origin.id), class: 'btn link' }, origin.title);
+        link.addEventListener('click', (event) => {
+          event.preventDefault();
+          dialog.close();
+          resetArtifact();
+          showSection('tasks', true, origin.id);
+        });
+        note.replaceChildren(link);
+        note.hidden = false;
+      }).catch(() => undefined);
+    }
     $('#artifact-open').hidden = !live.has(a.threadId);
     closeDrawer();
-    dialog.showModal();
+    if (!dialog.open) {
+      if (matchMedia('(min-width: 64rem)').matches) {
+        document.documentElement.dataset.artifactPanel = 'normal';
+        dialog.show();
+      } else dialog.showModal();
+    }
   };
   $('#artifact-close').addEventListener('click', () => dialog.close());
   $('#artifact-open').addEventListener('click', () => {
@@ -851,14 +996,19 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     if (!m.answer) return;
     const q = thread.messages[thread.messages.indexOf(m) - 1];
     try {
-      await store.putArtifact({
+      const gen = store.generation;
+      const artifact: Artifact = {
         id: newId(),
         threadId: thread.id,
+        projectId: thread.projectId,
         title: titleOf(q?.text || m.answer.text),
         text: plainText(m.answer.text),
         citations: m.answer.citations,
         savedAt: Date.now(),
-      });
+      };
+      await store.putArtifact(artifact);
+      if (gen !== store.generation) return;
+      if (matchMedia('(min-width: 64rem)').matches) showArtifact(artifact);
       $('#toast').textContent = strings().answerSaved;
     } catch {
       $('#toast').textContent = strings().storageFailed;
@@ -1476,6 +1626,10 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     if (store.key === key) return;
     epoch += 1; // nothing in flight may write into the other store
     clearTimeout(retryTimer);
+    if (dialog.open) dialog.close();
+    resetArtifact();
+    artifactProject = undefined;
+    $<HTMLInputElement>('#artifact-search').value = '';
     await store.switchTo(key, store.key === null);
     live.clear();
     const all = await listThreads();
@@ -1498,6 +1652,10 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     rebuild();
     showSection('chat');
     rememberUser(null);
+    if (dialog.open) dialog.close();
+    resetArtifact();
+    artifactProject = undefined;
+    $<HTMLInputElement>('#artifact-search').value = '';
     await store.switchTo(null);
     live.clear();
     void renderHistory();
@@ -1726,6 +1884,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   rebuild();
   online();
   syncAuth();
+  syncWorkspaceLocation();
   void renderHistory();
   // Before the first renewal answers: the chat only for a device that holds (or held) a session, else the sign-in screen.
   setView(auth.signedIn() ? 'app' : auth.kind === 'mukoko' ? 'pending' : 'signin');

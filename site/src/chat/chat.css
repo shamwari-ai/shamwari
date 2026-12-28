@@ -1876,28 +1876,28 @@ html[data-offline-mode] #mode-chip {
   flex: none;
 }
 @media (min-width: 64rem) {
-  html[data-side='closed'] [data-slot='app-sidebar'] {
+  html:is([data-side='closed'], [data-artifact-panel]) [data-slot='app-sidebar'] {
     width: var(--rail-w);
   }
-  html[data-side='closed'] .side-head {
+  html:is([data-side='closed'], [data-artifact-panel]) .side-head {
     justify-content: center;
     padding-inline: 0;
   }
-  html[data-side='closed'] .chats {
+  html:is([data-side='closed'], [data-artifact-panel]) .chats {
     align-items: center;
   }
-  html[data-side='closed'] .side-list,
-  html[data-side='closed'] .side-primary .side-list {
+  html:is([data-side='closed'], [data-artifact-panel]) .side-list,
+  html:is([data-side='closed'], [data-artifact-panel]) .side-primary .side-list {
     align-items: center;
   }
-  html[data-side='closed'] .side-row {
+  html:is([data-side='closed'], [data-artifact-panel]) .side-row {
     position: relative;
     justify-content: center;
     inline-size: var(--ctl);
     padding: 0;
   }
   /* Drawn away, still in the page: each button keeps its accessible name. */
-  html[data-side='closed'] :is(.side-head .wordmark, .side-row > span:not(.avatar), .side-gear, .side-scroll, #side-filter-wrap, .chats-title) {
+  html:is([data-side='closed'], [data-artifact-panel]) :is(.side-head .wordmark, .side-row > span:not(.avatar), .side-gear, .side-scroll, #side-filter-wrap, .chats-title) {
     position: absolute;
     inline-size: 1px;
     block-size: 1px;
@@ -1906,7 +1906,7 @@ html[data-offline-mode] #mode-chip {
     clip-path: inset(50%);
     white-space: nowrap;
   }
-  html[data-side='closed'] .side-scroll {
+  html:is([data-side='closed'], [data-artifact-panel]) .side-scroll {
     display: none;
   }
 }
@@ -2057,3 +2057,35 @@ main:has(> [data-panel]:not([hidden])) > :is(#thread, .dock),
 [data-slot='app-main']:has(main#main > [data-panel]:not([hidden])) .chat-head {
   display: none;
 }
+
+#artifacts > label { display: block; }
+#artifact-search, #artifact-edit { inline-size: 100%; }
+#artifact-edit { min-height: 7rem; }
+#artifact-text { overflow-wrap: anywhere; white-space: pre-wrap; }
+#artifact-expand { display: none; }
+@media (min-width: 64rem) {
+  html[data-artifact-panel] { --artifact-panel-width: min(28rem, 38vw); }
+  html[data-artifact-panel='wide'] { --artifact-panel-width: min(48rem, 54vw); }
+  html[data-artifact-panel] [data-slot='app-main'] { margin-inline-end: var(--artifact-panel-width); }
+  #artifact-view[open]:not(:modal) {
+    position: fixed;
+    inset: 0 0 0 auto;
+    inline-size: var(--artifact-panel-width);
+    max-inline-size: none;
+    max-block-size: none;
+    margin: 0;
+    border-radius: 0;
+    overflow-y: auto;
+  }
+  #artifact-view:not(:modal) #artifact-expand { display: inline-flex; }
+}
+
+#projects-search, #plugins-search { inline-size: 100%; }
+#artifact-view:modal {
+  position: fixed;
+  inset: auto 0 0;
+  margin: 0 auto;
+  max-block-size: 68dvh;
+}
+#artifact-view:modal[data-expanded] { max-block-size: 94dvh; }
+#artifact-view:modal #artifact-expand { display: inline-flex; }

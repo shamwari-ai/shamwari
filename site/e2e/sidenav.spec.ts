@@ -9,7 +9,7 @@ test('the sections are in the specified order, Factory is plain text with a chip
   await openChat(page);
   await openChats(page);
   const rows = nav(page).locator('li');
-  await expect(rows).toHaveText([/^Chat$/, /^Projects$/, /^Factory\s*Coming soon$/, /^Artifacts$/, /^Plugins$/]);
+  await expect(rows).toHaveText([/^Chat$/, /^Projects$/, /^Factory\s*Coming soon$/, /^Tasks$/, /^Artifacts$/, /^Plugins$/]);
   await expect(nav(page)).toHaveAttribute('aria-label', 'Sections');
   // Every row has one decorative icon from the Mzizi set.
   for (const li of await rows.all()) {
@@ -93,7 +93,7 @@ test('Plugins opens on Skills; Plugins and MCP say there is nothing; the scripts
 test('the rows meet the 49px floor and are keyboard reachable in order', async ({ page }) => {
   await openChat(page);
   await openChats(page);
-  for (const name of ['Chat', 'Projects', 'Artifacts', 'Plugins']) {
+  for (const name of ['Chat', 'Projects', 'Tasks', 'Artifacts', 'Plugins']) {
     const b = nav(page).getByRole('button', { name });
     expect(await b.evaluate((el) => (el as HTMLElement).offsetHeight), name).toBeGreaterThanOrEqual(45);
   }
@@ -101,6 +101,8 @@ test('the rows meet the 49px floor and are keyboard reachable in order', async (
   await page.keyboard.press('Tab');
   await expect(nav(page).getByRole('button', { name: 'Projects' })).toBeFocused();
   await page.keyboard.press('Tab'); // Factory is skipped
+  await expect(nav(page).getByRole('button', { name: 'Tasks' })).toBeFocused();
+  await page.keyboard.press('Tab');
   await expect(nav(page).getByRole('button', { name: 'Artifacts' })).toBeFocused();
 });
 
