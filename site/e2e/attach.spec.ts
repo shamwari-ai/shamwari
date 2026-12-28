@@ -31,7 +31,7 @@ test('"+" opens a menu with Upload a file (no skills entry yet); a chosen file w
   const seen = watch(page);
   await page.locator('#plus').click();
   await expect(page.locator('#plus-menu')).toBeVisible();
-  await expect(page.locator('#plus-menu button')).toHaveText(['Upload a file']); // Skills has nothing in it, so no entry
+  await expect(page.locator('#plus-menu button')).toHaveText(['Upload a file', 'Choose model']); // Skills has nothing in it, so no entry
   await page.locator('#plus-menu').press('Escape');
   await page.locator('#file-input').setInputFiles(file('notes-for-my-case.txt', 'SECRET-FILE-CONTENT'));
   const chip = page.locator('#attach-list .attach-chip');

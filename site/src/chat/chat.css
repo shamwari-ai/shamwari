@@ -1435,11 +1435,40 @@ summary > .cite-title {
   background: var(--fill);
   color: var(--foreground);
 }
-html[data-mode='personal'] .mode-chip,
-html[data-offline-mode] .mode-chip {
+html[data-mode='personal'] #mode-chip,
+html[data-offline-mode] #mode-chip {
   border-color: currentColor;
   color: var(--foreground);
 }
+.model-chip {
+  max-inline-size: min(12rem, 48%);
+  gap: var(--gap-floor);
+  font-family: var(--sans);
+}
+.model-chip > span:not(.sr-only) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.model-chip > .i {
+  flex: none;
+  inline-size: 1em;
+  block-size: 1em;
+  color: currentColor;
+}
+.model-head { justify-content: space-between; }
+.model-options { display: grid; gap: var(--gap-floor); }
+.model-options > .btn {
+  justify-content: space-between;
+  text-align: start;
+  border-radius: var(--box);
+  white-space: normal;
+}
+.model-options > .btn[aria-pressed='true'] {
+  background: var(--fill-on);
+  color: var(--foreground);
+}
+.model-provider { color: var(--quiet); text-align: end; overflow-wrap: anywhere; }
+.model-options > .btn > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .send-round {
   display: inline-flex;
   align-items: center;

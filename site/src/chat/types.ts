@@ -6,7 +6,6 @@
  */
 
 export type Scope = 'personal' | 'community' | 'platform';
-export type ModelAlias = 'shamwari-economy' | 'shamwari-standard';
 export type Language = 'en' | 'sn' | 'nd';
 
 export interface ChatMessage {
@@ -17,7 +16,7 @@ export interface ChatMessage {
 export interface ChatRequest {
   messages: ChatMessage[];
   scope?: Scope;
-  model?: ModelAlias;
+  model?: string; // exact ID returned by the authenticated models catalog
   /** r1 = chat app, r2 = Lite PWA (docs/tiered-access-design.md). */
   reach?: 'r1' | 'r2';
   /** A personal-scope skill is on: the gateway treats the question as personal scope (gateway/src/skills.ts). */

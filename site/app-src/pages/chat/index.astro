@@ -227,6 +227,7 @@ const showSkills = skillsEnabled(import.meta.env.PUBLIC_CHAT_SKILLS);
               {/* What kind of question this chat asks: General, or Personal while a personal skill is on (then nothing goes to an AI
                   model). It shows the state and opens the skill commands; it never picks a scope (chat/app.ts). */}
               <button type="button" id="mode-chip" class="mode-chip" aria-haspopup="dialog"><span class="sr-only" data-i18n="scopeLabel">{en.scopeLabel}</span><span id="mode-text" data-i18n="skillGeneral">{en.skillGeneral}</span></button>
+              <button type="button" class="mode-chip model-chip" id="choose-model" aria-haspopup="dialog" aria-labelledby="model-label selected-model"><span id="model-label" class="sr-only" data-i18n="modelChoice">{en.modelChoice}</span><span id="selected-model">{en.modelAutomatic}</span><Icon name="chevron-down" class="i" /></button>
               <span class="composer-gap"></span>
               <button type="button" id="mic" class="bar-icon" aria-pressed="false" aria-label={en.recordVoice} data-i18n-attr="aria-label:recordVoice"><Icon name="mic" class="i" /></button>
               <button type="submit" id="send" class="send-round" disabled aria-label={en.send} data-i18n-attr="aria-label:send"><Icon name="arrow-up" class="i" /><span class="sr-only" data-i18n="send">{en.send}</span></button>
@@ -237,6 +238,7 @@ const showSkills = skillsEnabled(import.meta.env.PUBLIC_CHAT_SKILLS);
           {/* The "+" menu: Upload a file. Files stay on this device; see chat/attach.ts. */}
           <div id="plus-menu" class="menu plus-menu" popover role="group" aria-label={en.addTo} data-i18n-attr="aria-label:addTo">
             <button type="button" id="plus-upload" class="btn" data-i18n="uploadFile">{en.uploadFile}</button>
+            <button type="button" id="plus-model" class="btn" aria-haspopup="dialog" data-i18n="modelChoice">{en.modelChoice}</button>
           </div>
           <input type="file" id="file-input" multiple hidden />
           <p id="toast" class="toast" role="status"></p>
@@ -257,6 +259,16 @@ const showSkills = skillsEnabled(import.meta.env.PUBLIC_CHAT_SKILLS);
     <p id="signin-note" class="small" role="status" hidden></p>
     <a class="footer-link" href="/chat/disclaimer/" data-i18n="disclaimerLink">Disclaimer and privacy</a>
   </main>
+  <dialog id="model-dialog" class="sheet model-dialog" aria-labelledby="model-dialog-title">
+    <div class="row model-head">
+      <h2 id="model-dialog-title" data-i18n="modelChoice">{en.modelChoice}</h2>
+      <button type="button" class="btn" id="model-close" data-i18n="close">{en.close}</button>
+    </div>
+    <p data-i18n="modelHelp">{en.modelHelp}</p>
+    <div id="model-options" class="model-options"></div>
+    <p id="model-status" role="status"></p>
+    <p id="model-image-status" class="note" hidden></p>
+  </dialog>
   {/* A saved answer, opened from the drawer. */}
   <dialog id="artifact-view" class="sheet" aria-labelledby="artifact-title-view">
     <h2 id="artifact-title-view"></h2>

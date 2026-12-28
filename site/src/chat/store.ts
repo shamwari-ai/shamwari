@@ -16,6 +16,8 @@ export interface StoredMessage {
   scope?: Scope;
   /** user messages: `queued` = written offline, waiting to be sent. */
   status?: 'sent' | 'queued' | 'failed' | 'local';
+  /** Explicit model chosen when this question was written; immutable across offline retries. */
+  model?: string;
   /** assistant messages */
   answer?: Answer;
   /** Why a queued question is waiting, when it is not simply offline (a brief 503, say). */
@@ -84,6 +86,8 @@ export interface Thread {
   pinned?: boolean;
   /** The project this chat belongs to, when it belongs to one. */
   projectId?: string;
+  /** The model preference for subsequent questions in this chat. Missing is automatic routing. */
+  model?: { id: string; label: string };
   /** The skills turned on for this chat (their ids). Off unless the person turns them on, chat by chat. */
   skills?: string[];
 }
