@@ -72,7 +72,7 @@ const showSkills = skillsEnabled(import.meta.env.PUBLIC_CHAT_SKILLS);
           <li><button type="button" class="side-row" data-section="chat" aria-current="page"><Icon name="message" class="side-icon" /><span data-i18n="navChat">{en.navChat}</span></button></li>
           <li><button type="button" class="side-row" data-section="projects"><Icon name="folder" class="side-icon" /><span data-i18n="projects">{en.projects}</span></button></li>
           <li><span class="side-row side-disabled" aria-disabled="true"><Icon name="hammer" class="side-icon" /><span data-i18n="navFactory">{en.navFactory}</span><span class="side-chip" data-i18n="comingSoon">{en.comingSoon}</span></span></li>
-          <li><button type="button" class="side-row" data-section="tasks"><Icon name="list-checks" class="side-icon" /><span>Tasks</span></button></li>
+          <li><button type="button" class="side-row" data-section="tasks"><Icon name="list-checks" class="side-icon" /><span data-i18n="tasks">{en.tasks}</span></button></li>
           <li><button type="button" class="side-row" data-section="artifacts"><Icon name="files" class="side-icon" /><span data-i18n="artifacts">{en.artifacts}</span></button></li>
           {showSkills
             ? (<li><button type="button" class="side-row" data-section="plugins"><Icon name="puzzle" class="side-icon" /><span data-i18n="navPlugins">{en.navPlugins}</span></button></li>)
@@ -141,56 +141,11 @@ const showSkills = skillsEnabled(import.meta.env.PUBLIC_CHAT_SKILLS);
     </div>
 
     <main id="main" tabindex="-1">
-      <section id="projects" data-panel="projects" aria-labelledby="projects-heading" hidden>
-        <h1 id="projects-heading" tabindex="-1" data-i18n="projects">Projects</h1>
-        <label for="projects-search">Search projects</label>
-        <input id="projects-search" type="search" />
-          <ul id="project-list" class="side-list"></ul>
-          <button type="button" id="new-project" class="btn link" aria-expanded="false" aria-controls="project-form" data-i18n="newProject">New project</button>
-          <form id="project-form" class="row side-form" autocomplete="off" hidden>
-            <label class="sr-only" for="project-name" data-i18n="projectName">Project name</label>
-            <input id="project-name" maxlength="60" data-i18n-attr="placeholder:projectName" placeholder="Project name" />
-            <button type="submit" class="btn" data-i18n="createProject">Create project</button>
-          </form>
-      </section>
-      <section id="tasks" data-panel="tasks" aria-labelledby="tasks-heading" hidden>
-        <h1 id="tasks-heading" tabindex="-1">Tasks</h1>
-        <ul id="task-list" class="side-list"></ul>
-        <p id="tasks-empty">No tasks yet.</p>
-        <section id="task-detail" aria-labelledby="task-title" hidden>
-          <h2 id="task-title" tabindex="-1"></h2>
-          <p id="task-status"></p>
-          <ul id="task-artifacts" class="side-list"></ul>
-        </section>
-      </section>
-      <section id="artifacts" data-panel="artifacts" aria-labelledby="artifacts-heading" hidden>
-        <h1 id="artifacts-heading" tabindex="-1" data-i18n="artifacts">Artifacts</h1>
-        <label for="artifact-search">Search artifacts</label>
-        <input id="artifact-search" type="search" />
-        <p id="artifact-project" hidden></p>
-        <div id="side-artifacts" hidden>
-          <ul id="artifact-list" class="side-list"></ul>
-        </div>
-        <p id="artifacts-empty" class="side-empty" data-i18n="artifactsEmpty">{en.artifactsEmpty}</p>
-      </section>
-      <section id="plugins" data-panel="plugins" aria-labelledby="plugins-heading" hidden>
-        <h1 id="plugins-heading" tabindex="-1" data-i18n="navPlugins">{en.navPlugins}</h1>
-        <label for="plugins-search">Search plugins</label>
-        <input id="plugins-search" type="search" />
-        <div role="tablist" class="side-tabs" aria-label={en.navPlugins} data-i18n-attr="aria-label:navPlugins">
-          {showSkills && (<button type="button" role="tab" id="tab-skills" aria-controls="tabpanel-skills" aria-selected="true" data-i18n="skillsTab">{en.skillsTab}</button>)}
-          <button type="button" role="tab" id="tab-plugins" aria-controls="tabpanel-plugins" aria-selected={showSkills ? 'false' : 'true'} tabindex={showSkills ? '-1' : undefined} data-i18n="pluginsTab">{en.pluginsTab}</button>
-          <button type="button" role="tab" id="tab-mcp" aria-controls="tabpanel-mcp" aria-selected="false" tabindex="-1" data-i18n="mcpTab">{en.mcpTab}</button>
-        </div>
-        {showSkills && (<div role="tabpanel" id="tabpanel-skills" aria-labelledby="tab-skills"><p class="side-empty" data-i18n="skillsEmpty">{en.skillsEmpty}</p></div>)}
-        <div role="tabpanel" id="tabpanel-plugins" aria-labelledby="tab-plugins" hidden={showSkills}><p class="side-empty" data-i18n="pluginsIntro">{en.pluginsIntro}</p></div>
-        <div role="tabpanel" id="tabpanel-mcp" aria-labelledby="tab-mcp" hidden><p class="side-empty" data-i18n="mcpIntro">{en.mcpIntro}</p></div>
-        <p class="side-empty" data-i18n="thirdPartyNote">{en.thirdPartyNote}</p>
-      </section>
-      {/* The Profile and Settings pages (src/chat/pages.ts). Their markup is fetched when one is first opened; until then this is what shows. */}
-      {(['profile', 'settings'] as const).map((name) => (
-        <section id={`${name}-page`} data-panel={name} hidden>
-          <h1 id={`${name}-heading`} tabindex="-1" data-i18n={name === 'profile' ? 'yourProfile' : 'settings'}>{name === 'profile' ? en.yourProfile : en.settings}</h1>
+      {/* Every page but the chat itself (src/chat/pages.ts). They are all built from the same Mzizi parts, in one file that is fetched
+          when one is first opened (app-src/pages/chat/pages); until then this is what shows. */}
+      {([['projects', 'projects', en.projects], ['tasks', 'tasks', en.tasks], ['artifacts', 'artifacts', en.artifacts], ['plugins', 'navPlugins', en.navPlugins], ['profile', 'yourProfile', en.yourProfile], ['settings', 'settings', en.settings]] as const).map(([name, key, words]) => (
+        <section id={`${name}-page`} data-panel={name} aria-labelledby={`${name}-heading`} hidden>
+          <h1 id={`${name}-heading`} tabindex="-1" data-i18n={key}>{words}</h1>
           <div data-page-failed hidden>
             <p role="alert" data-i18n="pageFailed">{en.pageFailed}</p>
             <button type="button" class="btn" data-i18n="retry">{en.retry}</button>

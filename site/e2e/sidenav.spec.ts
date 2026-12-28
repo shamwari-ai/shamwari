@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { makeProject, openChat, openChats, openSection } from './helpers';
+import { listRow, makeProject, openChat, openChats, openSection } from './helpers';
 
 // The drawer's sections, at the top: Chat, Projects, Factory (coming soon), Artifacts, Plugins (Skills, Plugins, MCP).
 
@@ -34,9 +34,12 @@ test('each section opens its own list, aria-current follows, and the other lists
   await expect(page.locator('[data-panel="chat"]')).toHaveJSProperty('hidden', false);
   await expect(nav(page).locator('[data-section="projects"]')).toHaveAttribute('aria-current', 'page');
   await expect(nav(page).locator('[data-section="chat"]')).not.toHaveAttribute('aria-current', 'page');
-  await expect(page.locator('#chat-sidebar :is(#projects, #artifacts)')).toHaveCount(0);
+  await expect(page.locator('#chat-sidebar :is(#projects-page, #artifacts-page)')).toHaveCount(0);
+  await expect(page).toHaveURL(/#projects\/[\w-]+$/); // a project has a page and an address of its own
+  await page.getByRole('main').getByRole('link', { name: 'Projects' }).click();
   await expect(page).toHaveURL(/#projects$/);
-  await expect(page.getByText('Harvest (0)')).toBeVisible(); // the existing projects, reused
+  await expect(page.locator('#project-list a')).toContainText(['Harvest']);
+  await expect(page.locator('#project-list a')).toContainText('0 chats');
 
   await openSection(page, 'Artifacts');
   await expect(page.locator('[data-panel="artifacts"]')).toBeVisible();
@@ -55,54 +58,75 @@ test('Plugins opens on Skills; Plugins and MCP list the official servers; the sc
     if (r.url().endsWith('.js')) scripts.push(r.url());
   });
   await openChat(page);
-  expect(scripts.some((u) => /\/(plugins|skills-ui)\./.test(u)), 'not loaded with the chat').toBe(false);
+  expect(scripts.some((u) => /\/skills-ui\./.test(u)), 'not loaded with the chat').toBe(false);
   await openSection(page, 'Plugins');
   await expect(page).toHaveURL(/#plugins$/);
   await expect(page.getByRole('main').getByRole('heading', { name: 'Plugins', exact: true })).toBeFocused();
-  await expect(page.locator('#chat-sidebar #plugins')).toHaveCount(0);
+  await expect(page.locator('#chat-sidebar #plugins-page')).toHaveCount(0);
   await expect(page.locator('#thread')).toBeHidden();
-  await expect.poll(() => scripts.some((u) => /\/plugins\./.test(u)) && scripts.some((u) => /\/skills-ui\./.test(u))).toBe(true);
-  const tabs = page.getByRole('tab');
+  await expect.poll(() => scripts.some((u) => /\/skills-ui\./.test(u))).toBe(true);
+  const tabs = page.getByRole('navigation', { name: 'Plugins' }).getByRole('link');
   await expect(tabs).toHaveText(['Skills', 'Plugins', 'MCP']);
-  await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
-  await expect(page.locator('.skill-item', { hasText: 'Zimbabwe law and tax' })).toBeVisible();
-  await expect(page.locator('.skill-item', { hasText: 'Shona and Ndebele drafting' })).toBeVisible();
-  await expect(page.locator('.skill-item', { hasText: 'Shamwari API and OpenCode' })).toBeVisible();
-  await expect(page.locator('.skill-item .side-chip').first()).toHaveText('From Shamwari');
-  await expect(page.getByText('Shamwari chat sends nothing to them today')).toBeVisible();
-  // Arrow keys move between tabs (one tab in the tab order). Plugins lists the official catalog with toggles.
-  await tabs.first().focus();
-  await page.keyboard.press('ArrowRight');
-  await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
-  await page.keyboard.press('End');
-  await expect(tabs.nth(2)).toHaveAttribute('aria-selected', 'true');
-  await tabs.nth(1).click();
-  await expect(page.locator('#plugin-list .plugin-item')).toHaveCount(7);
-  await expect(page.locator('#plugin-list').getByText('Kweli', { exact: true })).toBeVisible();
-  await expect(page.locator('#plugin-list').getByText('Mukoko Weather', { exact: true })).toBeVisible();
-  await expect(page.locator('#plugin-list [data-plugin="events"] .plugin-status')).toHaveText('Needs Mukoko sign-in.');
-  const news = page.locator('#plugin-list .plugin-switch[data-plugin="news"]');
-  await expect(news).toHaveAttribute('aria-checked', 'true');
-  await news.click();
-  await expect(news).toHaveAttribute('aria-checked', 'false');
-  await tabs.nth(2).click();
-  await expect(tabs.nth(2)).toHaveAttribute('aria-selected', 'true');
-  await expect(page.locator('#mcp-list .plugin-item')).toHaveCount(7);
-  await expect(page.locator('#mcp-list').getByText('https://kweli.mukoko.com/mcp')).toBeVisible();
-  await expect(page.locator('#mcp-list').getByRole('button', { name: 'Copy Cursor config' }).first()).toBeVisible();
-  await expect(page.locator('#mcp-list').getByRole('button', { name: 'Copy Claude Code command' }).first()).toBeVisible();
-  await expect(page.locator('#mcp-list').getByRole('button', { name: 'Copy OpenCode config' }).first()).toBeVisible();
-  await expect(page.locator('#mcp-list .plugin-switch[data-plugin="news"]')).toHaveAttribute('aria-checked', 'false');
-  // No network request is made by opening any of it.
+  await expect(tabs.first()).toHaveAttribute('aria-current', 'page');
+  for (const name of ['Zimbabwe law and tax', 'Shona and Ndebele drafting', 'Shamwari API and OpenCode']) await expect(listRow(page, 'skill-list', name)).toContainText('From Shamwari');
+  // Each tab is a page with an address. Plugins and MCP list the official servers, and opening them sends nothing.
   const requests: string[] = [];
   page.on('request', (r) => requests.push(r.url()));
-  await tabs.first().click();
+  await tabs.nth(1).click();
+  await expect(page).toHaveURL(/#plugins\/plugins$/);
+  await expect(tabs.nth(1)).toHaveAttribute('aria-current', 'page');
+  // The seven official servers, as shared rows: a name, what it does, whether it needs sign-in. No switch: chat does not use them yet.
+  await expect(page.locator('#plugin-list [data-slot="settings-row-label"]')).toHaveText(['Kweli', 'Mukoko News', 'Mukoko Weather', 'Mukoko Events', 'Mzizi', 'Shamwari Docs', 'Shamwari GitHub']);
+  await expect(listRow(page, 'plugin-list', 'Mukoko Events')).toContainText('Needs Mukoko sign-in.');
+  await expect(listRow(page, 'plugin-list', 'Kweli')).toHaveAttribute('href', 'https://kweli.mukoko.com');
+  await expect(listRow(page, 'plugin-list', 'Kweli')).toHaveAttribute('rel', 'noopener noreferrer');
+  await expect(page.locator('#plugins-page [role="switch"]')).toHaveCount(0);
+  await expect(page.locator('#plugins-page [data-page]:not([hidden])')).toContainText('Shamwari chat sends nothing to them today');
   await tabs.nth(2).click();
+  await expect(listRow(page, 'mcp-list', 'Shamwari Docs')).toContainText('https://docs.shamwari.ai/mcp');
   expect(requests).toEqual([]);
+  await page.goBack();
+  await expect(listRow(page, 'plugin-list', 'Kweli')).toBeVisible();
+  await page.goBack();
+  await expect(page.locator('#skill-list')).toBeVisible();
   await page.goBack();
   await expect(page.locator('#thread')).toBeVisible();
   await page.goForward();
-  await expect(page.locator('main #plugins')).toBeVisible();
+  await expect(page.locator('#plugins-page')).toBeVisible();
+});
+
+test('Projects, Tasks, Artifacts and Plugins are made of the same shared parts as Profile and Settings', async ({ page }) => {
+  await openChat(page);
+  const look = async (name: string) => {
+    await page.evaluate((h) => void (location.hash = h), name);
+    const panel = page.locator(`#${name}-page`);
+    await expect(panel.locator('[data-page]:not([hidden]) [data-slot="settings-group-card"]').first()).toBeVisible();
+    return panel.evaluate((el) => {
+      const css = (q: string) => getComputedStyle(el.querySelector(q)!);
+      const card = css('[data-page]:not([hidden]) [data-slot="settings-group-card"]');
+      return { family: css('h1').fontFamily, corner: card.borderRadius, edge: card.borderTopColor, fill: card.backgroundColor };
+    });
+  };
+  const standard = await look('settings');
+  for (const name of ['projects', 'tasks', 'artifacts', 'plugins', 'profile']) expect(await look(name), name).toEqual(standard);
+});
+
+test('a project page starts a chat filed in it, and a link to a project that is gone says so', async ({ page }) => {
+  await openChat(page);
+  await makeProject(page, 'Harvest');
+  await page.getByRole('button', { name: 'New chat in this project' }).click();
+  await expect(page.locator('#thread')).toBeVisible();
+  await page.locator('#q').fill('When should I plant maize?');
+  await page.locator('#send').click();
+  await expect(page.locator('article.msg.bot:not(.pending)')).toHaveCount(1);
+  await openSection(page, 'Projects');
+  await expect(page.locator('#project-list a')).toContainText('1 chat');
+  await page.locator('#project-list a').click();
+  await page.locator('#project-chats a', { hasText: 'When should I plant maize?' }).click();
+  await expect(page.locator('#thread')).toBeVisible();
+  await page.evaluate(() => void (location.hash = '#projects/none'));
+  await expect(page.getByRole('main').getByRole('heading', { name: 'This project is not on this device.' })).toBeVisible();
+  await expect(page.locator('#project-delete')).toBeHidden();
 });
 
 test('the rows meet the 49px floor and are keyboard reachable in order', async ({ page }) => {
@@ -184,7 +208,7 @@ test('a fresh companion session opens directly in Chat without choosing a projec
   await openChat(page);
   await expect(page.locator('#q')).toBeVisible();
   await expect(page.locator('[data-section="chat"]')).toHaveAttribute('aria-current', 'page');
-  await expect(page.locator('#projects')).toBeHidden();
+  await expect(page.locator('#projects-page')).toBeHidden();
   await page.locator('#q').fill('Help me plan my next build');
   await expect(page.locator('#q')).toHaveValue('Help me plan my next build');
 });

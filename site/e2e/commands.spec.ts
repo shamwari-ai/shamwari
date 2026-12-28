@@ -19,9 +19,9 @@ async function personalSkill(page: Page, name: string, instructions: string) {
   await page.locator('#skill-new').click();
   await page.getByLabel('Name', { exact: true }).fill(name);
   await page.getByLabel('Description', { exact: true }).fill('Facts about my farm. Use for questions about it.');
-  await page.getByLabel('Instructions', { exact: true }).fill(instructions);
+  await page.locator('#skill-body').fill(instructions);
   await page.getByRole('button', { name: 'Save skill' }).click();
-  await expect(page.locator('.skill-item', { hasText: name })).toBeVisible();
+  await expect(page.getByRole('main').getByRole('heading', { name, exact: true })).toBeVisible();
   await openSection(page, 'Chat');
   await closeChats(page);
 }

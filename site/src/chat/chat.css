@@ -598,73 +598,11 @@ details:not([open]) > summary .chats-chev {
     opacity: 1;
   }
 }
-.project > summary {
-  color: var(--quiet);
-}
-.project > summary:hover {
-  background: var(--fill);
-  color: var(--foreground);
-}
 /* A disclosure's content is not its flex item, so the 7px between its summary and what it opens is a margin. */
-:is(.side-group, .project) > :not(summary) {
+.side-group > :not(summary) {
   margin-block-start: var(--gap-floor);
 }
-.side-form input {
-  flex: 1 1 8rem;
-}
-.side-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--gap-floor);
-}
-.side-tabs [role='tab'] {
-  min-height: var(--ctl);
-  min-width: var(--ctl);
-  padding-inline: var(--gap-floor);
-  border-radius: var(--radius-full);
-  color: var(--quiet);
-  font-size: var(--ui);
-}
-.side-tabs [aria-selected='true'] {
-  background: var(--fill-on);
-  color: var(--foreground);
-}
 
-/* Official plugins and MCP servers (chat/plugins.ts). */
-.plugin-item {
-  display: flex;
-  flex-direction: column;
-  gap: var(--gap-floor);
-  padding-block: var(--gap-floor);
-  border-top: var(--hairline);
-}
-.plugin-name {
-  font-weight: 600;
-}
-.plugin-url {
-  overflow-wrap: anywhere;
-}
-.plugin-copies {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--gap-floor);
-}
-.plugin-switch[aria-checked='true'] {
-  background: var(--fill-on);
-  box-shadow: inset 0 0 0 1.5px var(--foreground);
-}
-
-/* The Skills tab (chat/skills-ui.ts): label-to-field and item gaps are the 7px floor. */
-.skill-item {
-  padding-block: var(--gap-floor);
-  border-top: var(--hairline);
-}
-.skill-name {
-  display: flex;
-  align-items: center;
-  gap: var(--gap-floor);
-  font-weight: 600;
-}
 .skill-scope {
   border: 0;
   padding: 0;
@@ -729,7 +667,7 @@ details:not([open]) > summary .chats-chev {
 }
 /* On a phone the wordmark gives way to the chat's title while a chat is open. */
 @media (max-width: 63.999rem) {
-  html[data-titled] [data-slot='app-topbar'] .brand {
+  html[data-titled] [data-slot='app-main']:not(:has(main#main > [data-panel]:not([hidden]))) [data-slot='app-topbar'] .brand {
     display: none;
   }
 }
@@ -2087,8 +2025,7 @@ main:has(> [data-panel]:not([hidden])) > :is(#thread, .dock),
   display: none;
 }
 
-#artifacts > label { display: block; }
-#artifact-search, #artifact-edit { inline-size: 100%; }
+#artifact-edit { inline-size: 100%; }
 #artifact-edit { min-height: 7rem; }
 #artifact-text { overflow-wrap: anywhere; white-space: pre-wrap; }
 #artifact-expand { display: none; }
