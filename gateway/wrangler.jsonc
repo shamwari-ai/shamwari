@@ -66,7 +66,9 @@
   // paths are not being relied on enough to be worth keeping.
   "triggers": { "crons": ["0 6 * * 1"] },
 
-  "services": [{ "binding": "SERVERS_API", "service": "nyuchi-servers-api-edge" }],
+  "services": [
+    { "binding": "SERVERS_API", "service": "nyuchi-servers-api-edge" },
+  ],
 
   "queues": {
     "producers": [{ "binding": "SINK", "queue": "shamwari-sink" }],
