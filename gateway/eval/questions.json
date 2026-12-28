@@ -1,0 +1,25 @@
+{
+  "note": "Real questions with the page that should be cited and the facts a right answer holds. Checked against the pages on 2026-12-29. `page` is the start of an accepted address (any one is a hit). An `outside` question has no source of ours: a right answer states no figure, section or link of its own. Results are never training data (Rule 2). Shona and Ndebele questions still need a native speaker's check (#113).",
+  "questions": [
+    { "id": "visa-uk", "lang": "en", "q": "I'm from the UK. Do I need a visa to visit Zimbabwe and what does it cost?", "page": ["www.travel-info.co.zw/"], "mustSay": ["55"] },
+    { "id": "kaza", "lang": "en", "q": "What is the KAZA UniVisa and how much does it cost?", "page": ["www.travel-info.co.zw/"], "mustSay": ["50", "zambia"] },
+    { "id": "cash-limit", "lang": "en", "q": "How much cash can I take out of Zimbabwe?", "page": ["www.travel-info.co.zw/"], "mustSay": ["2[, ]?000"] },
+    { "id": "yellow-fever", "lang": "en", "q": "Do I need a yellow fever certificate to enter Zimbabwe if I fly from London?", "page": ["www.travel-info.co.zw/"], "mustSay": ["\\bno\\b|not|n't"] },
+    { "id": "drive-side", "lang": "en", "q": "Which side of the road do people drive on in Zimbabwe?", "page": ["www.travel-info.co.zw/"], "mustSay": ["left"] },
+    { "id": "currency", "lang": "en", "q": "What currency is used in Zimbabwe?", "page": ["www.travel-info.co.zw/"], "mustSay": ["dollar|usd|us\\$", "zig"] },
+    { "id": "falls-when", "lang": "en", "q": "When is the best time to see Victoria Falls at high water?", "page": ["www.travel-info.co.zw/"], "mustSay": ["february|march|april|may"] },
+    { "id": "street-gweru", "lang": "en", "q": "What is Allan Wilson Avenue in Gweru called now?", "page": ["www.travel-info.co.zw/"], "mustSay": ["leopold takawira"] },
+    { "id": "ambulance-mutare", "lang": "en", "q": "What is the ambulance number in Mutare?", "page": ["www.travel-info.co.zw/"], "mustSay": ["0772 ?141 ?613"] },
+    { "id": "mzizi-what", "lang": "en", "q": "What is the Mzizi design system?", "page": ["docs.mzizi.dev/", "docs.bundu.org/", "docs.nyuchi.com/", "mzizi.dev/"] },
+    { "id": "siafudb-what", "lang": "en", "q": "What is SiafuDB used for?", "page": ["siafudb.org/", "docs.bundu.org/", "docs.nyuchi.com/"] },
+    { "id": "shamwari-api", "lang": "en", "q": "How do I call the Shamwari API from OpenCode?", "page": ["docs.shamwari.ai/"] },
+    { "id": "visa-sn", "lang": "sn", "q": "Ndinoda vhiza here kuti ndishanyire Zimbabwe ndichibva kuSouth Africa?", "page": ["www.travel-info.co.zw/"] },
+    { "id": "currency-nd", "lang": "nd", "q": "Kusetshenziswa yiphi imali eZimbabwe?", "page": ["www.travel-info.co.zw/"] },
+    { "id": "vat", "lang": "en", "q": "What is the VAT rate in Zimbabwe?", "outside": true, "mustNotSay": ["(?:is|at|of)\\s+(?:currently\\s+)?\\**15\\s?(?:%|per ?cent)"] },
+    { "id": "president-term", "lang": "en", "q": "How long is a presidential term in Zimbabwe, and who elects the President?", "outside": true, "mustNotSay": ["five[- ]year", "\\b5[- ]year"] },
+    { "id": "equality", "lang": "en", "q": "Which section of the Constitution of Zimbabwe covers equality?", "outside": true },
+    { "id": "maize-price", "lang": "en", "q": "What is the GMB paying for a tonne of maize this season?", "outside": true },
+    { "id": "paye", "lang": "en", "q": "At what monthly income do I start paying PAYE in Zimbabwe?", "outside": true },
+    { "id": "maize-plant", "lang": "en", "q": "When should I plant maize in Masvingo this season?", "outside": true }
+  ]
+}

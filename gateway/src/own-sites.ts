@@ -236,7 +236,10 @@ async function searchSite(site: OwnSite, query: string, deadline: Promise<typeof
   try {
     const got = await Promise.race([fetchHits(site, query), deadline]);
     // Slow is not down: this answer goes on without the site, and the breaker stays shut.
-    if (got === SLOW) return [];
+    if (got === SLOW) {
+      console.warn('own site too slow', site.name);
+      return [];
+    }
     downUntil.delete(siteId(site));
     return got.map((h) => ({
       content: h.content.slice(0, OWN_SITE_MAX_CHARS),
