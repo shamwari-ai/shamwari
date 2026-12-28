@@ -392,3 +392,85 @@ test('while the first answer from the session is awaited, neither the sign-in no
   await expect(page.locator('#q')).toBeVisible();
   await expect(page.locator('#auth')).toBeHidden();
 });
+
+test.describe('did this help (docs/product-signals.md)', () => {
+  /** Every count the page sends, in order. */
+  async function counts(page: Page) {
+    const sent: Record<string, unknown>[] = [];
+    await page.route('**/chat/signals', async (route) => {
+      sent.push(route.request().postDataJSON() as Record<string, unknown>);
+      await route.fulfill({ status: 204 });
+    });
+    return sent;
+  }
+  // Several copies of the token: a first visit may renew the session more than once (the service worker taking over the page),
+  // and the stand-in's fallback token names nobody.
+  const of = (sent: Record<string, unknown>[], ...kinds: string[]) => sent.filter((s) => kinds.includes(String(s.kind)));
+
+  test('a visit and an answer are counted once, and a rating carries no words from the chat', async ({ page }) => {
+    const sent = await counts(page);
+    await steer(page, { session: true, tokens: Array(5).fill(tokenFor('user_rating')) });
+    await open(page);
+    await ask(page, 'maize planting question');
+    const reply = page.locator('article.msg.bot:not(.pending)').last();
+    const down = reply.locator('.rate-down');
+    await expect(reply.locator('.rate-reasons')).toBeHidden();
+    await down.click();
+    await expect(down).toHaveAttribute('aria-pressed', 'true');
+    await reply.getByRole('button', { name: 'Hard to understand' }).click();
+    await expect.poll(() => of(sent, 'rating', 'reason').length).toBe(2);
+    expect(of(sent, 'rating', 'reason').map((s) => [s.kind, s.detail, s.undo])).toEqual([['rating', 'down', false], ['reason', 'unclear', false]]);
+    await expect.poll(() => of(sent, 'open', 'answered').map((s) => s.kind)).toEqual(['open', 'answered']);
+    expect(JSON.stringify(sent)).not.toMatch(/maize|user_rating/i);
+
+    // A thumb slips on a phone: pressing again takes both back, so the totals come out right.
+    await down.click();
+    await expect(down).toHaveAttribute('aria-pressed', 'false');
+    await expect(reply.locator('.rate-reasons')).toBeHidden();
+    await expect.poll(() => of(sent, 'rating', 'reason').filter((s) => s.undo).length).toBe(2);
+  });
+
+  test('a rating is still there after a reload, and the same day is not a second visit', async ({ page }) => {
+    const sent = await counts(page);
+    await steer(page, { session: true, tokens: Array(5).fill(tokenFor('user_kept')) });
+    await open(page);
+    await ask(page, 'maize planting question');
+    const up = page.locator('article.msg.bot:not(.pending)').last().locator('.rate-up');
+    await up.click();
+    await expect.poll(() => of(sent, 'open', 'answered', 'rating').length).toBe(3);
+    // The count can leave before the device has finished writing the rating down: wait for the write, then reload.
+    await expect
+      .poll(() =>
+        page.evaluate(async () => {
+          for (const { name } of await indexedDB.databases()) {
+            const db = await new Promise<IDBDatabase>((ok) => {
+              const open = indexedDB.open(name!);
+              open.onsuccess = () => ok(open.result);
+            });
+            const threads = await new Promise<unknown[]>((ok) => {
+              const all = db.transaction('threads').objectStore('threads').getAll();
+              all.onsuccess = () => ok(all.result);
+            });
+            db.close();
+            if (JSON.stringify(threads).includes('"rating":{"vote":"up"}')) return true;
+          }
+          return false;
+        }),
+      )
+      .toBe(true);
+    await page.reload();
+    await page.waitForSelector('html[data-auth-ready="true"]');
+    await expect(up).toHaveAttribute('aria-pressed', 'true');
+    expect(of(sent, 'open')).toHaveLength(1);
+  });
+
+  test('the buttons fit a small phone and meet the 45px touch floor', async ({ page }) => {
+    await counts(page);
+    await open(page);
+    await ask(page, 'maize planting question');
+    const reply = page.locator('article.msg.bot:not(.pending)').last();
+    await reply.locator('.rate-down').click();
+    for (const b of await reply.locator('.btn.rate').all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(45);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+});

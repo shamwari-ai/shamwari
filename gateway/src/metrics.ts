@@ -1,3 +1,4 @@
+import { sseDataLines, takeSseEvents } from './sse';
 import type { Env } from './types';
 
 /**
@@ -154,10 +155,41 @@ function num(v: unknown): number {
 }
 
 /**
+ * Drain a chat stream and keep only what the closing chunk says about it: the `shamwari` metadata and the token counts.
+ * A text chunk is never parsed; it is skipped on the absence of either marker.
+ */
+async function streamMeta(body: ReadableStream<Uint8Array>): Promise<{ meta: JsonBody; broken: boolean }> {
+  const reader = body.getReader();
+  const dec = new TextDecoder();
+  let buf = '';
+  let meta: JsonBody = {};
+  let broken = false;
+  for (;;) {
+    const { value, done } = await reader.read();
+    buf += done ? dec.decode() : dec.decode(value, { stream: true });
+    const taken = takeSseEvents(buf);
+    buf = taken.rest;
+    for (const ev of taken.events) {
+      const data = sseDataLines(ev);
+      if (!data.includes('"shamwari":') && !data.startsWith('{"error":')) continue;
+      try {
+        const chunk = JSON.parse(data) as JsonBody & { error?: unknown };
+        if (chunk.error) broken = true;
+        else if (chunk.shamwari) meta = { shamwari: chunk.shamwari, usage: chunk.usage };
+      } catch {
+        // Not a chunk of ours: nothing to read from it.
+      }
+    }
+    if (done) return { meta, broken };
+  }
+}
+
+/**
  * Record one finished request. JSON bodies contribute only the `shamwari`
  * metadata and token counts; the answer text is never read into a metric.
- * An SSE body is drained on a clone so latency is end-to-end, and the
- * chunks themselves are discarded unread.
+ * An SSE body is drained on a clone so latency is end-to-end. Only its last
+ * chunk carries the `shamwari` metadata, and only that and the token counts are
+ * kept: the text chunks are dropped as they pass.
  */
 export async function recordResponse(
   env: Env,
@@ -177,27 +209,32 @@ export async function recordResponse(
   let ground: string = 'none';
   let inputTokens = 0;
   let outputTokens = 0;
+  let status = res.status;
+
+  const read = (body: JsonBody) => {
+    const s = body.shamwari;
+    if (s && typeof s === 'object') {
+      tier = str(s.tier);
+      scope = str(s.scope);
+      inferencePath = str(s.inference_path);
+      if (s.grounded === true) ground = 'hit';
+      else if (s.grounded === false) ground = 'miss';
+      if (s.cache_hit === true) cacheStatus = 'hit';
+      else if (s.cache_hit === false) cacheStatus = 'miss';
+      model = str(s.model_served);
+    }
+    inputTokens = num(body.usage?.prompt_tokens);
+    outputTokens = num(body.usage?.completion_tokens);
+  };
 
   try {
     if (ctype.includes('application/json')) {
-      const body = (await res.clone().json()) as JsonBody;
-      const s = body.shamwari;
-      if (s && typeof s === 'object') {
-        tier = str(s.tier);
-        scope = str(s.scope);
-        inferencePath = str(s.inference_path);
-        if (s.grounded === true) ground = 'hit';
-        else if (s.grounded === false) ground = 'miss';
-        if (s.cache_hit === true) cacheStatus = 'hit';
-        else if (s.cache_hit === false) cacheStatus = 'miss';
-        model = str(s.model_served);
-      }
-      inputTokens = num(body.usage?.prompt_tokens);
-      outputTokens = num(body.usage?.completion_tokens);
+      read((await res.clone().json()) as JsonBody);
     } else if (ctype.includes('text/event-stream') && res.body) {
-      // Drain the clone so `latencyMs` covers the whole stream. Chunks are
-      // not inspected: they carry the answer text.
-      await res.clone().arrayBuffer();
+      const { meta, broken } = await streamMeta(res.clone().body!);
+      read(meta);
+      // The status line went out before the answer broke: 200 would hide it.
+      if (broken) status = 502;
     }
   } catch {
     // A body we cannot read still yields route, status and latency.
@@ -207,7 +244,7 @@ export async function recordResponse(
     route: pathname,
     model,
     tier,
-    status: res.status,
+    status,
     cacheStatus,
     scope,
     inferencePath,

@@ -1,4 +1,5 @@
 import type { Answer, AskError, ChatMessage, Scope } from './types';
+import type { Rating, Reason } from './signals';
 import type { Task } from './task';
 
 /**
@@ -20,6 +21,8 @@ export interface StoredMessage {
   model?: string;
   /** assistant messages */
   answer?: Answer;
+  /** What the person said about this answer, so it is still shown after a reload (chat/signals.ts). */
+  rating?: { vote: Rating; reason?: Reason };
   /** Why a queued question is waiting, when it is not simply offline (a brief 503, say). */
   hint?: 'offline' | 'unavailable' | 'busy' | 'stopped';
   /** Delivery attempts that got no answer while the browser said it was online. */
