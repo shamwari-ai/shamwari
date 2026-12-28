@@ -43,7 +43,7 @@ export const nd: Strings = {
   // Model catalog: English until a native speaker writes these strings.
   modelChoice: 'Choose model',
   modelAutomatic: 'Automatic',
-  modelHelp: 'Automatic lets Shamwari route the question. An explicit model is requested for this chat until you choose another.',
+  modelHelp: 'Automatic lets Shamwari choose. Or pick one model to answer in this chat until you change it.',
   modelLoading: 'Checking available models…',
   modelUnavailable: 'The model list could not be loaded. Try again when you are online.',
   modelNoExplicit: 'No explicit chat models were advertised.',
@@ -265,6 +265,7 @@ export const nd: Strings = {
     unavailable: 'UShamwari unenkinga khathesi. Umbuzo wakho awulahlekanga; zama futhi emumva kwesikhatshana.',
     busy: 'UShamwari usaphendula lo mbuzo. Linda isikhatshana.',
     offline: 'Impendulo ayifikanga. Hlola i-network yakho uzame futhi.',
+    model_unavailable: 'Imodeli oyikhethileyo kayisatholakali. Khetha enye imodeli kumbe i-Automatic, ubusuzama futhi.',
     bad_request: 'UShamwari akakwazanga ukufunda lo mbuzo. Zama ukuwubuza ngenye indlela.',
     unknown: 'Kukhona okungasebenzanga kuhle. Zama futhi.',
   },

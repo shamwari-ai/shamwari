@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseModels } from '../../src/chat/model-picker';
 import { createClient } from '../../src/chat/client';
+import { modelList } from '../../../gateway/src/models';
 
 const row = { id: '@cf/example/text', object: 'model', kind: 'model', display_name: 'Example Chat', provider: 'workers-ai', capabilities: ['chat'] };
 
@@ -18,6 +19,23 @@ describe('model catalog', () => {
       { id: 'auto', label: 'auto', provider: '', kind: 'automatic', capabilities: ['chat'] },
     ]);
     expect(parseModels(null)).toEqual([]);
+  });
+
+  it('accepts the list the real gateway sends (the two were once written apart, and every choice was dropped)', () => {
+    const rows = parseModels(modelList({ ECONOMY_MODEL: 'm', STANDARD_MODEL: 'm' } as never));
+    expect(rows.length).toBeGreaterThan(1);
+    expect(rows.every((m) => m.kind === 'model' && m.capabilities.includes('chat') && m.label && m.provider)).toBe(true);
+  });
+
+  it('a model that is no longer offered is its own failure, and an answer carries the name of its model', async () => {
+    const reply = (res: Response) =>
+      createClient({ baseUrl: 'https://example.test', getKey: () => 'k', fetch: (async () => res) as unknown as typeof fetch })
+        .ask({ messages: [{ role: 'user', content: 'q' }], scope: 'platform', model: '@cf/gone/model' });
+    expect(await reply(Response.json({ error: 'model_not_available' }, { status: 400 }))).toMatchObject({ ok: false, error: { kind: 'model_unavailable' } });
+    expect(await reply(Response.json({
+      id: 'r', choices: [{ message: { content: 'a' }, finish_reason: 'stop' }],
+      shamwari: { scope: 'platform', model_served: 'workers-ai/@cf/qwen/qwen3.8-27b', model_name: 'Qwen 3.8 27B' },
+    }))).toMatchObject({ ok: true, value: { modelName: 'Qwen 3.8 27B' } });
   });
 
   it('loads a private catalog without caching, renews once on 401, and sends no prompt', async () => {

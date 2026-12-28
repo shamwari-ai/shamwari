@@ -53,6 +53,7 @@ export interface ChatResponse {
     truncated: boolean;
     inference_path: string;
     model_served?: string;
+    model_name?: string;
     model_substituted?: boolean;
     degraded?: boolean;
     /** Signed-in people only (gateway/src/memory.ts). */
@@ -75,6 +76,8 @@ export interface Answer {
   /** True when Ground answered alone because inference was unavailable. */
   degraded: boolean;
   modelServed: string | null;
+  /** What a person calls that model, when the gateway says. */
+  modelName?: string;
   citations: Citation[];
   /** How much of the chat the person's plan sends with the next question, in characters. 0: the last few messages. */
   memoryChars?: number;
@@ -97,6 +100,7 @@ export type AskErrorKind =
   | 'busy' // 409 request_in_progress: the same ask is still being answered
   | 'offline' // no network, or the request never got an answer
   | 'bad_request' // 400
+  | 'model_unavailable' // 400 model_not_available: the chosen model is no longer offered
   | 'unknown';
 
 /** The windows a plan's allowance is counted in (gateway/src/allowance.ts). */

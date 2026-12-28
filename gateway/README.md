@@ -149,9 +149,17 @@ shape (`{"object": "list", "data": [{"id", "object": "model", "owned_by"}]}`),
 so OpenAI-compatible clients can discover them. It needs the same
 `Authorization: Bearer` credential as the chat endpoint and answers a bad key
 or an auth outage the same way (401, 403, 503), but it is not metered or
-quota-checked. It carries no CORS headers, like every endpoint but the chat one.
+quota-checked. The chat app's origin may read it (`src/cors.ts`).
 
-The list is derived in `src/models.ts`, not written down: the aliases in
+Rows with `"kind": "model"` are the models a person may choose by name, with a
+`display_name`, a `provider` and `capabilities` (`CHAT_MODELS` in
+`src/router.ts`). One of them answers by itself or not at all: it is called
+directly, not through the dynamic route, and the last step tries the same model
+again. That also means the route's own spend limit does not see it; a person's
+plan limits do. A Workers AI id that is not offered is a 400
+`model_not_available`. The response names what answered in `shamwari.model_name`.
+
+The other rows are aliases. That part of the list is derived in `src/models.ts`, not written down: the aliases in
 `model_aliases` whose tier has a model configured in `targets()` and is
 `open_weight`. Premium is never listed, even if an alias for it is added
 (`test/models.test.ts`). `created` is left out because an alias has no creation
