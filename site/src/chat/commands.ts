@@ -22,7 +22,7 @@ export interface CommandHost {
   setSkillsOn(ids: string[]): Promise<void>;
   offlineMode(): boolean;
   /** Open a section of the session list (opening the slide-over on a phone). */
-  openSection(name: 'chat' | 'search' | 'projects' | 'artifacts' | 'plugins' | 'profile' | 'settings', page?: string): void;
+  openSection(name: 'chat' | 'search' | 'projects' | 'tasks' | 'artifacts' | 'plugins' | 'profile' | 'settings', page?: string): void;
   toggleOfflineMode(): void;
   signedIn(): boolean;
   setLanguage(lang: Language): void;
@@ -89,11 +89,13 @@ export function commandsFor(host: CommandHost): Command[] {
     },
     ...(el('[data-section="plugins"]') ? [{ label: s.navPlugins, hint: s.skillsTab, run: () => host.openSection('plugins') }] : []),
     { label: s.projects, run: () => host.openSection('projects') },
+    { label: s.tasks, run: () => host.openSection('tasks') },
     { label: s.artifacts, run: () => host.openSection('artifacts') },
   ];
   if (has) {
     out.push(
       { label: th.pinned ? s.unpin : s.pin, run: press('#pin-chat') },
+      { label: s.addTask, run: press('#chat-task') },
       { label: s.exportChat, hint: '.txt', run: () => exportChat(th, s) },
       { label: s.deleteChat, run: press('#delete-chat') },
     );

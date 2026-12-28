@@ -44,6 +44,21 @@ test('history is grouped by day, one line per chat with its time, and Search fin
   await expect(page.locator('#thread article.msg.user')).toContainText('searched');
 });
 
+test('Search finds a task by its notes, and it can be ticked there', async ({ page }) => {
+  await openChat(page);
+  await page.evaluate(() => void (location.hash = 'tasks/edit/new'));
+  await page.locator('#task-title').fill('Order seed');
+  await page.locator('#task-notes').fill('Drought tolerant maize');
+  await page.locator('#task-form [type="submit"]').click();
+  await expect(page.locator('#task-todo')).toContainText('Order seed');
+  await page.evaluate(() => void (location.hash = 'search'));
+  await page.locator('#search-all').fill('maize');
+  const found = page.locator('#found-tasks');
+  await expect(found).toContainText('Order seed');
+  await found.getByRole('checkbox').check();
+  await expect(found.getByRole('checkbox')).toBeChecked();
+});
+
 test('the chat title is the page heading and shows in the top bar once there is a chat', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await openChat(page);

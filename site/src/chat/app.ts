@@ -431,7 +431,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     setOnInChat: (ids: string[]) => setSkillsOn(ids),
     say: (text: string) => void ($('#toast').textContent = text),
     newId,
-    go: (section: 'projects' | 'plugins', item?: string) => showSection(section, true, item),
+    go: (section: 'projects' | 'tasks' | 'plugins', item?: string) => showSection(section, true, item),
   };
   const showPage = async (name: Exclude<Section, 'chat'>, page?: string) => {
     const failed = document.querySelector<HTMLElement>(`#${name}-page > [data-page-failed]`);
@@ -769,6 +769,10 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       delete t.projectId;
       await save(t);
     }
+    const { editTask } = await import('./task');
+    for (const t of (await store.tasks().catch(() => [])).filter((x) => x.projectId === p.id)) {
+      await store.putTask(editTask(t, { projectId: '' }, Date.now())).catch(() => undefined);
+    }
     await store.removeProject(p.id).catch(() => undefined);
     await renderHistory();
     return true;
@@ -800,6 +804,10 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
 
   $('#pin-chat').addEventListener('click', () => void togglePin(thread));
   $('#chat-project').addEventListener('change', () => void moveToProject(thread, $<HTMLSelectElement>('#chat-project').value));
+  $('#chat-task').addEventListener('click', () => {
+    $('#chat-tools').hidePopover?.();
+    showSection('tasks', true, `edit/new/chat/${thread.id}`);
+  });
   $('#delete-chat').addEventListener('click', async () => {
     $('#chat-tools').hidePopover?.();
     await deleteThread(thread);

@@ -19,6 +19,10 @@
 }
 /* Rows drawn by the script sit one level down in their card, so they carry Mzizi's line between rows themselves. */
 :is(#devices, .page-rows) > * + * { border-top: var(--hairline); }
+/* A row with a box to tick before it. */
+.page-tick { display: flex; align-items: center; }
+.page-tick > label { display: flex; align-items: center; justify-content: center; flex: none; min-inline-size: var(--ctl); min-block-size: var(--ctl); margin-inline-start: var(--gap-floor); cursor: pointer; }
+.page-tick > a { flex: 1; min-inline-size: 0; }
 .page-empty { padding: var(--inset-floor); color: var(--quiet); }
 #search-status { padding-inline: var(--inset-floor); }
 #search-status:empty { display: none; }
@@ -37,6 +41,8 @@
 .page-head p { margin-block-start: var(--gap-floor); color: var(--quiet); }
 /* Inside one project, task or skill, that thing's own name is the heading a person sees. */
 [data-inside] .page-head { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+/* Its button is not there at all: nobody should reach one they cannot see. */
+[data-inside] .page-head > a { display: none; }
 /* Tabs that do not fit (the largest text on a small phone) go to a second line, where Mzizi's would scroll out of sight. */
 [data-slot='profile-tab-list'] { flex-wrap: wrap; }
 /* No tabs: no bar. */
@@ -47,7 +53,7 @@
 .page-search { position: relative; display: block; }
 .page-search > svg { position: absolute; inset-block: 0; inset-inline-start: var(--inset-floor); margin-block: auto; color: var(--quiet); pointer-events: none; }
 .page-search > input { inline-size: 100%; padding-inline-start: calc(var(--inset-floor) + var(--mark)); }
-.page-stack > input { inline-size: 100%; }
+.page-stack > :is(input, select, textarea) { inline-size: 100%; }
 [data-panel] h1:focus { outline: none; }
 /* Mzizi's profile parts draw icons at 17 and 21px; here they take the app's one icon scale (chat.css). The photo's stand-in fills
    its circle, so it is left alone. */

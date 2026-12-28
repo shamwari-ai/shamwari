@@ -116,8 +116,8 @@ What this changes, so nobody is surprised:
   platforms do not check.
 - **No post-deploy check is part of the deploy.** `smoke-production.yml` runs on every
   push to `main` (retrying while the deploys land) and every 30 minutes, and now also
-  checks the gateway, the Servers API and the GitHub App for 200, and that the Servers API
-  says it is ready; it opens an issue (or comments on the open one) when one fails. It does
+  checks the gateway and the GitHub App for 200, and asks the gateway whether the Servers API
+  is ready; it opens an issue (or comments on the open one) when one fails. It does
   not check Core: the Fly host is retired, and Core has no public address to look at. It only
   reads and rolls nothing back.
 - **Rollback is unchanged and manual** (see Rollback).

@@ -46,6 +46,10 @@ const pluginTabs = [
   { label: 't:pluginsTab', href: '#plugins/plugins' },
   { label: 't:mcpTab', href: '#plugins/mcp' },
 ];
+const taskTabs = [
+  { label: 't:tasksOpen', href: '#tasks' },
+  { label: 't:taskCompleted', href: '#tasks/done' },
+];
 /** A page a row opened, whose title is the thing itself (work.ts writes it). */
 const inside = (words: string, href: string, description?: string) => ({ title: '…', description, backHref: href, backLabel: `t:${words}` });
 /** The rows work.ts copies: one for each kind of thing. */
@@ -77,6 +81,7 @@ const themes = [
           <p id="search-status" class="note" role="status"></p>
           <SettingsGroup title="t:chats" rows><div id="found-chats" class="page-rows" /></SettingsGroup>
           <SettingsGroup title="t:projects" rows><div id="found-projects" class="page-rows" /></SettingsGroup>
+          <SettingsGroup title="t:tasks" rows><div id="found-tasks" class="page-rows" /></SettingsGroup>
           <SettingsGroup title="t:artifacts" rows><div id="found-artifacts" class="page-rows" /></SettingsGroup>
           <SettingsGroup title="t:skillsTab" rows><div id="found-skills" class="page-rows" /></SettingsGroup>
         </ProfileTabs>
@@ -122,10 +127,34 @@ const themes = [
 
   <div data-into="tasks">
     <div data-slot="mzizi-profile-page-layout" data-look="profile">
-      <PageHead id="tasks-heading" title="t:tasks" line="t:tasksLine" />
+      <PageHead id="tasks-heading" title="t:tasks" line="t:tasksLine"><a class="btn primary" href="#tasks/edit/new">t:newTask</a></PageHead>
       <div data-page="tasks">
-        <ProfileTabs tabs={[]}>
-          <SettingsGroup title="t:tasks" hideTitle rows><div id="task-list" class="page-rows" /></SettingsGroup>
+        <ProfileTabs label="t:tasks" tabs={taskTabs} current="#tasks">
+          <label class="page-search"><Icon name="search" /><input type="search" id="tasks-search" placeholder="t:searchTasks" aria-label="t:searchTasks" /></label>
+          <SettingsGroup title="t:tasksNeedYou" rows><div id="task-needs_you" class="page-rows" /></SettingsGroup>
+          <SettingsGroup title="t:taskDoing" rows><div id="task-doing" class="page-rows" /></SettingsGroup>
+          <SettingsGroup title="t:taskOpen" rows><div id="task-todo" class="page-rows" /></SettingsGroup>
+          <SettingsGroup title="t:taskCompleted" rows><div id="task-done" class="page-rows" /></SettingsGroup>
+        </ProfileTabs>
+      </div>
+      <div data-page="tasks/done">
+        <ProfileTabs label="t:tasks" tabs={taskTabs} current="#tasks/done">
+          <SettingsGroup title="t:taskCompleted" hideTitle rows><div id="task-finished" class="page-rows" /></SettingsGroup>
+        </ProfileTabs>
+      </div>
+      <div data-page="tasks/edit/*">
+        <ProfileTabs tabs={[]} section={inside('tasks', '#tasks', 't:taskHelp')}>
+          <SettingsGroup title="t:editTask" hideTitle>
+            <form id="task-form" class="page-stack" autocomplete="off">
+              <label for="task-title">t:taskTitle</label>
+              <input id="task-title" maxlength="200" required />
+              <label for="task-project">t:project</label>
+              <select id="task-project"></select>
+              <label for="task-notes">t:taskNotes</label>
+              <textarea id="task-notes" rows="4" maxlength="4000"></textarea>
+              <button type="submit" class="btn primary">t:saveTask</button>
+            </form>
+          </SettingsGroup>
         </ProfileTabs>
       </div>
       <div data-page="tasks/*">
@@ -133,8 +162,17 @@ const themes = [
           <div class="page-groups">
             <SettingsGroup title="t:about" hideTitle rows>
               <SettingsRow label="t:taskStatus"><span id="task-status" /></SettingsRow>
+              <SettingsRow label="t:project"><span id="task-in" /></SettingsRow>
             </SettingsGroup>
+            <SettingsGroup title="t:taskNotes"><p id="task-words" class="page-text" /></SettingsGroup>
+            <SettingsGroup title="t:taskFrom" rows><div id="task-chat" class="page-rows" /></SettingsGroup>
             <SettingsGroup title="t:artifacts" rows><div id="task-artifacts" class="page-rows" /></SettingsGroup>
+            <div class="page-actions">
+              <button type="button" id="task-finish" class="btn primary">t:taskFinish</button>
+              <button type="button" id="task-start" class="btn">t:taskStart</button>
+              <a id="task-edit" class="btn" href="#tasks/edit/new">t:editTask</a>
+              <button type="button" id="task-delete" class="btn danger">t:deleteSkill</button>
+            </div>
           </div>
         </ProfileTabs>
       </div>
@@ -225,6 +263,7 @@ const themes = [
           <SettingsGroup title="t:settingsData" rows>
             <SettingsRow label="t:chats" description="0" icon="message" href="#chat" />
             <SettingsRow label="t:projects" description="0" icon="folder" href="#projects" />
+            <SettingsRow label="t:tasks" description="0" icon="list-checks" href="#tasks" />
             <SettingsRow label="t:artifacts" description="0" icon="files" href="#artifacts" />
           </SettingsGroup>
         </ProfileTabs>

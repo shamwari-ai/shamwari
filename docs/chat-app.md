@@ -379,6 +379,17 @@ Browser coverage includes responsive geometry, touch gestures, text scaling, foc
 prompt. Per-project colors and a persisted profile photo remain separate work. The shared component contract remains
 with Mzizi.
 
+## Tasks (2026-12-29, #453)
+
+`#tasks` lists what a person has to do and `#tasks/done` what they finished; `#tasks/<id>` is one task and `#tasks/edit/new` (or
+`/edit/<id>`) the form. A task can be started from a chat's menu, and then keeps that chat and its project. Search covers titles,
+notes and finished tasks. `src/chat/task.ts` holds what may follow what, `src/chat/tasks-ui.ts` the pages.
+
+- **By hand only.** `open`, `doing` and `completed` are the person's own. The other states belong to an executor, which does not
+  exist yet; no step leads to them from a person's task, so the app never looks as if it had done the work.
+- **On this device**, in the same per-account store as the chats. Nothing is sent. Delete everything removes tasks too; deleting a
+  project keeps its tasks.
+
 ## Attachments, phase 1: on this device only (2026-11-12)
 
 A "+" at the left of the composer opens **Add context** (2026-12-28: a sheet from the bottom of a phone, a menu over the box from 40rem) with **Add
