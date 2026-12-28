@@ -92,3 +92,12 @@ test('the rows meet the 49px floor and are keyboard reachable in order', async (
   await page.keyboard.press('Tab'); // Factory is skipped
   await expect(nav(page).getByRole('button', { name: 'Artifacts' })).toBeFocused();
 });
+
+test('a fresh companion session opens directly in Chat without choosing a project', async ({ page }) => {
+  await openChat(page);
+  await expect(page.locator('#q')).toBeVisible();
+  await expect(page.locator('[data-section="chat"]')).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('#projects')).toBeHidden();
+  await page.locator('#q').fill('Help me plan my next build');
+  await expect(page.locator('#q')).toHaveValue('Help me plan my next build');
+});
