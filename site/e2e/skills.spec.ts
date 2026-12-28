@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Request } from '@playwright/test';
-import { ask, closeChats, newChat, openChat, openSection, pickSkill, underTheFloor } from './helpers';
+import { ask, closeChats, listRow, newChat, openChat, openChats, openSection, pickSkill, underTheFloor } from './helpers';
 
 // The Skills tab: Agent Skills (agentskills.io) written in a builder, imported and exported as SKILL.md, kept on this
 // device, and turned on chat by chat. Rule 1 (AGENTS.md): a personal-scope skill never leaves the device, and a question
@@ -9,7 +9,7 @@ const SKILL_MD = (name: string) => `---\nname: ${name}\ndescription: Keep answer
 
 async function openSkills(page: Page) {
   await openSection(page, 'Plugins');
-  await expect(page.getByRole('tab', { name: 'Skills' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('navigation', { name: 'Plugins' }).getByRole('link', { name: 'Skills' })).toHaveAttribute('aria-current', 'page');
   await expect(page.locator('#skill-new')).toBeVisible();
 }
 
@@ -22,12 +22,15 @@ function chatRequests(page: Page) {
   return seen;
 }
 
+const heading = (page: Page) => page.locator('#plugins-page [data-page]:not([hidden]) [data-slot="profile-section"] > h2');
+
 async function build(page: Page, name: string, description: string, instructions: string) {
   await page.locator('#skill-new').click();
   await page.getByLabel('Name', { exact: true }).fill(name);
   await page.getByLabel('Description', { exact: true }).fill(description);
-  await page.getByLabel('Instructions', { exact: true }).fill(instructions);
+  await page.locator('#skill-body').fill(instructions);
   await page.getByRole('button', { name: 'Save skill' }).click();
+  await expect(heading(page)).toHaveText(name); // saved: the skill's own page opens
 }
 
 async function importFile(page: Page, text: string, scope?: 'platform') {
@@ -39,7 +42,7 @@ test('the builder checks the fields live against the spec, and saves a valid ski
   await openChat(page);
   await openSkills(page);
   await page.locator('#skill-new').click();
-  await expect(page.locator('#skill-new')).toHaveAttribute('aria-expanded', 'true');
+  await expect(heading(page)).toHaveText('New skill');
   const name = page.getByLabel('Name', { exact: true });
   await expect(name).toBeFocused();
   // Nothing is shouted at an empty form; a field says what is wrong once it has been typed in.
@@ -62,13 +65,13 @@ test('the builder checks the fields live against the spec, and saves a valid ski
   await expect(page.getByLabel('Description', { exact: true })).toBeFocused();
   await expect(page.locator('#skill-description-err')).toHaveText('This is needed.');
   await page.getByLabel('Description', { exact: true }).fill('Keep answers short. Use for every answer.');
-  await page.getByLabel('Instructions', { exact: true }).fill('Answer in three sentences or fewer.');
+  await page.locator('#skill-body').fill('Answer in three sentences or fewer.');
   await page.getByRole('button', { name: 'Save skill' }).click();
   await expect(page.locator('#toast')).toHaveText('Skill saved on this device.');
-  const item = page.locator('.skill-item', { hasText: 'short-answers' });
-  await expect(item).toBeVisible();
-  await expect(item.locator('.side-chip')).toHaveText('Personal');
-  await expect(item.getByRole('button', { name: 'Export: short-answers' })).toBeFocused();
+  await expect(heading(page)).toHaveText('short-answers');
+  await expect(page.locator('#skill-kind')).toHaveText('Personal');
+  await openSkills(page);
+  await expect(listRow(page, 'skill-list', 'short-answers')).toContainText('Personal');
 
   // Same name again: refused.
   await page.locator('#skill-new').click();
@@ -80,7 +83,7 @@ test('the builder checks the fields live against the spec, and saves a valid ski
   await page.reload();
   await page.waitForSelector('html[data-ready="true"]');
   await openSkills(page);
-  await expect(page.locator('.skill-item', { hasText: 'short-answers' })).toBeVisible();
+  await expect(listRow(page, 'skill-list', 'short-answers')).toBeVisible();
 });
 
 test('RULE 1: with a personal skill on, the question goes as own_information and no skill text leaves the device', async ({ page }) => {
@@ -136,13 +139,12 @@ test('an imported SKILL.md is personal unless the person chooses otherwise; a ge
   await openSkills(page);
   await page.locator('#skill-import').click(); // the button opens the file chooser; the file is set directly below
   await importFile(page, SKILL_MD('short-answers'));
-  await expect(page.locator('#skill-form-title')).toHaveText('Import a SKILL.md');
+  await expect(heading(page)).toHaveText('Import a SKILL.md');
   await expect(page.getByLabel('Name', { exact: true })).toHaveValue('short-answers');
   await expect(page.locator('#skill-scope-personal')).toBeChecked(); // the default
   await page.locator('#skill-scope-platform').check();
   await page.getByRole('button', { name: 'Save skill' }).click();
-  const item = page.locator('.skill-item', { hasText: 'short-answers' });
-  await expect(item.locator('.side-chip')).toHaveText('General');
+  await expect(page.locator('#skill-kind')).toHaveText('General');
   await openSection(page, 'Chat');
   await closeChats(page);
   await pickSkill(page, 'short-answers');
@@ -167,43 +169,42 @@ test('a file that is not a SKILL.md is refused with the reason; one with fixable
   await expect(page.locator('#skill-name-err')).toHaveText('Use lowercase letters.');
   await page.getByLabel('Name', { exact: true }).fill('short-answers');
   await page.getByRole('button', { name: 'Save skill' }).click();
-  await expect(page.locator('.skill-item', { hasText: 'short-answers' })).toBeVisible();
+  await expect(heading(page)).toHaveText('short-answers');
 });
 
 test('edit, export as SKILL.md, and delete', async ({ page }) => {
   await openChat(page);
   await openSkills(page);
   await build(page, 'short-answers', 'Keep answers short.', 'Three sentences.');
-  const item = page.locator('.skill-item', { hasText: 'short-answers' });
-  await item.getByRole('button', { name: 'Edit: short-answers' }).click();
-  await expect(page.locator('#skill-form-title')).toHaveText('Edit');
+  await page.locator('#skill-edit').click();
+  await expect(heading(page)).toHaveText('Edit');
   await expect(page.locator('#skill-scope')).toBeHidden(); // a personal skill is personal; scope is chosen only at import
   await page.getByLabel('Description', { exact: true }).fill('Keep answers short. Use for every answer.');
   await page.getByRole('button', { name: 'Save skill' }).click();
-  await expect(item).toContainText('Keep answers short. Use for every answer.');
+  await expect(page.locator('#plugins-page')).toContainText('Keep answers short. Use for every answer.');
 
   const download = page.waitForEvent('download');
-  await item.getByRole('button', { name: 'Export: short-answers' }).click();
+  await page.getByRole('button', { name: 'Export' }).click();
   const file = await download;
   expect(file.suggestedFilename()).toBe('SKILL.md');
   const text = await (await import('node:fs/promises')).readFile((await file.path())!, 'utf8');
   expect(text).toBe('---\nname: short-answers\ndescription: "Keep answers short. Use for every answer."\n---\n\nThree sentences.\n');
 
   page.once('dialog', (d) => void d.accept());
-  await item.getByRole('button', { name: 'Delete: short-answers' }).click();
-  await expect(item).toHaveCount(0);
-  await expect(page.locator('.skill-item', { hasText: 'Zimbabwe law and tax' })).toBeVisible();
+  await page.locator('#skill-delete').click();
+  await expect(listRow(page, 'skill-list', 'Zimbabwe law and tax')).toBeVisible();
+  await expect(listRow(page, 'skill-list', 'short-answers')).toHaveCount(0);
 });
 
 test('published platform skills are listed, read-only, and sent with the question when picked', async ({ page }) => {
   const sent = chatRequests(page);
   await openChat(page);
   await openSkills(page);
-  const item = page.locator('.skill-item', { hasText: 'Zimbabwe law and tax' });
-  await expect(item).toBeVisible();
-  await expect(item.locator('.side-chip')).toHaveText('From Shamwari');
-  await expect(item.getByRole('button', { name: 'Edit: Zimbabwe law and tax' })).toHaveCount(0);
-  await expect(item.getByRole('button', { name: 'Delete: Zimbabwe law and tax' })).toHaveCount(0);
+  await listRow(page, 'skill-list', 'Zimbabwe law and tax').click();
+  await expect(page.locator('#skill-kind')).toHaveText('From Shamwari');
+  await expect(page.locator('#skill-export')).toBeVisible();
+  await expect(page.locator('#skill-edit')).toBeHidden();
+  await expect(page.locator('#skill-delete')).toBeHidden();
   await openSection(page, 'Chat');
   await closeChats(page);
   await pickSkill(page, 'Zimbabwe law and tax');
@@ -251,9 +252,37 @@ test('the Skills tab meets the Bundu floor: the list, and the builder open with 
   await openChat(page);
   await openSkills(page);
   await build(page, 'short-answers', 'Keep answers short.', 'Three sentences.');
+  expect(await underTheFloor(page), 'skills: one').toEqual([]);
+  await openSkills(page);
   expect(await underTheFloor(page), 'skills: list').toEqual([]);
   await page.locator('#skill-import').click();
   await importFile(page, SKILL_MD('Bad'));
   await expect(page.locator('#skill-name-err')).toBeVisible();
   expect(await underTheFloor(page), 'skills: import form with an error').toEqual([]);
+});
+
+test.describe('a slow skills file', () => {
+  test.use({ serviceWorkers: 'block' }); // so the file is asked for, not found on the device
+  test('a chat opened while the skills file is still on its way does not take the question asked in the one before', async ({ page }) => {
+    await openChat(page, undefined, { settle: false });
+    await page.waitForSelector('html[data-ready="true"]');
+    await ask(page, 'first question');
+    await expect(page.locator('article.msg.bot:not(.pending)')).toHaveCount(1);
+    let asked = false;
+    await page.route(/\/skills\.[\w-]+\.js$/, () => void (asked = true)); // never answered: the app stops waiting by itself
+    await page.reload();
+    await page.waitForSelector('html[data-ready="true"]');
+    await newChat(page);
+    await ask(page, 'What tax do I pay on a car?');
+    await expect.poll(() => asked).toBe(true);
+    await openChats(page);
+    await page.locator('.chat-row', { hasText: 'first question' }).click();
+    await closeChats(page);
+    await openChats(page);
+    await expect(page.locator('.chat-row', { hasText: 'What tax do I pay' })).toBeVisible();
+    const mine = page.locator('#thread article.msg.user');
+    await expect(mine, 'the chat opened meanwhile keeps its own questions').toHaveText([/first question/]);
+    await page.locator('.chat-row', { hasText: 'What tax do I pay' }).click();
+    await expect(mine).toHaveText([/What tax do I pay on a car\?/]);
+  });
 });

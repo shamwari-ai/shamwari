@@ -64,12 +64,16 @@ async function openSettingsPage(page: Page) {
   if (!wide) await closeChats(page);
 }
 
-/** Reveal the new-project form in the drawer and make a project. */
+/** A row of a page's list (Projects, Artifacts, Plugins, ...): Mzizi's own row, whatever it lists. */
+export const listRow = (page: Page, list: string, name: string) => page.locator(`#${list} a`, { hasText: name });
+
+/** Make a project on its own page: the project's page opens. */
 export async function makeProject(page: Page, name: string) {
   await openSection(page, 'Projects');
-  await page.getByRole('button', { name: 'New project' }).click();
+  await page.getByRole('link', { name: 'New project' }).click();
   await page.locator('#project-name').fill(name);
   await page.getByRole('button', { name: 'Create project' }).click();
+  await expect(page.getByRole('main').getByRole('heading', { name, exact: true })).toBeVisible();
 }
 
 /** Open one section of the drawer (Chat, Projects, Artifacts, Plugins) from its row at the top. */

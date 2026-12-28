@@ -107,6 +107,7 @@ export const sn: Strings = {
   pinned: 'Dzakasungirirwa',
   projects: 'Mapurojekiti',
   artifacts: 'Zvakachengetwa',
+  tasks: 'Tasks',
   sections: 'Zvikamu',
   navChat: 'Hurukuro',
   navFactory: 'Factory',
