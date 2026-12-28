@@ -215,9 +215,19 @@ class DeployWorkflow(unittest.TestCase):
 class SmokeProduction(unittest.TestCase):
     """With deploys done by the platforms, the post-release check is the smoke workflow (#266)."""
 
-    def test_checks_the_gateway_and_core_health_with_no_secret(self):
+    def test_checks_the_live_services_with_no_secret(self):
         smoke = (REPO / ".github" / "workflows" / "smoke-production.yml").read_text(encoding="utf-8")
-        self.assertIn("for u in https://api.shamwari.ai/health https://shamwari-core.fly.dev/health; do", smoke)
+        self.assertIn(
+            "for u in https://api.shamwari.ai/health https://github.shamwari.ai/health; do",
+            smoke,
+        )
+        # The retired host can only fail, and an alarm that always fails hides a real one.
+        self.assertNotIn("fly.dev", smoke)
+        # A service that answers but is not ready is a failure too.
+        self.assertIn("https://api.shamwari.ai/ready", smoke)
+        # Bot protection there answers GitHub's machines with a challenge page, so asking it directly always fails.
+        self.assertNotIn("curl -fsS --max-time 20 https://api.nyuchiservers.com", smoke)
+        self.assertIn("jq -e '.status == \"ready\"'", smoke)
         self.assertIn('c=$(code "$u"); [ "$c" = 200 ] || fail "$u: got $c, want 200"', smoke)
         self.assertNotIn("secrets.", smoke)
         self.assertRegex(smoke, r"(?m)^permissions:\n  contents: read\n  issues: write\n")

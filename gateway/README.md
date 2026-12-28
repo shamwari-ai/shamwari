@@ -149,9 +149,17 @@ shape (`{"object": "list", "data": [{"id", "object": "model", "owned_by"}]}`),
 so OpenAI-compatible clients can discover them. It needs the same
 `Authorization: Bearer` credential as the chat endpoint and answers a bad key
 or an auth outage the same way (401, 403, 503), but it is not metered or
-quota-checked. It carries no CORS headers, like every endpoint but the chat one.
+quota-checked. The chat app's origin may read it (`src/cors.ts`).
 
-The list is derived in `src/models.ts`, not written down: the aliases in
+Rows with `"kind": "model"` are the models a person may choose by name, with a
+`display_name`, a `provider` and `capabilities` (`CHAT_MODELS` in
+`src/router.ts`). One of them answers by itself or not at all: it is called
+directly, not through the dynamic route, and the last step tries the same model
+again. That also means the route's own spend limit does not see it; a person's
+plan limits do. A Workers AI id that is not offered is a 400
+`model_not_available`. The response names what answered in `shamwari.model_name`.
+
+The other rows are aliases. That part of the list is derived in `src/models.ts`, not written down: the aliases in
 `model_aliases` whose tier has a model configured in `targets()` and is
 `open_weight`. Premium is never listed, even if an alias for it is added
 (`test/models.test.ts`). `created` is left out because an alias has no creation
@@ -179,7 +187,7 @@ is optional; default is off.
 ### First-party MCP: `GET` and `POST /v1/mcp`
 
 `GET /v1/mcp` lists the official servers (Kweli, Mukoko News, Events,
-Mzizi, Shamwari Docs, Shamwari GitHub). `POST /v1/mcp` dispatches one JSON-RPC
+Mzizi, Shamwari Docs). `POST /v1/mcp` dispatches one JSON-RPC
 call (`{ server, method, params }`). Both need the same Bearer credential as
 chat. The chat path does not call this yet, and a browser cannot (it is not on
 the CORS list): today it serves API callers only.
@@ -192,7 +200,7 @@ What holds it safe (`src/mcp.ts`, `test/mcp.test.ts`):
 - A Service Binding is used when `wrangler.jsonc` has one; otherwise the gateway
   calls the fixed public HTTPS URL. Docs has no binding. A redirect
   is never followed.
-- Events and GitHub need a signed-in Mukoko person. That person's WorkOS token
+- Events needs a signed-in Mukoko person. That person's WorkOS token
   goes only to a sign-in-only server, or with a tool offered only to signed-in
   people; a public tool is called with no identity. It is never stored or logged.
 - Only the tool name and its arguments are sent. Arguments that look like the

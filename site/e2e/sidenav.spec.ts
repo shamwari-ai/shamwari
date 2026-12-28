@@ -75,8 +75,8 @@ test('Plugins opens on Skills; Plugins and MCP list the official servers; the sc
   await tabs.nth(1).click();
   await expect(page).toHaveURL(/#plugins\/plugins$/);
   await expect(tabs.nth(1)).toHaveAttribute('aria-current', 'page');
-  // The six official servers, as shared rows: a name, what it does, whether it needs sign-in. No switch: chat does not use them yet.
-  await expect(page.locator('#plugin-list [data-slot="settings-row-label"]')).toHaveText(['Kweli', 'Mukoko News', 'Mukoko Events', 'Mzizi', 'Shamwari Docs', 'Shamwari GitHub']);
+  // The five official servers, as shared rows: a name, what it does, whether it needs sign-in. No switch: chat does not use them yet.
+  await expect(page.locator('#plugin-list [data-slot="settings-row-label"]')).toHaveText(['Kweli', 'Mukoko News', 'Mukoko Events', 'Mzizi', 'Shamwari Docs']);
   await expect(listRow(page, 'plugin-list', 'Mukoko Events')).toContainText('Needs Mukoko sign-in.');
   await expect(listRow(page, 'plugin-list', 'Kweli')).toHaveAttribute('href', 'https://kweli.mukoko.com');
   await expect(listRow(page, 'plugin-list', 'Kweli')).toHaveAttribute('rel', 'noopener noreferrer');
@@ -100,10 +100,10 @@ test('Projects, Tasks, Artifacts and Plugins are made of the same shared parts a
   const look = async (name: string) => {
     await page.evaluate((h) => void (location.hash = h), name);
     const panel = page.locator(`#${name}-page`);
-    await expect(panel.locator('[data-page]:not([hidden]) [data-slot="settings-group-card"]').first()).toBeVisible();
+    await expect(panel.locator('[data-page]:not([hidden]) [data-slot="mzizi-settings-group"]:not([hidden]) [data-slot="settings-group-card"]').first()).toBeVisible();
     return panel.evaluate((el) => {
       const css = (q: string) => getComputedStyle(el.querySelector(q)!);
-      const card = css('[data-page]:not([hidden]) [data-slot="settings-group-card"]');
+      const card = css('[data-page]:not([hidden]) [data-slot="mzizi-settings-group"]:not([hidden]) [data-slot="settings-group-card"]');
       return { family: css('h1').fontFamily, corner: card.borderRadius, edge: card.borderTopColor, fill: card.backgroundColor };
     });
   };

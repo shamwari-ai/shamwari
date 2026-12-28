@@ -65,7 +65,7 @@ export function renderSteps(a: Answer, s: Strings): HTMLElement {
       sourcesOnly
         ? step('book', s.stepSourcesOnly)
         : a.modelServed
-          ? step('sparkles', s.stepWritten.replace('{model}', a.modelServed))
+          ? step('sparkles', s.stepWritten.replace('{model}', a.modelName ?? a.modelServed))
           : null,
     ),
   );
@@ -405,7 +405,7 @@ export function updatePendingText(pending: HTMLElement, text: string): void {
   stream.textContent = text;
 }
 
-const RETRYABLE: AskErrorKind[] = ['offline', 'unavailable', 'busy', 'rate_limited', 'unknown'];
+const RETRYABLE: AskErrorKind[] = ['offline', 'unavailable', 'busy', 'rate_limited', 'model_unavailable', 'unknown'];
 
 export interface ErrorActions {
   retry(): void;

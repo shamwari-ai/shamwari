@@ -35,6 +35,8 @@ test('explicit model is requested for a chat, persists across reload, and switch
   await expect(page.locator('#selected-model')).toHaveText('Example Chat');
   await page.locator('#choose-model').click();
   await expect(dialog.getByRole('button', { name: /Example Chat/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(dialog.locator('svg[data-icon="check"]'), 'the choice is ticked, not only shaded').toHaveCount(1);
+  await expect(dialog.getByRole('button', { name: /Example Chat/ }).locator('svg')).toHaveAttribute('data-icon', 'check');
   await dialog.getByRole('button', { name: 'Automatic' }).click();
   await ask(page, 'And what is the source?');
   const second = () => sent.find((r) => (r.messages as { content: string }[]).at(-1)?.content === 'And what is the source?');
@@ -64,4 +66,30 @@ test('the model picker is in the message box on the narrowest phone, once someth
   await page.locator('#q').focus();
   await page.locator('#choose-model').click();
   await expect(page.locator('#model-dialog').getByRole('button', { name: /Example Chat/ })).toBeVisible();
+});
+
+test('a chosen model that is withdrawn says so, and Try again goes with the new choice', async ({ page }) => {
+  await page.route('**/v1/models', (r) => r.fulfill({ json: catalog, headers: cors }));
+  const sent: Record<string, unknown>[] = [];
+  await page.route('**/v1/chat/completions', async (r) => {
+    if (r.request().method() !== 'POST') return r.fallback();
+    const body = r.request().postDataJSON() as Record<string, unknown>;
+    sent.push(body);
+    if (body.model) return r.fulfill({ status: 400, json: { error: 'model_not_available' }, headers: cors });
+    return r.fallback();
+  });
+  await openChat(page);
+  await page.locator('#q').focus();
+  await page.locator('#choose-model').click();
+  const dialog = page.locator('#model-dialog');
+  await dialog.getByRole('button', { name: /Example Chat/ }).click();
+  await ask(page, 'Is everyone equal under the law?');
+  const error = page.locator('article.msg.error');
+  await expect(error).toContainText('no longer available');
+  await page.locator('#q').focus();
+  await page.locator('#choose-model').click();
+  await dialog.getByRole('button', { name: 'Automatic' }).click();
+  await error.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.locator('article.msg.bot:not(.error) .cite').first()).toBeVisible();
+  expect(sent.map((b) => b.model)).toEqual([id, undefined]);
 });

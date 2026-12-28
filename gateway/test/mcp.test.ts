@@ -66,15 +66,15 @@ function makeEnv(over: Partial<Record<keyof Env, unknown>> = {}): Env {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('catalog', () => {
-  it('lists the six official servers, and no weather entry (there is no weather MCP server)', () => {
-    expect(MCP_SERVERS.map((s) => s.id)).toEqual(['kweli', 'news', 'events', 'mzizi', 'docs', 'github']);
+  it('lists the five official servers: no weather (no such MCP server) and no GitHub (it does not check the caller)', () => {
+    expect(MCP_SERVERS.map((s) => s.id)).toEqual(['kweli', 'news', 'events', 'mzizi', 'docs']);
     expect(mcpServer('kweli')?.url).toBe('https://kweli.mukoko.com/mcp');
     expect(mcpServer('docs')?.url).toBe('https://docs.shamwari.ai/mcp');
-    expect(mcpServer('github')?.auth).toBe('mukoko');
+    expect(mcpServer('github')).toBeUndefined();
     expect(mcpServer('events')?.auth).toBe('mukoko');
   });
 
-  it('hides write tools from a public session and Events/GitHub until sign-in', () => {
+  it('hides write tools from a public session and Events until sign-in', () => {
     const kweli = mcpServer('kweli')!;
     expect(toolAllowed(kweli, AUTH, 'kweli_search_places')).toBe(true);
     expect(toolAllowed(kweli, AUTH, 'kweli_seed_region')).toBe(false);
@@ -88,11 +88,6 @@ describe('catalog', () => {
     expect(toolAllowed(mcpServer('docs')!, AUTH, 'search_shamwari')).toBe(true);
     expect(toolAllowed(mcpServer('docs')!, AUTH, 'submit_feedback')).toBe(false);
     expect(allowedTools(mcpServer('events')!, AUTH)).toEqual([]);
-    expect(toolAllowed(mcpServer('github')!, PERSON, 'shamwari_list_issues')).toBe(true);
-    expect(toolAllowed(mcpServer('github')!, PERSON, 'shamwari_create_issue')).toBe(false);
-    expect(toolAllowed(mcpServer('github')!, PERSON, 'shamwari_get_pull_request')).toBe(true);
-    expect(toolAllowed(mcpServer('github')!, PERSON, 'shamwari_create_pull_request')).toBe(false);
-    expect(toolAllowed(mcpServer('github')!, PERSON, 'unlisted_tool')).toBe(false);
     expect(toolAllowed(mcpServer('events')!, PERSON, 'unlisted_tool')).toBe(false);
     expect(catalogDoc(AUTH).servers.find((s) => s.id === 'events')?.tools).toEqual([]);
     // Events: the names the server publishes, discovery only. A person's registrations and an organiser's analytics stay off.

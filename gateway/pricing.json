@@ -1,12 +1,17 @@
 {
-  "version": "2026-10-29",
+  "version": "2026-12-28",
   "status": "estimate, not billing grade",
   "currency": "USD",
   "source": "https://developers.cloudflare.com/workers-ai/platform/pricing/",
-  "retrieved": "2026-10-29",
+  "retrieved": "2026-12-28",
   "notes": "Keyed provider/model, the same key provenance.ts uses, so what is priced is what actually served. Input is priced uncached (the upper bound; cached-input token counts are not recorded). Excludes the edge embedding of the question and any Cloudflare plan or neuron allowances. A model not listed here is unpriced and its cost is null, never zero.",
   "per_million_tokens": {
     "workers-ai/@cf/zai-org/glm-5.3-flash": { "input": 0.15, "output": 0.5 },
-    "workers-ai/@cf/zai-org/glm-5.3": { "input": 1.4, "output": 4.4 }
+    "workers-ai/@cf/zai-org/glm-5.3": { "input": 1.4, "output": 4.4 },
+    "workers-ai/@cf/qwen/qwen3.8-27b": { "input": 0.45, "output": 3.2 },
+    "workers-ai/@cf/deepseek-ai/deepseek-v4.1-flash-1214": {
+      "input": 0.3,
+      "output": 1.2
+    }
   }
 }

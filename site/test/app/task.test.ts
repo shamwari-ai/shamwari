@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { memoryStore } from '../../src/chat/store';
-import { tasksForProject, transitionTask, type Task } from '../../src/chat/task';
+import { createTask, editTask, findTasks, groupOf, movesFor, moveTask, tasksForProject, transitionTask, type Task } from '../../src/chat/task';
 
 const draft: Task = { id: 'a', title: 'Review release', status: 'draft', createdAt: 1, updatedAt: 1, projectId: 'engineering' };
 
@@ -35,6 +35,53 @@ describe('local task lifecycle', () => {
     expect(tasksForProject(tasks, 'engineering')).toEqual([draft]);
     expect(tasksForProject(tasks, 'missing')).toEqual([]);
     expect(tasks.map((t) => t.id)).toEqual(['a', 'b']);
+  });
+});
+
+describe("a person's own tasks", () => {
+  const made = createTask('t', '  Buy \n seed ', 10, { projectId: 'farm' })!;
+
+  it('makes an open task from words, and nothing from none', () => {
+    expect(made).toEqual({ id: 't', title: 'Buy seed', status: 'open', createdAt: 10, updatedAt: 10, projectId: 'farm' });
+    expect(createTask('t', '  \n ', 10)).toBeNull();
+    expect(createTask('t', 'x'.repeat(500), 10)!.title).toHaveLength(200);
+  });
+
+  it('can be finished and opened again, and forgets when it was finished', () => {
+    const done = moveTask(made, 'done', 20);
+    expect(done).toMatchObject({ status: 'completed', completedAt: 20, updatedAt: 20 });
+    const again = moveTask(done, 'todo', 30);
+    expect(again.status).toBe('open');
+    expect(again).not.toHaveProperty('completedAt');
+  });
+
+  it('keeps a change made after the clock was set back', () => {
+    expect(moveTask(made, 'doing', 5)).toMatchObject({ status: 'doing', updatedAt: 10 });
+  });
+
+  it('never moves into, or out of, the states only an executor may report', () => {
+    for (const status of ['queued', 'running', 'needs_input', 'ready_for_review', 'failed', 'stopped'] as const) {
+      expect(() => transitionTask(made, status, 20)).toThrow();
+      expect(movesFor({ status })).toEqual([]);
+      expect(() => moveTask({ ...made, status }, 'done', 20)).toThrow();
+    }
+    expect(() => moveTask(made, 'needs_you', 20)).toThrow();
+    expect(groupOf({ status: 'running' })).toBe('doing');
+    expect(groupOf({ status: 'failed' })).toBe('needs_you');
+  });
+
+  it('edits words and project without losing the title', () => {
+    const edited = editTask(made, { title: ' ', notes: ' two bags ', projectId: '' }, 20);
+    expect(edited).toEqual({ id: 't', title: 'Buy seed', status: 'open', createdAt: 10, updatedAt: 20, notes: 'two bags' });
+    expect(editTask(edited, { notes: '' }, 30)).not.toHaveProperty('notes');
+  });
+
+  it('finds by any word in the title or notes, within a group', () => {
+    const noted = editTask(made, { notes: 'From Masvingo' }, 20);
+    const done = moveTask({ ...made, id: 'u' }, 'done', 20);
+    expect(findTasks([noted, done], 'masvingo SEED')).toEqual([noted]);
+    expect(findTasks([noted, done], 'seed', 'done')).toEqual([done]);
+    expect(findTasks([noted, done], '')).toHaveLength(2);
   });
 });
 

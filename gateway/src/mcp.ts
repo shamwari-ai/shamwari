@@ -5,7 +5,7 @@
  * only path to them: a Cloudflare Service Binding when one is present, HTTPS
  * to the public URL when it is not (local dev, staging, or a host that is
  * not a Worker of ours). Public and free sessions get a read-only tool
- * allowlist. Events and GitHub need a signed-in person's Mukoko token,
+ * allowlist. Events needs a signed-in person's Mukoko token,
  * forwarded and never stored.
  *
  * Personal-layer text never leaves this Worker for an MCP server: tool
@@ -30,8 +30,7 @@ export type McpBinding =
   | 'KWELI_MCP'
   | 'NEWS_MCP'
   | 'EVENTS_MCP'
-  | 'MZIZI_MCP'
-  | 'GITHUB_MCP';
+  | 'MZIZI_MCP';
 
 export interface McpServer {
   id: string;
@@ -50,7 +49,11 @@ export interface McpServer {
 /**
  * Official first-party servers. Worker names were read from the Nyuchi Web
  * Services account on 2026-12-26: kweli-mcp, mukoko-news-gateway,
- * mukoko-events-mcp, mzizi-mcp, shamwari-github-mcp. Docs is Mintlify.
+ * mukoko-events-mcp, mzizi-mcp. Docs is Mintlify.
+ * Shamwari GitHub (shamwari-github-mcp) is not here, on purpose: its tools act
+ * with the GitHub App's own access and do not check what the caller may see,
+ * so any signed-in person could read what the App can. It is for Nyuchi staff
+ * and stays out until it checks the caller itself (review, 2026-12-28).
  * Weather is not here: weather.mukoko.com/mcp answers with a web page, not MCP
  * (checked 2026-12-28), and no weather MCP server exists. Every public server
  * below was asked for its tools on that day and each listed name exists.
@@ -149,23 +152,6 @@ export const MCP_SERVERS: readonly McpServer[] = [
     url: 'https://docs.shamwari.ai/mcp',
     auth: 'public',
     readTools: ['search_shamwari', 'query_docs_filesystem_shamwari'],
-  },
-  {
-    id: 'github',
-    name: 'Shamwari GitHub',
-    summary: 'GitHub reviews and issues. Needs Mukoko sign-in.',
-    url: 'https://github.shamwari.ai/mcp',
-    auth: 'mukoko',
-    binding: 'GITHUB_MCP',
-    readTools: [],
-    signedInReadTools: [
-      'shamwari_whoami',
-      'shamwari_list_pull_requests',
-      'shamwari_get_pull_request',
-      'shamwari_get_pull_request_diff',
-      'shamwari_list_issues',
-      'shamwari_get_issue',
-    ],
   },
 ];
 

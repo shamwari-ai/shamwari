@@ -116,9 +116,10 @@ What this changes, so nobody is surprised:
   platforms do not check.
 - **No post-deploy check is part of the deploy.** `smoke-production.yml` runs on every
   push to `main` (retrying while the deploys land) and every 30 minutes, and now also
-  checks `https://api.shamwari.ai/health` and `https://shamwari-core.fly.dev/health` for
-  200; it opens an issue (or comments on the open one) when either fails. Core's answers 200
-  only while its data API also answers Core's key. It only reads and rolls nothing back.
+  checks the gateway and the GitHub App for 200, and asks the gateway whether the Servers API
+  is ready; it opens an issue (or comments on the open one) when one fails. It does
+  not check Core: the Fly host is retired, and Core has no public address to look at. It only
+  reads and rolls nothing back.
 - **Rollback is unchanged and manual** (see Rollback).
 - **Non-secret settings must be in the files.** The platforms run no flags, so whatever
   Core and the gateway need that is not a secret is in `core/fly.toml` `[env]` or

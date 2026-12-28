@@ -20,7 +20,6 @@ export const OFFICIAL_PLUGINS: readonly OfficialPlugin[] = [
   { id: 'events', name: 'Mukoko Events', summary: 'Events discovery. Needs Mukoko sign-in.', url: 'https://events.mukoko.com/mcp', auth: 'mukoko' },
   { id: 'mzizi', name: 'Mzizi', summary: 'Design-system search. Fundi needs sign-in.', url: 'https://mcp.mzizi.dev/mcp', auth: 'public' },
   { id: 'docs', name: 'Shamwari Docs', summary: 'Search the Shamwari documentation.', url: 'https://docs.shamwari.ai/mcp', auth: 'public' },
-  { id: 'github', name: 'Shamwari GitHub', summary: 'GitHub reviews and issues. Needs Mukoko sign-in.', url: 'https://github.shamwari.ai/mcp', auth: 'mukoko' },
 ];
 
 /** Where a person can read about a server: its own site. Mzizi's MCP host has no page of its own. */
