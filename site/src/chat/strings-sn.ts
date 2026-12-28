@@ -274,6 +274,7 @@ export const sn: Strings = {
   },
   limitResets: 'Uchatanga zvakare',
   limitKept: 'Nhaurirano dzenyu dzichiripo.',
+  limitSee: 'Onai mashandisiro enyu',
   whatWentWrong: 'Chakakanganisa',
   requestId: 'ID yechikumbiro',
   failureSteps: { 'ai-gateway': 'AI Gateway', 'workers-ai': 'Workers AI', core: 'Core', worker: 'Shamwari API', gateway: 'Shamwari API' },

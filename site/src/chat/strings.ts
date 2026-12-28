@@ -274,6 +274,7 @@ export const en = {
   },
   limitResets: 'It starts again',
   limitKept: 'Your chats are still here.',
+  limitSee: 'See your usage',
   whatWentWrong: 'What went wrong',
   requestId: 'Request ID',
   failureSteps: { 'ai-gateway': 'AI Gateway', 'workers-ai': 'Workers AI', core: 'Core', worker: 'Shamwari API', gateway: 'Shamwari API' },

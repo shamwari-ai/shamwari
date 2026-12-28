@@ -155,9 +155,9 @@ async function load(host: UsageHost): Promise<Fetched> {
 const group = (title: string, ...rows: HTMLElement[]): HTMLElement =>
   h(
     'section',
-    { 'data-slot': 'mzizi-settings-group' },
-    h('h3', { 'data-slot': 'settings-group-title' }, title),
-    h('div', { 'data-slot': 'settings-group-card' }, ...rows),
+    { 'data-slot': 'mzizi-settings-group', 'aria-label': title },
+    h('h2', { 'data-slot': 'settings-group-title' }, title),
+    h('div', { 'data-slot': 'settings-group-card', 'data-rows': '' }, ...rows),
   );
 const row = (...children: (HTMLElement | null)[]): HTMLElement =>
   h('div', { 'data-slot': 'mzizi-settings-row' }, h('div', { class: 'usage-row' }, ...children));
