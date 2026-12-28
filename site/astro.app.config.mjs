@@ -22,5 +22,6 @@ export default defineConfig({
   // The build output goes under /chat/_astro/, not /_astro/: the Worker gates only /chat/ (worker/gate.ts), so every file the
   // page loads is inside the gated area, and the service worker's scope (/chat/) covers them all.
   build: { format: 'directory', inlineStylesheets: 'never', assets: 'chat/_astro' },
-  vite: { build: { assetsInlineLimit: 0 }, server: { fs: { allow: [repoRoot] } } },
+  // @bundu/ui ships its identity helpers (names, initials, the profile band) but does not export them yet; tsconfig.json has the same path.
+  vite: { resolve: { alias: { '@bundu/ui/app/identity': fileURLToPath(new URL('./node_modules/@bundu/ui/src/app/identity.ts', import.meta.url)) } }, build: { assetsInlineLimit: 0 }, server: { fs: { allow: [repoRoot] } } },
 });

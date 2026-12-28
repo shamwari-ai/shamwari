@@ -56,6 +56,16 @@ export const WANTED = [
   '--raised',
   '--popover',
   '--surface-muted',
+  // The shared profile card and settings groups (@bundu/ui styles/pattern/mzizi-profile.css, loaded with Settings).
+  '--font-family-serif',
+  '--radius-unit',
+  '--mineral-cobalt-light',
+  '--mineral-tanzanite-light',
+  '--mineral-malachite-light',
+  '--mineral-gold-light',
+  '--mineral-terracotta-light',
+  '--mineral-sodalite-light',
+  '--mineral-copper-light',
 ];
 /** The Bundu floor (density.css): sizes, never colours. */
 export const FLOOR = [
@@ -69,6 +79,8 @@ export const FLOOR = [
   '--leading-floor',
   '--control-floor',
   '--size-control-sm',
+  '--space-card-dense',
+  '--space-control-gap',
 ];
 
 const require = createRequire(import.meta.url);

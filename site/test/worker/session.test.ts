@@ -4,6 +4,7 @@ import {
   AUTH_CALLBACK,
   AUTH_LOGIN,
   AUTH_LOGOUT,
+  AUTH_ME,
   AUTH_ROUTES,
   AUTH_TOKEN,
   COOKIE_PATH,
@@ -177,8 +178,8 @@ describe('a device holding both an old /lite/ session cookie and a new one', () 
 });
 
 describe('the sign-in routes are at the root, never under the app\'s path (/chat/, or the old /lite/)', () => {
-  it('AUTH_ROUTES are /auth/login, /callback, /auth/token and /auth/logout, and none starts with /lite/ or /chat/', () => {
-    expect([...AUTH_ROUTES].sort()).toEqual([AUTH_CALLBACK, AUTH_LOGIN, AUTH_LOGOUT, AUTH_TOKEN].sort());
+  it('AUTH_ROUTES are /auth/login, /callback, /auth/token, /auth/me and /auth/logout, and none starts with /lite/ or /chat/', () => {
+    expect([...AUTH_ROUTES].sort()).toEqual([AUTH_CALLBACK, AUTH_LOGIN, AUTH_LOGOUT, AUTH_ME, AUTH_TOKEN].sort());
     expect(AUTH_LOGIN).toBe('/auth/login');
     expect(AUTH_CALLBACK).toBe('/callback');
     for (const r of AUTH_ROUTES) expect(r.startsWith('/lite/') || r.startsWith('/chat/'), r).toBe(false);
@@ -528,5 +529,49 @@ describe('other', () => {
     expect(jwtExp(jwt({ exp: 5 }))).toBe(5);
     expect(jwtExp('garbage')).toBeNull();
     expect(jwtExp(jwt({ exp: 'x' }))).toBeNull();
+  });
+});
+
+describe('/auth/me, the profile card', () => {
+  const cookie = `${SESSION_COOKIE}=S`;
+  const valid: CheckResult = { status: 'valid', accessToken: live, sid: 's1' };
+
+  it('gives the signed-in person their own name and email, never a token, uncached and with no cookie set', async () => {
+    const port = fakePort();
+    port.checkResult = valid;
+    const res = await handle(req(AUTH_ME, { cookie }), deps(port));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ name: 'Tendai Moyo', email: 'tendai@example.com' });
+    expect(res.headers.get('Cache-Control')).toBe('no-store');
+    expect(res.headers.get('Vary')).toBe('Cookie');
+    expect(setCookies(res)).toEqual([]);
+  });
+
+  it('works while the access token has lapsed, without renewing anything', async () => {
+    const port = fakePort();
+    port.checkResult = { status: 'expired', sid: 's1' };
+    expect((await handle(req(AUTH_ME, { cookie }), deps(port))).status).toBe(200);
+    expect(port.calls).toEqual(['check:S', 'person:S']);
+  });
+
+  it('refuses no session, a session that is not one, another site and any method but GET', async () => {
+    const port = fakePort();
+    expect((await handle(req(AUTH_ME), deps(port))).status).toBe(401);
+    expect((await handle(req(AUTH_ME, { cookie }), deps(port))).status).toBe(401);
+    port.checkResult = valid;
+    expect((await handle(req(AUTH_ME, { cookie, site: 'cross-site' }), deps(port))).status).toBe(403);
+    expect((await handle(req(AUTH_ME, { cookie, method: 'POST' }), deps(port))).status).toBe(405);
+    expect(port.calls.filter((c) => c.startsWith('person'))).toEqual([]);
+  });
+
+  it('says 503 when it cannot tell, and leaves the session alone', async () => {
+    const port = fakePort();
+    port.checkResult = { status: 'unavailable' };
+    expect((await handle(req(AUTH_ME, { cookie }), deps(port))).status).toBe(503);
+    port.checkResult = valid;
+    port.personResult = null;
+    const res = await handle(req(AUTH_ME, { cookie }), deps(port));
+    expect(res.status).toBe(503);
+    expect(setCookies(res)).toEqual([]);
   });
 });

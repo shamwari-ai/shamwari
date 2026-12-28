@@ -1,4 +1,4 @@
-import type { AuthKitPort, CheckResult, Deps, RefreshResult } from '../../worker/session';
+import type { AuthKitPort, CheckResult, Deps, Person, RefreshResult } from '../../worker/session';
 
 export const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
 export const jwt = (claims: Record<string, unknown>) => `${b64({ alg: 'RS256' })}.${b64(claims)}.sig`;
@@ -9,6 +9,7 @@ export interface Fake extends AuthKitPort {
   calls: string[];
   codeResult: { sealed: string } | null;
   checkResult: CheckResult;
+  personResult: Person | null;
   revokeFails: boolean;
 }
 
@@ -17,6 +18,7 @@ export function fakePort(): Fake {
     calls: [],
     codeResult: { sealed: 'SEALED-NEW' },
     checkResult: { status: 'invalid' },
+    personResult: { name: 'Tendai Moyo', email: 'tendai@example.com' },
     revokeFails: false,
     authorizationUrl: (state) => `https://auth.example/authorize?state=${state}`,
     async exchangeCode(code) {
@@ -26,6 +28,10 @@ export function fakePort(): Fake {
     async check(sealed) {
       f.calls.push(`check:${sealed}`);
       return f.checkResult;
+    },
+    async person(sealed) {
+      f.calls.push(`person:${sealed}`);
+      return f.personResult;
     },
     async revoke(sealed) {
       f.calls.push(`revoke:${sealed}`);

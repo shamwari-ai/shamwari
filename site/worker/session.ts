@@ -3,8 +3,8 @@
  *
  * It holds what the page must never hold. The WorkOS refresh token lives only
  * inside a sealed, HttpOnly cookie (encrypted by the WorkOS SDK with a key only
- * this Worker has); the page receives the short-lived ACCESS token and nothing
- * else. There is no custom PKCE, token-refresh or sealing code here: that is the
+ * this Worker has); the page receives the short-lived ACCESS token, the person's
+ * own name and email when Settings asks for them, and nothing else. There is no custom PKCE, token-refresh or sealing code here: that is the
  * WorkOS SDK, behind the `AuthKitPort` below (workos-port.ts). This file is the
  * HTTP shape and the rules, and is tested against a fake port.
  *
@@ -14,6 +14,7 @@
  *   GET  /auth/login    start sign-in; sets a one-time state cookie, 302 to AuthKit
  *   GET  /callback      AuthKit returns here; checks state, sets the session cookie, 302 /
  *   GET  /auth/token    {access_token, expires_at}, no-store; 401 = the session is over
+ *   GET  /auth/me       {name, email} of the person signed in, for the profile card, no-store; 401 = no session
  *   POST /auth/logout   revokes the session, clears the cookies, 204
  * The old /lite/ sign-in addresses live on for a release so open tabs and installed PWAs keep working: /lite/auth/login,
  * /lite/callback and /lite/auth/logout redirect to the root routes (legacyRedirect), and /lite/auth/token is answered
@@ -41,12 +42,20 @@ export type RefreshResult =
   | { status: 'denied' }
   | { status: 'retry'; retryAfter?: number };
 
+/** What the shared profile card shows about the person signed in. Their own details, sent only to them. */
+export interface Person {
+  name: string | null;
+  email: string | null;
+}
+
 export interface AuthKitPort {
   authorizationUrl(state: string): string;
   /** null: WorkOS refused the code, or could not be reached. */
   exchangeCode(code: string): Promise<{ sealed: string } | null>;
   /** Unseal the cookie and verify the access token inside it. */
   check(sealed: string): Promise<CheckResult>;
+  /** The person the sealed cookie names. Read from the cookie: no WorkOS call. */
+  person(sealed: string): Promise<Person | null>;
   /** Revoke the WorkOS session. Best effort. */
   revoke(sealed: string): Promise<void>;
 }
@@ -78,8 +87,9 @@ export const STATE_COOKIE_PATH = '/callback';
 export const AUTH_LOGIN = '/auth/login';
 export const AUTH_CALLBACK = '/callback';
 export const AUTH_TOKEN = '/auth/token';
+export const AUTH_ME = '/auth/me';
 export const AUTH_LOGOUT = '/auth/logout';
-export const AUTH_ROUTES: readonly string[] = [AUTH_LOGIN, AUTH_CALLBACK, AUTH_TOKEN, AUTH_LOGOUT];
+export const AUTH_ROUTES: readonly string[] = [AUTH_LOGIN, AUTH_CALLBACK, AUTH_TOKEN, AUTH_ME, AUTH_LOGOUT];
 /** Where a failed sign-in lands: the app, which says so and stays on its sign-in screen (the gate does not loop it). */
 export const SIGNIN_FAILED = '/chat/?signin=failed';
 /** The old addresses, kept for one release (see the header). */
@@ -307,6 +317,17 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
       return json(503, { error: 'unavailable' }, { Vary: 'Cookie', 'Retry-After': '1', 'Set-Cookie': fresh });
     }
     return json(200, { access_token: r.accessToken, expires_at: exp }, { Vary: 'Cookie', 'Set-Cookie': fresh });
+  }
+
+  if (path === AUTH_ME) {
+    if (req.method !== 'GET') return json(405, { error: 'method_not_allowed' }, { Allow: 'GET' });
+    if (crossSite(req)) return json(403, { error: 'cross_site' }, { Vary: 'Cookie' });
+    // Reading a name never renews, ends or changes a session: /auth/token alone does that, so no cookie is set here.
+    const found = await findSession(deps.port, req);
+    if (!found || found.checked.status === 'invalid') return json(401, { error: 'signed_out' }, { Vary: 'Cookie' });
+    const person = found.checked.status === 'unavailable' ? null : await deps.port.person(found.sealed);
+    if (!person) return json(503, { error: 'unavailable' }, { Vary: 'Cookie', 'Retry-After': '5' });
+    return json(200, { name: person.name, email: person.email }, { Vary: 'Cookie' });
   }
 
   if (path === AUTH_LOGOUT) {

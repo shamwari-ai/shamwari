@@ -187,6 +187,7 @@ export const sn: Strings = {
   example2: 'Nhau dzemitengo yechibage vhiki rino ndedzipi?',
   example3: 'Musika wepedyo kuMasvingo uri kupi?',
   settings: 'Zvirongwa',
+  yourProfile: 'Purofaira yako',
   about: 'Nezve',
   settingsData: 'Data iri pafoni ino',
   settingsConnection: 'Kubatana',

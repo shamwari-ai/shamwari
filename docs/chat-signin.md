@@ -184,6 +184,9 @@ browser                    shamwari-app Worker (worker/)         WorkOS
   `{ "access_token": "<jwt>", "expires_at": <epoch seconds> }`. **401 means the session is over**
   (the Worker also clears the cookie); anything else (403, 5xx, a network failure) is "not now",
   never a sign-out. The page reads no claim from the token.
+- **The profile card** (`site/src/chat/profile.ts`): `GET /auth/me` returns the signed-in person's own `{ "name", "email" }`,
+  read from the sealed session cookie with no call to WorkOS. 401 without a session, 403 from another site, 503 when it cannot
+  tell. It is `no-store`, never renews or changes the session, and the page keeps the answer in memory only.
 - **What the gateway expects of the token** (unchanged, `gateway/src/workos.ts`): `iss`, `client_id`,
   `exp`, `iat`, `sub`, `sid`, and `person_id` from the JWT template. The Worker adds and changes none.
 - **Refresh is serialised per session** by a Durable Object (`SessionRefresh`, keyed by WorkOS `sid`),
@@ -383,7 +386,7 @@ owning-entity key.
 
 ## Sign-in at the root, one session for the whole origin (2026-11-12, owner's decision)
 
-- **Routes** are at the root: `GET /auth/login`, `GET /callback`, `GET /auth/token`, `POST /auth/logout`. None is under
+- **Routes** are at the root: `GET /auth/login`, `GET /callback`, `GET /auth/token`, `GET /auth/me`, `POST /auth/logout`. None is under
   `/lite/`; a test fails if one is. The WorkOS redirect URI is `https://shamwari.ai/callback` and the logout return
   `https://shamwari.ai/`. `/lite/auth/login`, `/lite/callback` and `/lite/auth/logout` redirect to them for one release
   (a callback started before the move fails once, because its state cookie was set for `/lite/`; signing in again works),

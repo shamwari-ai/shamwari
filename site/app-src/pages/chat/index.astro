@@ -16,7 +16,9 @@ import { authModeOf } from '../../../src/chat/auth-mode';
 import { skillsEnabled } from '../../../src/chat/features';
 import Icon from '@bundu/ui/Icon.astro';
 import MineralStrip from '@bundu/ui/MineralStrip.astro';
+import SettingsGroup from '@bundu/ui/app/SettingsGroup.astro';
 import MobileNavigation from '../../components/MobileNavigation.astro';
+import SettingsProfile from '../../components/SettingsProfile.astro';
 import UpdatePrompt from '../../components/UpdatePrompt.astro';
 
 // Fixed at build time and never read from the URL (see chat/main.ts).
@@ -312,29 +314,34 @@ const showSkills = skillsEnabled(import.meta.env.PUBLIC_CHAT_SKILLS);
       <button type="button" id="settings-close" class="btn" data-i18n="close">{en.close}</button>
     </div>
     <div class="settings-body">
-      <section class="settings-section" aria-labelledby="settings-lang-title">
-        <h3 id="settings-lang-title" data-i18n="language">Language</h3>
-        <div id="lang" class="radio-group" role="radiogroup" aria-labelledby="settings-lang-title" aria-describedby="review"></div>
+      {/* The profile card every Mukoko app shows (Mzizi N13). src/chat/profile.ts fills in the name and email. */}
+      {authMode === 'mukoko' && <SettingsProfile />}
+      <SettingsGroup title={en.language}>
+        <div class="settings-section" data-group-title="language">
+        <div id="lang" class="radio-group" role="radiogroup" aria-label={en.language} data-i18n-attr="aria-label:language" aria-describedby="review"></div>
         <p id="review" class="notice" data-review-note hidden data-i18n="reviewNote">This language is a draft and still needs review by a native speaker.</p>
-      </section>
-      <section class="settings-section" aria-labelledby="settings-conn-title">
-        <h3 id="settings-conn-title" data-i18n="settingsConnection">{en.settingsConnection}</h3>
+        </div>
+      </SettingsGroup>
+      <SettingsGroup title={en.settingsConnection}>
+        <div class="settings-section" data-group-title="settingsConnection">
         <button type="button" id="offline-mode" role="switch" aria-checked="false" class="btn offline-switch">
           <span data-i18n="offlineMode">{en.offlineMode}</span>
           <span class="offline-state" aria-hidden="true" data-i18n="offlineModeOff">{en.offlineModeOff}</span>
         </button>
         <p class="settings-hint" data-i18n="offlineModeHelp">{en.offlineModeHelp}</p>
-      </section>
-      <section class="settings-section" aria-labelledby="settings-data-title">
-        <h3 id="settings-data-title" data-i18n="settingsData">{en.settingsData}</h3>
+        </div>
+      </SettingsGroup>
+      <SettingsGroup title={en.settingsData}>
+        <div class="settings-section" data-group-title="settingsData">
         <div class="row">
           <button type="button" id="delete-history" class="btn danger" data-i18n="deleteHistory">Delete history</button>
           <button type="button" id="signout" class="btn" hidden data-i18n="authDevClear">Remove key</button>
           <button type="button" id="install" class="btn" hidden data-i18n="install">Install app</button>
         </div>
-      </section>
-      <section class="settings-section" aria-labelledby="settings-about-title">
-        <h3 id="settings-about-title" data-i18n="about">{en.about}</h3>
+        </div>
+      </SettingsGroup>
+      <SettingsGroup title={en.about}>
+        <div class="settings-section" data-group-title="about">
         <a class="side-row" href="/chat/disclaimer/"><span data-i18n="disclaimerLink">{en.disclaimerLink}</span></a>
         <a class="side-row" href="https://platform.nyuchi.com" target="_blank" rel="noopener"><span data-i18n="useApi">Use the API</span><span class="sr-only" data-i18n="opensNewTab">(opens in a new tab)</span></a>
         <p class="version-line" data-current-version-line hidden><span data-i18n="version">Version</span> <span data-current-version></span></p>
@@ -346,7 +353,8 @@ const showSkills = skillsEnabled(import.meta.env.PUBLIC_CHAT_SKILLS);
           <span data-update-status="updating" hidden data-i18n="updating">{en.updating}</span>
           <span data-update-status="failed" hidden data-i18n="updateFailed">{en.updateFailed}</span>
         </p>
-      </section>
+        </div>
+      </SettingsGroup>
     </div>
   </dialog>
   {/* Signing out of a Mukoko account: the messages stay on this device unless the person also chooses to delete them. */}
