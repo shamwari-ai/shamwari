@@ -145,7 +145,7 @@ describe('forced update: the page asks for a newer worker', () => {
     expect(update).toHaveBeenCalledTimes(2);
     expect(timers).toHaveLength(1);
     expect(timers[0]!.ms).toBe(UPDATE_CHECK_EVERY_MS);
-    expect(UPDATE_CHECK_EVERY_MS).toBe(600_000);
+    expect(UPDATE_CHECK_EVERY_MS).toBe(120_000);
     timers[0]!.fn();
     expect(update).toHaveBeenCalledTimes(3);
   });
