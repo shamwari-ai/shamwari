@@ -180,15 +180,24 @@ function renderRating(m: StoredMessage, s: Strings, on: RateActions): HTMLElemen
   const down = toggle('rate-down', s.rateDown);
   const why = REASONS.map((r) => ({ r, el: toggle('', s.rateReasons[r]) }));
   const reasons = h('div', { class: 'rate-reasons', role: 'group', 'aria-label': s.rateWhy }, h('span', {}, s.rateWhy), ...why.map((w) => w.el));
+  // A tap is answered in words, not only by how the button looks; taking the rating back clears them.
+  const thanks = h('span', { class: 'rate-thanks', role: 'status' });
+  const choose = (el: HTMLElement, chosen: boolean) => {
+    el.setAttribute('aria-pressed', String(chosen));
+    el.querySelector('svg')?.remove();
+    const tick = chosen && glyph('check');
+    if (tick) el.prepend(tick);
+  };
   const sync = () => {
-    up.setAttribute('aria-pressed', String(m.rating?.vote === 'up'));
-    down.setAttribute('aria-pressed', String(m.rating?.vote === 'down'));
-    for (const { r, el } of why) el.setAttribute('aria-pressed', String(m.rating?.reason === r));
+    choose(up, m.rating?.vote === 'up');
+    choose(down, m.rating?.vote === 'down');
+    for (const { r, el } of why) choose(el, m.rating?.reason === r);
     reasons.hidden = m.rating?.vote !== 'down';
   };
   const vote = (v: Rating) => () => {
     on.vote(m.rating?.vote === v ? undefined : v);
     sync();
+    thanks.textContent = m.rating ? s.rateThanks : '';
   };
   up.addEventListener('click', vote('up'));
   down.addEventListener('click', vote('down'));
@@ -199,7 +208,7 @@ function renderRating(m: StoredMessage, s: Strings, on: RateActions): HTMLElemen
     });
   }
   sync();
-  return h('div', { class: 'rating', role: 'group', 'aria-label': s.rateLabel }, up, down, reasons);
+  return h('div', { class: 'rating', role: 'group', 'aria-label': s.rateLabel }, up, down, thanks, reasons);
 }
 
 export function renderAnswer(

@@ -417,6 +417,8 @@ test.describe('did this help (docs/product-signals.md)', () => {
     await expect(reply.locator('.rate-reasons')).toBeHidden();
     await down.click();
     await expect(down).toHaveAttribute('aria-pressed', 'true');
+    await expect(down.locator('svg')).toBeVisible(); // a tick, so chosen does not look like merely pressed
+    await expect(reply.locator('.rate-thanks')).toHaveText('Thanks for telling us.');
     await reply.getByRole('button', { name: 'Hard to understand' }).click();
     await expect.poll(() => of(sent, 'rating', 'reason').length).toBe(2);
     expect(of(sent, 'rating', 'reason').map((s) => [s.kind, s.detail, s.undo])).toEqual([['rating', 'down', false], ['reason', 'unclear', false]]);
@@ -426,6 +428,8 @@ test.describe('did this help (docs/product-signals.md)', () => {
     // A thumb slips on a phone: pressing again takes both back, so the totals come out right.
     await down.click();
     await expect(down).toHaveAttribute('aria-pressed', 'false');
+    await expect(down.locator('svg')).toHaveCount(0);
+    await expect(reply.locator('.rate-thanks')).toHaveText('');
     await expect(reply.locator('.rate-reasons')).toBeHidden();
     await expect.poll(() => of(sent, 'rating', 'reason').filter((s) => s.undo).length).toBe(2);
   });
@@ -469,6 +473,16 @@ test.describe('did this help (docs/product-signals.md)', () => {
     await open(page);
     await ask(page, 'maize planting question');
     const reply = page.locator('article.msg.bot:not(.pending)').last();
+    const up = reply.locator('.rate-up');
+    const place = async () => {
+      const [b, r] = [(await up.boundingBox())!, (await reply.boundingBox())!];
+      return [b.x - r.x, b.y - r.y];
+    };
+    const before = await place();
+    await up.click();
+    await expect(reply.locator('.rate-thanks')).toBeVisible();
+    // The tapped button stays under the thumb (it may grow for its tick), measured in the answer because the page may scroll.
+    expect(await place()).toEqual(before);
     await reply.locator('.rate-down').click();
     for (const b of await reply.locator('.btn.rate').all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(45);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

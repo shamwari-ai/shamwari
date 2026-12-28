@@ -33,6 +33,7 @@ export const sn: Strings = {
   rateLabel: 'Did this help?',
   rateUp: 'Helpful',
   rateDown: 'Not helpful',
+  rateThanks: 'Thanks for telling us.',
   rateWhy: 'What was wrong?',
   rateReasons: { wrong: 'Wrong answer', unclear: 'Hard to understand', source: 'Bad or missing source', language: 'Wrong language' },
   codeBlock: 'Kodhi',
