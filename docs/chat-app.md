@@ -394,6 +394,10 @@ notes and finished tasks. `src/chat/task.ts` holds what may follow what, `src/ch
   exist yet; no step leads to them from a person's task, so the app never looks as if it had done the work.
 - **On this device**, in the same per-account store as the chats. Nothing is sent. Delete everything removes tasks too; deleting a
   project keeps its tasks.
+- **The board** (`src/chat/board-ui.ts`). `#tasks/board/all` shows the same tasks side by side by where they stand, and
+  `#tasks/board/<project id>` those of one project. A menu on each card moves it, so it works by touch, keyboard and screen reader;
+  dragging is an extra for a mouse. The board keeps no order or state of its own. "Needs you" shows only when something is in it,
+  because none of a person's own tasks ever is. Done shows the latest ten and links to the rest.
 - **In a project** (`src/chat/projects-ui.ts`). `#projects/<id>` shows the project's tasks, chats and saved answers, and
   `#projects/edit/new` (or `/edit/<id>`) names it and says what it is for. A task, chat or answer says which project it is in; a
   project keeps no list of its own, so the project's page and the Tasks page cannot disagree. What a project is for is shown to the

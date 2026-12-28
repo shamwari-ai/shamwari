@@ -86,6 +86,7 @@ function drawOne(item: string, { tasks, chats, projects }: TaskData, extras: Ext
   const done = mine.filter((t) => groupOf(t) === 'done');
   fillRows('project-done', done.map(row), '');
   $('project-done').closest<HTMLElement>('[data-slot="mzizi-settings-group"]')!.hidden = !done.length;
+  $<HTMLAnchorElement>('project-board').href = `#tasks/board/${encodeURIComponent(item)}`;
   $<HTMLAnchorElement>('project-task-new').href = `#tasks/edit/new/project/${encodeURIComponent(item)}`;
   fillRows('project-chats', chats.filter((t) => t.projectId === item).map((t) => extras.chatRow(t)), s.projectEmpty);
   fillRows('project-artifacts', extras.answers(item), s.projectNoArtifacts);
