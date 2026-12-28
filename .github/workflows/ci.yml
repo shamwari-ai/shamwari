@@ -32,6 +32,7 @@ jobs:
     outputs:
       gateway: ${{ steps.f.outputs.gateway }}
       core: ${{ steps.f.outputs.core }}
+      core_worker: ${{ steps.f.outputs.core_worker }}
       docs_site: ${{ steps.f.outputs.docs_site }}
       site: ${{ steps.f.outputs.site }}
       app: ${{ steps.f.outputs.app }}
@@ -68,6 +69,7 @@ jobs:
             # Core's end-to-end contract runs the gateway Worker against Core. Its tests also read the two
             # production workflows (core/test_deploy_workflow.py).
             echo "core=$(hit '^(core/|gateway/|scripts/|db/|\.github/workflows/(deploy|smoke-production)\.yml)')"
+            echo "core_worker=$(hit '^workers/core/')"
             echo "docs_site=$(hit '^docs-site/')"
             echo "site=$(hit '^(site/|docs/|skills/)')"
             echo "app=$(hit '^(site/|skills/)')"
@@ -103,6 +105,32 @@ jobs:
       - name: Unit tests
         run: npm test
         working-directory: gateway
+
+  core-worker:
+    name: Core Worker (types, tests)
+    needs: changes
+    if: needs.changes.outputs.core_worker == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: workers/core/package-lock.json
+
+      - run: npm ci
+        working-directory: workers/core
+
+      - name: Type check
+        run: npm run typecheck
+        working-directory: workers/core
+
+      # The second check on the two rules in AGENTS.md, on its own copy of them.
+      - name: Unit tests
+        run: npm test
+        working-directory: workers/core
 
   core:
     name: Core (imports, syntax)

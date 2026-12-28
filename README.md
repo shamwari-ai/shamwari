@@ -270,6 +270,8 @@ core/                          FastAPI, runs on Nyuchi infrastructure
   main.py                      owns Mongo · Ground · auth · scope enforcement
   ingest_ground.py             corpus ingestion, heading-aware chunking
 
+workers/core/                  Shamwari Core on Cloudflare: a private Worker, record saving first
+
 db/supabase/                   reference SQL (not run by Core)
 db/mongodb/                    reference only — live cluster differs
 scripts/                       generator for the gateway, kept for reference
