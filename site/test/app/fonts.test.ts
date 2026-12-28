@@ -18,7 +18,6 @@ describe('the typefaces (issue #488)', () => {
   it('keep monospace for code, keys and request ids', () => {
     const css = readFileSync(new URL('../../src/chat/chat.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     const mono = [...css.matchAll(/([^{}]+)\{[^{}]*font-family: var\(--mono\)/g)].map((m) => m[1]!.trim().replace(/\s+/g, ' '));
-    // .settings-section h3 goes with the Settings redesign.
-    expect(mono).toEqual(['kbd, code, pre', '.why-id code', '.settings-section h3']);
+    expect(mono).toEqual(['kbd, code, pre', '.why-id code']);
   });
 });
