@@ -132,6 +132,17 @@ export function estimateTokens(messages: Message[], answer: string): number {
   return Math.ceil(messages.reduce((n, m) => n + m.content.length, answer.length) / 4);
 }
 
+/**
+ * What an answer takes from an allowance. Input the provider had just seen costs about a fifth ($0.26 a million
+ * against $1.40 on GLM-5.3, December 2026), and is counted so: a long chat resends itself with every question, and
+ * would use up a plan in a few of them otherwise.
+ */
+export const CACHED_SHARE = 0.2;
+export function countedTokens(input: number, output: number, cached = 0): number {
+  const seen = Math.min(cached, input);
+  return Math.ceil(input - seen + seen * CACHED_SHARE + output);
+}
+
 /** Allowances are for signed-in people. An API key keeps its own monthly cap (index.ts). */
 export function hasAllowance(env: Env, auth: AuthContext): boolean {
   return auth.keyType === WORKOS_KEY_TYPE && env.PERSON_USAGE !== undefined;

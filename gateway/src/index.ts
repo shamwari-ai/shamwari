@@ -28,7 +28,7 @@ import {
   sseData,
   sseResponse,
 } from './sse';
-import { ground } from './ground';
+import { BASE, ground } from './ground';
 import type { GroundResult } from './ground';
 import { extractiveAnswer, NO_SOURCE_MESSAGE } from './extractive';
 import { FORMATS, isFormat, toCompact } from './envelope';
@@ -46,9 +46,18 @@ import { parseSkills, SKILLS_MAX, skillsNeedOwnInformation, withSkills } from '.
 import type { AppliedSkill } from './skills';
 import { fromError, InferenceFailed, publicReasons } from './failure';
 import { boundMessages, MAX_MESSAGE_CHARS } from './limits';
+import {
+  chatAffinity,
+  SUMMARY_REQUEST,
+  DEVICE_CHARS,
+  LONG_WINDOW,
+  longPrompt,
+  remembersWholeChat,
+  withoutPersonalTurns,
+} from './memory';
 import { recordResponse } from './metrics';
-import { countUsage, estimateTokens, exceeded, hasAllowance, readUsage, retryAfterSeconds, type Usage } from './allowance';
-import { RECHECK_MS } from './plan';
+import { countedTokens, countUsage, estimateTokens, exceeded, hasAllowance, readUsage, retryAfterSeconds, type Usage } from './allowance';
+import { planOf, RECHECK_MS } from './plan';
 
 export { PersonUsage } from './allowance';
 
@@ -186,6 +195,11 @@ interface ChatBody {
   skills?: unknown;
   /** `true` asks for an SSE token stream. Omitted or `false` is the JSON body this endpoint has always returned. */
   stream?: unknown;
+  /**
+   * `true` asks for a summary of the messages instead of an answer to them: how a device shortens a chat that has
+   * outgrown the model (src/memory.ts). Only for a person whose plan remembers whole chats.
+   */
+  summarise?: unknown;
   /** OpenAI tools. Honoured only on the authorised factory / agentic path (src/agentic.ts). */
   tools?: unknown;
   tool_choice?: unknown;
@@ -223,6 +237,8 @@ async function admit(
       auth: AuthContext;
       body: ChatBody;
       messages: Message[];
+      /** The conversation as sent, before `messages` was cut to the short window (memory.ts). */
+      sent: Message[];
       decision: ScopeResolution;
       /** Valid skills from the body; null when `skills` was sent but malformed (the chat endpoint answers 400). */
       skills: AppliedSkill[] | null;
@@ -310,7 +326,7 @@ async function admit(
         ),
       };
     }
-    return { ok: true, auth, body, messages, decision, skills, quota };
+    return { ok: true, auth, body, messages, sent: normalized, decision, skills, quota };
   } catch (e) {
     if (e instanceof ScopeRefusal) return { ok: false, response: json(e.toPayload(), 409) };
     throw e;
@@ -525,7 +541,7 @@ const worker = {
 
     const a = await admit(req, env, 'cloud_inference', true);
     if (!a.ok) return a.response;
-    const { auth, body, messages, decision, skills, quota } = a;
+    const { auth, body, messages, sent, decision, skills, quota } = a;
 
     // Skills and the own-information flag are read only here: /v1/ground/context generates nothing
     // and must not start refusing fields it has always ignored.
@@ -557,6 +573,11 @@ const worker = {
       return json({ error: 'invalid_stream', allowed: [true, false] }, 400);
     }
     const wantStream = body.stream === true;
+
+    if (body.summarise !== undefined && typeof body.summarise !== 'boolean') {
+      return json({ error: 'invalid_summarise', allowed: [true, false] }, 400);
+    }
+    const summarise = body.summarise === true;
 
     // Public chat stays grounded: tools and a caller system prompt are factory /
     // build-mode only. The data-scope gate in admit() has already run.
@@ -601,15 +622,26 @@ const worker = {
       const lastUser = [...messages].reverse().find((m) => m.role === 'user');
       const language = lastUser ? detectLanguage(lastUser.content) : null;
 
-      const g = await ground(
-        env,
-        messages,
-        auth.ownerEntityId,
-        decision,
-        language,
-        personSessionToken(req, auth),
-        body.mode === 'extractive',
-      );
+      // The whole chat goes to the model only on a plan that includes it (memory.ts). The plan was read for the
+      // limits a moment ago and is still in memory. Null: not a signed-in person, so there is nothing to tell them.
+      const remembers =
+        hasAllowance(env, auth) && !agentic
+          ? remembersWholeChat(await planOf(env, auth, personSessionToken(req, auth)))
+          : null;
+      // Rule 1: a chat whose latest questions are personal is not summarised by a model either.
+      if (summarise && (!remembers || decision.withoutOwnInformation)) return json({ error: 'summary_not_available' }, 403);
+
+      const g: GroundResult = summarise
+        ? { chunks: [], systemPrompt: BASE, sources: '', hit: false, unavailable: false, coreNeedsOwnInformation: false }
+        : await ground(
+            env,
+            messages,
+            auth.ownerEntityId,
+            decision,
+            language,
+            personSessionToken(req, auth),
+            body.mode === 'extractive',
+          );
       const rung = { auth, decision, g, language, requestId, started, reach };
       if (body.mode === 'extractive') {
         // "Ground could not be asked" is not "Ground has nothing": only the
@@ -660,15 +692,32 @@ const worker = {
       const routed = applyReach(route(messages, body.model, env), reach, env);
       const target = routed.target;
       const keptSystem = agentic ? callerSystemMessages(messages) : [];
-      const inferMessages = [
+      const shortMessages = [
         // Skills sit beside the constant prompt, never in place of it. Only reached when the
         // request is not personal scope (the branch above returned the cited passage).
         // The factory path keeps OpenCode's system prompt rather than Ground's.
         ...(keptSystem.length
           ? keptSystem
           : [{ role: 'system' as const, content: withSkills(g.systemPrompt, skills) }]),
-        ...nonSystemMessages(messages),
+        // A factory thread is an agent's work, and its tool results answer calls made earlier in it.
+        ...(agentic ? nonSystemMessages(messages) : withoutPersonalTurns(nonSystemMessages(messages))),
       ];
+      let inferMessages = shortMessages;
+      if (remembers) {
+        const whole = boundMessages(withoutPersonalTurns(nonSystemMessages(sent)), LONG_WINDOW);
+        if (whole.ok) {
+          const history: Message[] = summarise ? [...whole.messages, { role: 'user', content: SUMMARY_REQUEST }] : whole.messages;
+          inferMessages = longPrompt(withSkills(BASE, skills), history, g.sources);
+          inferOpts = {
+            ...inferOpts,
+            affinity: await chatAffinity(auth.ownerEntityId, history),
+            // A summary of the short window would lose the rest of the chat: better none, and the device asks again.
+            ...(summarise ? {} : { fallbackMessages: shortMessages }),
+          };
+        }
+      }
+      // A summary is not an answer on a small screen, so the reach's length limit is not for it.
+      const maxOutput = summarise ? undefined : limits?.max_output_tokens;
       const inferMeta = {
         tier: target.tier,
         scope: decision.scope,
@@ -680,7 +729,7 @@ const worker = {
       let live: Awaited<ReturnType<typeof inferStream>> | null = null;
       try {
         if (wantStream) {
-          live = await inferStream(env, target, inferMessages, inferMeta, limits?.max_output_tokens, inferOpts);
+          live = await inferStream(env, target, inferMessages, inferMeta, maxOutput, inferOpts);
           result = {
             text: live.first,
             inputTokens: 0,
@@ -696,7 +745,7 @@ const worker = {
             finishReason: 'stop',
           };
         } else {
-          result = await infer(env, target, inferMessages, inferMeta, limits?.max_output_tokens, inferOpts);
+          result = await infer(env, target, inferMessages, inferMeta, maxOutput, inferOpts);
         }
       } catch (e) {
         // Every inference path failed. With a Ground hit there is still a cited
@@ -731,7 +780,10 @@ const worker = {
 
       const finishGeneration = (served: typeof result) => {
         const latencyMs = Date.now() - started;
-        count(served, served.inputTokens + served.outputTokens || estimateTokens(inferMessages, served.text));
+        count(
+          served,
+          countedTokens(served.inputTokens, served.outputTokens, served.cachedTokens) || estimateTokens(shortMessages, served.text),
+        );
 
         const now = new Date().toISOString();
         const sink: SinkMessage[] = [
@@ -844,7 +896,7 @@ const worker = {
         // answer text is stored and nothing from it can become training material.
         // What remains is the usage event, which already carries the request id,
         // scope, model, token counts, path and time, and never any text.
-        if (isPwa(req) || isFactory(req)) {
+        if (isPwa(req) || isFactory(req) || summarise) {
           for (let i = sink.length - 1; i >= 0; i--) if (sink[i]?.collection === 'conversations') sink.splice(i, 1);
         }
 
@@ -898,6 +950,8 @@ const worker = {
             // substituting the model is otherwise invisible to the caller.
             model_substituted: served.substituted,
             latency_ms: latencyMs,
+            // How much of this chat the device should send next time, in characters. Zero: the last few messages.
+            ...(remembers === null ? {} : { memory_chars: remembers ? DEVICE_CHARS : 0 }),
             citations: citationsOf(g.chunks),
           },
         };
@@ -912,8 +966,8 @@ const worker = {
         });
         // What has been sent so far, for an answer that is stopped or breaks off part way: the model
         // was still paid for it.
-        let sent = '';
-        const countPartial = () => count(live!, estimateTokens(inferMessages, sent));
+        let sentText = '';
+        const countPartial = () => count(live!, estimateTokens(shortMessages, sentText));
         const stream = new ReadableStream<Uint8Array>({
           async start(controller) {
             const send = (chunk: unknown) => controller.enqueue(encodeSse(sseData(chunk)));
@@ -924,7 +978,7 @@ const worker = {
                   send(chatChunk(requestId, model, created, { tool_calls: piece.tool_calls }, null));
                 }
                 if (piece.text) {
-                  sent += piece.text;
+                  sentText += piece.text;
                   send(chatChunk(requestId, model, created, { content: piece.text }, null));
                 }
               });
@@ -996,6 +1050,7 @@ const worker = {
       reach: body.reach,
       format: body.format,
       ...(wantStream ? { stream: true } : {}),
+      ...(summarise ? { summarise: true } : {}),
       ...(agentic && body.tools !== undefined ? { tools: body.tools } : {}),
       ...(agentic && body.tool_choice !== undefined ? { tool_choice: body.tool_choice } : {}),
     });

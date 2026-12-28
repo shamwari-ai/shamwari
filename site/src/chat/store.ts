@@ -43,23 +43,82 @@ export interface StoredMessage {
   ownInformation?: true;
 }
 
+/** The older part of a long chat, in the model's own words. Kept on this device with the chat, like the chat. */
+export interface ChatSummary {
+  text: string;
+  /** The last question it covers. */
+  through: string;
+}
+
+/** An answered question that may be sent again as context, with its answer. */
+export interface Turn {
+  id: string;
+  messages: [ChatMessage, ChatMessage];
+}
+
 /** Project completed, explicitly non-personal turns into the inference context.
  * The local conversation remains intact; visibility in history is not permission
  * to forward it. The response scope is authoritative, not the requested scope.
  */
-export function contextFor(messages: StoredMessage[], target: StoredMessage, limit: number): ChatMessage[] {
-  const out: ChatMessage[] = [];
+export function turnsOf(messages: StoredMessage[], target?: StoredMessage): Turn[] {
+  const out: Turn[] = [];
   for (let i = 0; i < messages.length; i++) {
     const question = messages[i]!;
-    if (question === target || question.id === target.id) break;
+    if (target && (question === target || question.id === target.id)) break;
     if (question.role !== 'user' || question.ownInformation || question.scope === 'personal') continue;
     const reply = messages[i + 1];
     if (reply?.role !== 'assistant' || question.error || question.status === 'queued' || question.status === 'local' || question.status === 'failed') continue;
     if (reply.answer?.scope !== 'platform' && reply.answer?.scope !== 'community') continue;
-    out.push({ role: 'user', content: question.text }, { role: 'assistant', content: reply.text });
+    if (reply.answer.withoutOwnInformation) continue;
+    out.push({ id: question.id, messages: [{ role: 'user', content: question.text }, { role: 'assistant', content: reply.text }] });
   }
-  out.push({ role: 'user', content: target.text });
-  return out.slice(-limit);
+  return out;
+}
+
+export const charsOf = (messages: ChatMessage[]): number => messages.reduce((n, m) => n + m.content.length, 0);
+
+/**
+ * The turns with their summarised part replaced by the summary: an ordinary exchange, so it carries no more weight
+ * with the model than the chat did. A summary whose place is no longer in the chat is not used.
+ */
+export function summarised(turns: Turn[], summary?: ChatSummary): Turn[] {
+  const at = summary ? turns.findIndex((t) => t.id === summary.through) : -1;
+  if (at < 0) return turns;
+  const covered: Turn = {
+    id: summary!.through,
+    messages: [
+      { role: 'user', content: 'What have we covered in this chat so far?' },
+      { role: 'assistant', content: summary!.text },
+    ],
+  };
+  return [covered, ...turns.slice(at + 1)];
+}
+
+/** The last `limit` messages, or, when the person's plan remembers the whole chat, all that fits in `whole.chars`. */
+export function contextFor(
+  messages: StoredMessage[],
+  target: StoredMessage,
+  limit: number,
+  whole?: { chars: number; summary?: ChatSummary },
+): ChatMessage[] {
+  const question: ChatMessage = { role: 'user', content: target.text };
+  const turns = turnsOf(messages, target);
+  if (!whole?.chars) return [...turns.flatMap((t) => t.messages), question].slice(-limit);
+  const kept = summarised(turns, whole.summary); // `turns` itself when there is no summary to use
+  let chars = kept.reduce((n, t) => n + charsOf(t.messages), question.content.length);
+  // The summary stands for the most, so what goes first is the oldest exchange after it.
+  const keep = kept.length && kept !== turns ? [kept.shift()!] : [];
+  while (kept.length && chars > whole.chars) chars -= charsOf(kept.shift()!.messages);
+  return [...[...keep, ...kept].flatMap((t) => t.messages), question];
+}
+
+/** What the latest answer said the person's plan sends, in characters. 0 until one has said so. */
+export function memoryChars(messages: StoredMessage[]): number {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const chars = messages[i]!.answer?.memoryChars;
+    if (chars !== undefined) return chars;
+  }
+  return 0;
 }
 
 /** What a message remembers about an attachment; the bytes are stored apart, in `files`. */
@@ -91,6 +150,8 @@ export interface Thread {
   projectId?: string;
   /** The model preference for subsequent questions in this chat. Missing is automatic routing. */
   model?: { id: string; label: string };
+  /** Stands in for the older part of a chat that outgrew the model (chat/memory.ts). */
+  summary?: ChatSummary;
   /** The skills turned on for this chat (their ids). Off unless the person turns them on, chat by chat. */
   skills?: string[];
 }

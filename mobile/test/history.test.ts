@@ -55,6 +55,25 @@ describe('contextFor', () => {
   });
 });
 
+describe('a plan that remembers the whole chat', () => {
+  const items = (chars: number): Item[] => [
+    ...Array.from({ length: 10 }, (_, i): Item[] => [
+      q(String(i), `q${i}`),
+      { kind: 'a', id: `${i}:a`, answer: { ...answer(`a${i}`), memoryChars: chars } },
+    ]).flat(),
+    q('now', 'now', true),
+  ];
+  it('sends all of it, up to what fits, starting at a question', () => {
+    expect(contextFor(items(1000), 'now', 'now')).toHaveLength(21);
+    expect(contextFor(items(12), 'now', 'now').map((m) => m.content)).toEqual(['q8', 'a8', 'q9', 'a9', 'now']);
+    expect(contextFor(items(0), 'now', 'now')).toHaveLength(BUDGET.maxContextMessages);
+  });
+  it('never sends a question that needed the person\'s own information', () => {
+    const own: Item[] = [q('1', 'one'), { kind: 'a', id: '1:a', answer: { ...answer('A1'), withoutOwnInformation: true } }, q('2', 'now', true)];
+    expect(contextFor(own, '2', 'now')).toEqual([{ role: 'user', content: 'now' }]);
+  });
+});
+
 describe('boundContext', () => {
   it('drops oldest turns until the byte budget fits, and always keeps the current question', () => {
     const fat = 'x'.repeat(BUDGET.maxAnswerBytes);

@@ -18,6 +18,7 @@ import {
   type UsageStorage,
 } from '../src/allowance';
 import limits from '../usage-limits.json';
+import { DEVICE_CHARS, SUMMARY_REQUEST } from '../src/memory';
 import { planOf } from '../src/plan';
 import { resetJwksCache } from '../src/workos';
 import type { Env, SinkMessage } from '../src/types';
@@ -161,6 +162,7 @@ describe('through the gateway', () => {
 
   let people: Map<string, { o: PersonUsage; m: ReturnType<typeof memory> }>;
   let modelCalls: number;
+  let sentToModel: { messages: { role: string; content: string }[]; max_tokens: number; affinity: string | null }[];
   let coreCalls: string[];
   let upstream: () => Response;
   let pending: Promise<unknown>[];
@@ -216,6 +218,7 @@ describe('through the gateway', () => {
     vi.mocked(planOf).mockResolvedValue('free');
     people = new Map();
     modelCalls = 0;
+    sentToModel = [];
     coreCalls = [];
     pending = [];
     sunk = [];
@@ -223,12 +226,14 @@ describe('through the gateway', () => {
     ctx = { waitUntil: (p: Promise<unknown>) => void pending.push(p) } as unknown as ExecutionContext;
     vi.spyOn(console, 'error').mockImplementation(() => {});
     vi.spyOn(console, 'warn').mockImplementation(() => {});
-    vi.stubGlobal('fetch', async (input: string | URL | Request) => {
+    vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
       const u = String(input instanceof Request ? input.url : input);
       const { hostname } = new URL(u);
       if (hostname === 'jwks.example') return Response.json({ keys: [jwk] });
       if (hostname === 'gateway.ai.cloudflare.com') {
         modelCalls++;
+        const sent = JSON.parse(String(init?.body)) as Omit<(typeof sentToModel)[number], 'affinity'>;
+        sentToModel.push({ ...sent, affinity: new Headers(init?.headers).get('x-session-affinity') });
         return upstream();
       }
       if (hostname === 'core.example') coreCalls.push(u);
@@ -448,5 +453,73 @@ describe('through the gateway', () => {
       ctx,
     );
     expect(res.status).toBe(404);
+  });
+
+  describe('a chat longer than the short window', () => {
+    const chat = Array.from({ length: 60 }, (_, i) => [
+      { role: 'user', content: `Question ${i} about maize` },
+      { role: 'assistant', content: `Answer ${i}` },
+    ]).flat();
+    const messages = [...chat, { role: 'user', content: 'And when do I weed it?' }];
+    const personal = { role: 'user', content: 'My salary is 900 dollars, what tax do I pay?' };
+    const memory = async (res: Response) => ((await res.json()) as { shamwari: { memory_chars?: number } }).shamwari.memory_chars;
+
+    it.each(['plus', 'pro'] as const)('goes to the model whole on %s', async (plan) => {
+      vi.mocked(planOf).mockResolvedValue(plan);
+      const res = await ask(makeEnv(), 'person_a', { messages });
+      expect(await memory(res)).toBe(DEVICE_CHARS);
+      expect(sentToModel[0]!.messages.slice(1)).toEqual(messages);
+      expect(sentToModel[0]!.affinity).toMatch(/^[0-9a-f]{32}$/);
+    });
+
+    it.each(['free', null] as const)('is cut to the last few messages on %s', async (plan) => {
+      vi.mocked(planOf).mockResolvedValue(plan);
+      const res = await ask(makeEnv(), 'person_a', { messages });
+      expect(await memory(res)).toBe(0);
+      expect(sentToModel[0]!.messages.length).toBeLessThanOrEqual(24 + 1);
+      expect(sentToModel[0]!.messages.at(-1)).toEqual(messages.at(-1));
+      expect(sentToModel[0]!.affinity).toBeNull();
+    });
+
+    it.each(['pro', 'free'] as const)('never sends an earlier personal question on %s (Rule 1)', async (plan) => {
+      vi.mocked(planOf).mockResolvedValue(plan);
+      const thread = [personal, { role: 'assistant', content: 'The cited passage.' }, ...chat.slice(0, 6), messages.at(-1)];
+      expect((await ask(makeEnv(), 'person_a', { messages: thread })).status).toBe(200);
+      const sent = JSON.stringify(sentToModel[0]);
+      expect(sent).not.toContain('900 dollars');
+      expect(sent).not.toContain('The cited passage.');
+      expect(sent).toContain('Question 2 about maize');
+    });
+
+    it('counts what the provider had just seen at a fifth', async () => {
+      vi.mocked(planOf).mockResolvedValue('plus');
+      upstream = () =>
+        Response.json({
+          choices: [{ message: { content: 'An answer.' }, finish_reason: 'stop' }],
+          usage: { prompt_tokens: 10_000, completion_tokens: 500, prompt_tokens_details: { cached_tokens: 9_000 } },
+        });
+      const env = makeEnv();
+      await ask(env, 'person_a', { messages });
+      await settle();
+      expect(((await (await usage(env, 'person_a')).json()) as Body).windows[0]!.used).toBe(1_000 + 1_800 + 500);
+    });
+
+    it('is summarised when the device asks, with nothing looked up', async () => {
+      vi.mocked(planOf).mockResolvedValue('pro');
+      const res = await ask(makeEnv(), 'person_a', { messages: chat, summarise: true, reach: 'r2' });
+      expect(res.status).toBe(200);
+      expect(sentToModel[0]!.messages.slice(1)).toEqual([...chat, { role: 'user', content: SUMMARY_REQUEST }]);
+      // Not held to the length of an answer on a small screen.
+      expect(sentToModel[0]!.max_tokens).toBe(2048);
+      expect(coreCalls.filter((u) => u.includes('/ground/'))).toEqual([]);
+    });
+
+    it('is not summarised on Free, or when its latest questions are personal', async () => {
+      expect((await ask(makeEnv(), 'person_a', { messages: chat, summarise: true })).status).toBe(403);
+      vi.mocked(planOf).mockResolvedValue('pro');
+      expect((await ask(makeEnv(), 'person_a', { messages: [...chat, personal], summarise: true })).status).toBe(403);
+      expect((await ask(makeEnv(), 'person_a', { messages: chat, summarise: 'yes' })).status).toBe(400);
+      expect(modelCalls).toBe(0);
+    });
   });
 });

@@ -54,6 +54,9 @@ export interface ChatResponse {
     model_served?: string;
     model_substituted?: boolean;
     degraded?: boolean;
+    /** Signed-in people only (gateway/src/memory.ts). */
+    memory_chars?: number;
+    answered_without_own_information?: boolean;
     citations: Citation[];
   };
 }
@@ -72,6 +75,10 @@ export interface Answer {
   degraded: boolean;
   modelServed: string | null;
   citations: Citation[];
+  /** How much of the chat the person's plan sends with the next question, in characters. 0: the last few messages. */
+  memoryChars?: number;
+  /** The question needed the person's own information, so it is never sent again as context (Rule 1). */
+  withoutOwnInformation?: true;
 }
 
 /**
