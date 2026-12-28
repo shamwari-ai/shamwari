@@ -74,31 +74,37 @@ const themes = [
 <Translated>
   <div data-into="projects">
     <div data-slot="mzizi-profile-page-layout" data-look="profile">
-      <PageHead id="projects-heading" title="t:projects" line="t:projectsLine"><a class="btn primary" href="#projects/new">t:newProject</a></PageHead>
+      <PageHead id="projects-heading" title="t:projects" line="t:projectsLine"><a class="btn primary" href="#projects/edit/new">t:newProject</a></PageHead>
       <div data-page="projects">
         <ProfileTabs tabs={[]}>
           <label class="page-search"><Icon name="search" /><input type="search" id="projects-search" placeholder="t:searchProjects" aria-label="t:searchProjects" /></label>
           <SettingsGroup title="t:projects" hideTitle rows><div id="project-list" class="page-rows" /></SettingsGroup>
         </ProfileTabs>
       </div>
-      <div data-page="projects/new">
-        <ProfileTabs tabs={[]} section={{ title: 't:newProject', description: 't:newProjectHelp', backHref: '#projects', backLabel: 't:projects' }}>
+      <div data-page="projects/edit/*">
+        <ProfileTabs tabs={[]} section={inside('projects', '#projects', 't:newProjectHelp')}>
           <SettingsGroup title="t:newProject" hideTitle>
             <form id="project-form" class="page-stack" autocomplete="off">
               <label for="project-name">t:projectName</label>
               <input id="project-name" maxlength="60" required />
+              <label for="project-purpose">t:projectPurpose</label>
+              <textarea id="project-purpose" rows="3" maxlength="300"></textarea>
               <button type="submit" class="btn primary">t:createProject</button>
             </form>
           </SettingsGroup>
         </ProfileTabs>
       </div>
       <div data-page="projects/*">
-        <ProfileTabs tabs={[]} section={inside('projects', '#projects')}>
+        <ProfileTabs tabs={[]} section={inside('projects', '#projects', '…')}>
           <div class="page-groups">
+            <SettingsGroup title="t:tasks" rows><div id="project-tasks" class="page-rows" /></SettingsGroup>
+            <a id="project-task-new" class="btn primary" href="#tasks/edit/new">t:newTask</a>
+            <SettingsGroup title="t:taskCompleted" rows><div id="project-done" class="page-rows" /></SettingsGroup>
             <SettingsGroup title="t:chats" rows><div id="project-chats" class="page-rows" /></SettingsGroup>
-            <button type="button" id="project-chat-new" class="btn primary">t:newChatHere</button>
+            <button type="button" id="project-chat-new" class="btn">t:newChatHere</button>
             <SettingsGroup title="t:artifacts" rows><div id="project-artifacts" class="page-rows" /></SettingsGroup>
             <SettingsGroup title="t:manageProject" rows>
+              <SettingsRow label="t:editProject" description="t:editProjectLine" icon="edit"><a id="project-edit" class="btn" href="#projects/edit/new">t:editTask</a></SettingsRow>
               <SettingsRow label="t:pinned" description="t:pinnedLine" icon="bookmark"><button type="button" id="project-pin" class="btn" aria-pressed="false">t:pinProject</button></SettingsRow>
               <SettingsRow label="t:deleteProject" description="t:deleteProjectLine" icon="trash" tone="danger"><button type="button" id="project-delete" class="btn danger">t:deleteSkill</button></SettingsRow>
             </SettingsGroup>

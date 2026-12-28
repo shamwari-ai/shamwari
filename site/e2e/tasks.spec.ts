@@ -151,3 +151,71 @@ test('the side menu opens Tasks, and the first page asks for nothing from the ne
   await addTask(page, 'Quiet');
   expect(sent).toEqual([]);
 });
+
+test('a project has its own tasks, and says how many are left', async ({ page }) => {
+  await openChat(page);
+  await makeProject(page, 'Harvest');
+  const project = page.locator('#projects-page [data-page="projects/*"]');
+  await expect(project.locator('#project-tasks')).toContainText('No tasks in this project yet.');
+  await expect(project.locator('#project-done')).toBeHidden();
+  for (const title of ['Order seed', 'Mend the fence']) {
+    await project.locator('#project-task-new').click();
+    await expect(page.locator('#task-project option:checked')).toHaveText('Harvest');
+    await page.locator('#task-title').fill(title);
+    await page.getByRole('button', { name: 'Save task' }).click();
+    await expect(project.locator('#project-tasks'), 'back in the project').toContainText(title);
+  }
+  await addTask(page, 'Not in it');
+  await page.goBack();
+  await openSection(page, 'Projects');
+  await expect(page.locator('#project-list')).toContainText('0 chats · 2 to do');
+  await page.locator('#project-list a').click();
+  await expect(project).not.toContainText('Not in it');
+  await project.getByRole('checkbox', { name: 'Done: Order seed' }).click();
+  await expect(project.locator('#project-done')).toContainText('Order seed');
+  await expect(project.locator('#project-tasks')).not.toContainText('Order seed');
+  // Tall enough to show the whole page: axe takes a link below the edge of a fixed panel (Edit) for a hidden skip link.
+  await page.setViewportSize({ width: 360, height: 1600 });
+  const { violations } = await new AxeBuilder({ page }).include('#projects-page').analyze();
+  expect(violations).toEqual([]);
+  await project.getByRole('checkbox', { name: 'Done: Mend the fence' }).click();
+  await expect(project.locator('#project-tasks')).toContainText('Nothing left to do.');
+});
+
+test('a project says what it is for, can be renamed, and keeps what was typed when it cannot be saved', async ({ page }) => {
+  await openChat(page);
+  await openSection(page, 'Projects');
+  await page.getByRole('link', { name: 'New project' }).click();
+  await expect(page.locator('#project-name')).toBeFocused();
+  await page.locator('#project-name').fill('  Maize   2026 ');
+  await page.locator('#project-purpose').fill('The north field');
+  await page.getByRole('button', { name: 'Create project' }).click();
+  const project = page.locator('#projects-page [data-page="projects/*"]');
+  await expect(project.getByRole('heading', { name: 'Maize 2026', exact: true })).toBeVisible();
+  await expect(project).toContainText('The north field');
+  await project.locator('#project-pin').click();
+  await expect(project.locator('#project-pin')).toHaveText('Unpin project');
+  await project.locator('#project-edit').click();
+  await expect(page.locator('#project-name')).toHaveValue('Maize 2026');
+  await page.locator('#project-name').fill('Maize 2027');
+  await page.locator('#project-purpose').fill('');
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    Object.assign(window, { mend: () => (IDBObjectStore.prototype.put = put) });
+    IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...a: Parameters<typeof put>) {
+      if (this.name === 'projects') throw new Error('full');
+      return put.apply(this, a);
+    };
+  });
+  await page.getByRole('button', { name: 'Save project' }).click();
+  await expect(page.locator('#toast')).not.toBeEmpty();
+  await expect(page.locator('#project-name')).toHaveValue('Maize 2027');
+  await page.evaluate(() => void (window as unknown as { mend(): void }).mend());
+  await page.getByRole('button', { name: 'Save project' }).click();
+  await expect(project.getByRole('heading', { name: 'Maize 2027', exact: true })).toBeVisible();
+  await expect(project).not.toContainText('The north field');
+  await expect(project.locator('#project-pin'), 'the pin is kept').toHaveText('Unpin project');
+  await page.evaluate(() => void (location.hash = '#projects/edit/gone'));
+  await expect(page.getByRole('heading', { name: 'This project is not on this device.' })).toBeVisible();
+  await expect(page.locator('#project-form')).toBeHidden();
+});

@@ -422,8 +422,9 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       syncChatTools();
     },
     saveProject: async (p: Project) => {
-      await saveProject(p);
+      const saved = await saveProject(p);
       await renderHistory();
+      return saved;
     },
     deleteProject: (p: Project) => deleteProject(p),
     showArtifact: (a: Artifact) => showArtifact(a),
@@ -745,8 +746,10 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     p.updatedAt = Date.now();
     try {
       await store.putProject(p);
+      return true;
     } catch {
       $('#toast').textContent = strings().storageFailed;
+      return false;
     }
   };
 

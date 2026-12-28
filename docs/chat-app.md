@@ -386,6 +386,10 @@ notes and finished tasks. `src/chat/task.ts` holds what may follow what, `src/ch
   exist yet; no step leads to them from a person's task, so the app never looks as if it had done the work.
 - **On this device**, in the same per-account store as the chats. Nothing is sent. Delete everything removes tasks too; deleting a
   project keeps its tasks.
+- **In a project** (`src/chat/projects-ui.ts`). `#projects/<id>` shows the project's tasks, chats and saved answers, and
+  `#projects/edit/new` (or `/edit/<id>`) names it and says what it is for. A task, chat or answer says which project it is in; a
+  project keeps no list of its own, so the project's page and the Tasks page cannot disagree. What a project is for is shown to the
+  person only: it is not sent with a question.
 
 ## Attachments, phase 1: on this device only (2026-11-12)
 
