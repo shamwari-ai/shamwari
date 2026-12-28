@@ -35,6 +35,7 @@ Each rule has tests. Read them before touching the files they cover.
 | Path                                  | What                                                        | Stack                            |
 | ------------------------------------- | ----------------------------------------------------------- | -------------------------------- |
 | `gateway/`                            | the edge API: scope gate, routing, Ground retrieval, sink   | TypeScript, Cloudflare Workers   |
+| `workers/live/`                       | live facts (weather) from our own services, private Worker  | TypeScript, Cloudflare Workers   |
 | `core/`                               | authoritative scope checks, Ground, auth, sink writes       | Python 3.11, FastAPI             |
 | `site/`                               | shamwari.ai landing page and the chat app at `/chat/`       | Astro                            |
 | `mobile/`                             | the mobile app                                              | Expo / React Native              |
@@ -57,6 +58,9 @@ you changed before you push.
 npm ci
 npm run typecheck          # tsc --noEmit
 npm test                   # vitest run
+
+# workers/live/
+npm ci && npm run typecheck && npm test
 
 # core/  (Python 3.11 in CI)
 pip install --require-hashes -r requirements.txt
