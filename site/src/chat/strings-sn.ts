@@ -198,6 +198,7 @@ export const sn: Strings = {
   example3: 'Musika wepedyo kuMasvingo uri kupi?',
   settings: 'Zvirongwa',
   yourProfile: 'Purofaira yako',
+  pageFailed: 'This page could not be loaded. Try again when you are online.',
   about: 'Nezve',
   settingsData: 'Data iri pafoni ino',
   settingsConnection: 'Kubatana',

@@ -32,6 +32,7 @@ test('tapping a language switches the whole screen, is remembered, and the line 
   await expect(page.locator('html')).toHaveAttribute('lang', 'sn');
   await expect(page.locator('#empty .first-lang')).toBeHidden();
   // Settings still has the radio group, with the choice in it.
+  await page.evaluate(() => void (location.hash = 'settings/language'));
   await expect(page.locator('#lang input[value="sn"]')).toBeChecked();
 });
 

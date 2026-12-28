@@ -6,16 +6,14 @@ import { openAccount, openChat } from './helpers';
 
 test('Settings shows this build\'s version and "Check for updates" says it is the latest', async ({ page }) => {
   await openChat(page);
-  await openAccount(page);
+  await openAccount(page, 'version');
   // "v0.4.0 · 1a2b3c4d" for a released build, "v0.4.0+3 · 1a2b3c4d" for the third merge after it, or the fingerprint
   // alone where no release could be found (scripts/release-version.mjs). Never a made-up number.
-  await expect(page.locator('[data-current-version]')).toHaveText(/^(v\d+\.\d+\.\d+(\+\d*)? · )?[0-9a-f]{8}$/);
+  await expect(page.locator('#settings-page [data-current-version]')).toHaveText(/^(v\d+\.\d+\.\d+(\+\d*)? · )?[0-9a-f]{8}$/);
   const check = page.locator('#check-update');
   await expect(check).toBeVisible();
   await check.click();
-  await expect(page.locator('[data-update-status="latest"]')).toBeVisible();
-  await expect(page.locator('[data-update-status="latest"]')).toHaveText('You have the latest version.');
-  await expect(page.locator('[data-update-status="failed"]')).toBeHidden();
+  await expect(page.locator('#update-status')).toHaveText('You have the latest version.');
 });
 
 test('when a new release takes over, a popup says so with Update now and Later, and nothing reloads under the person', async ({ page }) => {

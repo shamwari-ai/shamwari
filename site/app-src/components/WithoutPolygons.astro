@@ -1,4 +1,0 @@
----
-const html = (await Astro.slots.render('default')).replace(/<polygon\b[^>]*>(?:\s*<\/polygon>)?\s*/g, '').replace('<section ', '<section hidden ');
----
-<Fragment set:html={html} />

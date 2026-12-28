@@ -1,9 +1,0 @@
----
-// Mzizi's profile card (N13 identity), the one every Mukoko app shows at the top of a person's own pages. The 88 hexagons of
-// its band are 2.3 KB of the first load for a card nobody sees until Settings is open, so they are left out of the page here
-// and src/chat/profile.ts draws them, from the package's own list, when it loads. The card is hidden until then, because its look
-// comes in that file too. Everything else is the package's markup.
-import ProfileCard from '@bundu/ui/app/ProfileCard.astro';
-import Slot from './WithoutPolygons.astro';
----
-<Slot><ProfileCard /></Slot>

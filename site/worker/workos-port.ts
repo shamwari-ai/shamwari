@@ -151,6 +151,27 @@ export async function makePort(env: WorkerEnv, workosOverride?: WorkOS): Promise
       }
     },
 
+    async sessions(userId) {
+      try {
+        const all = await (await um.listSessions(userId, { limit: 100 })).autoPagination();
+        return all
+          .filter((s) => s.status === 'active' && s.expiresAt.getTime() > Date.now())
+          .map((s) => ({ id: s.id, userAgent: s.userAgent, updatedAt: s.updatedAt.toISOString() }));
+      } catch (err) {
+        console.error('workos session list failed:', reason(err));
+        throw err;
+      }
+    },
+
+    async endSession(id) {
+      try {
+        await um.revokeSession({ sessionId: id });
+      } catch (err) {
+        console.error('workos session end failed:', reason(err));
+        throw err;
+      }
+    },
+
     async revoke(sealed) {
       // Not authenticate(): that fails for an expired access token, which is the usual state of a
       // cookie when someone comes back and signs out, and the WorkOS session would stay alive.

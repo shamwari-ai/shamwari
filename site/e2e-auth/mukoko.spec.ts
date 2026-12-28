@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { closeChats, openAccount, openChats } from '../e2e/helpers';
+import { backToChat, closeChats, openAccount, openChats } from '../e2e/helpers';
 
 // Mukoko sign-in (WorkOS access token) against a STAND-IN for the session Worker and
 // the mock gateway. The flag is a build setting and is off in the normal build.
@@ -12,15 +12,12 @@ const EXPIRED = 'eyJhbGciOiJSUzI1NiJ9.expired.sig';
 const b64url = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
 const tokenFor = (sub: string) => `eyJhbGciOiJSUzI1NiJ9.${b64url({ sub })}.sig`;
 
-/** Sign out through the dialog: keeping the messages is the default, deleting them is a choice made in the dialog. */
+/** Sign out through its page in Settings: keeping the messages is the default, deleting them is a choice made there. */
 async function signOut(page: Page, opts: { alsoDelete?: boolean } = {}) {
-  await openAccount(page);
-  await page.locator('#signout').click();
-  const dialog = page.locator('#signout-dialog');
-  await expect(dialog).toBeVisible();
+  await openAccount(page, 'sign-out');
   await expect(page.locator('#signout-delete')).not.toBeChecked(); // keep is the default
   if (opts.alsoDelete) await page.locator('#signout-delete').check();
-  await dialog.getByRole('button', { name: 'Sign out' }).click();
+  await page.locator('#signout-confirm').click();
 }
 
 const steer = (page: Page, body: object) => page.request.post(STUB, { data: body });
@@ -121,10 +118,7 @@ test('the token is never persisted anywhere the page can read', async ({ page })
 
 test('sign-out clears the token, ends the session, and the next ask needs a sign-in', async ({ page }) => {
   await open(page);
-  await openAccount(page);
-  await expect(page.locator('#signout')).toHaveText('Sign out');
-  await page.locator('#signout').click();
-  await page.locator('#signout-dialog').getByRole('button', { name: 'Sign out' }).click();
+  await signOut(page);
 
   await SIGNIN_SCREEN_ONLY(page);
   await expect(page.locator('#signin-note')).toContainText('Signed out'); // said on the sign-in screen, where the person is looking
@@ -184,13 +178,11 @@ test('signing out keeps the messages on this device by default, and says they ar
   await open(page);
   await ask(page, 'Is everyone equal under the law?');
   await expect(page.locator('.cite').first()).toBeVisible();
-  await openAccount(page);
-  await page.locator('#signout').click();
-  await expect(page.locator('#signout-dialog')).toContainText('not encrypted');
-  await expect(page.locator('#signout-dialog')).toContainText('Also delete messages from this device');
-  await page.locator('#signout-dialog').getByRole('button', { name: 'Cancel' }).click();
-  await expect(page.locator('#signout-dialog')).toBeHidden();
-  await expect(page.locator('#log article')).not.toHaveCount(0); // cancelling signs nothing out
+  await openAccount(page, 'sign-out');
+  await expect(page.locator('#settings-page')).toContainText('not encrypted');
+  await expect(page.locator('#settings-page')).toContainText('Also delete messages from this device');
+  await backToChat(page);
+  await expect(page.locator('#log article')).not.toHaveCount(0); // leaving the page signs nothing out
   await signOut(page);
   await expect(page.locator('#signin-note')).toContainText('stay on this device');
   await expect(page.locator('#log article')).toHaveCount(0); // not on screen for the next person
@@ -393,21 +385,29 @@ test('while the first answer from the session is awaited, neither the sign-in no
   await expect(page.locator('#auth')).toBeHidden();
 });
 
-/** Mzizi's profile card (N13 identity), at the top of Settings. */
-const card = (page: Page) => page.locator('#settings-dialog [data-slot="mzizi-profile-card"]');
+const openProfile = async (page: Page) => {
+  await openAccount(page);
+  await page.locator('#settings-page [data-slot="mzizi-profile-card"]').getByRole('link').click();
+  await expect(page.locator('#profile-page [data-page="profile"]')).toBeVisible();
+};
+/** Mzizi's profile card (N13 identity), at the top of the Profile page. */
+const card = (page: Page) => page.locator('#profile-page [data-slot="mzizi-profile-card"]');
 
-test('Settings opens on the profile card every Mukoko app shows: the name, the email and the initials', async ({ page }) => {
+test('the Profile page opens on the profile card every Mukoko app shows: the name, the email and the initials', async ({ page }) => {
   await steer(page, { session: true, tokens: [tokenFor('user-A')], person: { name: 'Tendai Moyo', email: 'tendai@example.com' } });
   await open(page);
-  await openAccount(page);
+  await openProfile(page);
   await expect(card(page).getByRole('heading', { name: 'Tendai Moyo' })).toBeVisible();
   await expect(card(page).getByText('tendai@example.com')).toBeVisible();
   await expect(card(page).locator('[data-slot="profile-photo"]')).toHaveText('TM');
   // The shared look has arrived, and the card stays inside a 360px phone.
   expect(await card(page).evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).toBe('21px');
-  expect(await page.locator('#settings-dialog').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  expect(await page.locator('#profile-page').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   // A language change translates the page but never a person's name.
+  await page.locator('#profile-page [data-slot="mzizi-profile-card"]').getByRole('link').click();
+  await openAccount(page, 'language');
   await page.getByRole('radio', { name: 'ChiShona' }).check();
+  await page.locator('#settings-page [data-slot="mzizi-profile-card"]').getByRole('link').click();
   await expect(card(page).getByRole('heading', { name: 'Tendai Moyo' })).toBeVisible();
   expect(await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage })), 'kept in the page only').not.toContain('Tendai');
 });
@@ -415,21 +415,58 @@ test('Settings opens on the profile card every Mukoko app shows: the name, the e
 test('when the details cannot be read the card says "Your profile", in the chosen language, and Settings still works', async ({ page }) => {
   await steer(page, { session: true, tokens: [tokenFor('user-A')] });
   await open(page);
-  await openAccount(page);
+  await openProfile(page);
   await expect(card(page).getByRole('heading', { name: 'Your profile' })).toBeVisible();
+  await page.locator('#profile-page [data-slot="mzizi-profile-card"]').getByRole('link').click();
+  await openAccount(page, 'language');
   await page.getByRole('radio', { name: 'ChiShona' }).check();
+  await page.locator('#settings-page [data-slot="mzizi-profile-card"]').getByRole('link').click();
   await expect(card(page).getByRole('heading', { name: 'Purofaira yako' })).toBeVisible();
 });
 
 test('after a sign-out the name is gone from the page', async ({ page }) => {
   await steer(page, { session: true, tokens: [tokenFor('user-A')], person: { name: 'Tendai Moyo', email: 'tendai@example.com' } });
   await open(page);
-  await openAccount(page);
+  await openProfile(page);
   await expect(card(page).getByRole('heading', { name: 'Tendai Moyo' })).toBeVisible();
   await signOut(page);
   await expect(page.locator('#auth')).toBeVisible();
   await expect(card(page).locator('h1')).toHaveText('Your profile');
   expect(await page.content()).not.toContain('Tendai');
+});
+
+test('the devices page lists where the person is signed in, signs another one out, and says so', async ({ page }) => {
+  const at = new Date().toISOString();
+  await steer(page, {
+    session: true,
+    tokens: [tokenFor('user-A')],
+    devices: [
+      { id: 'session_1', browser: 'Safari', os: 'iPhone', form: 'phone', current: true, lastActiveAt: at },
+      { id: 'session_2', browser: 'Chrome', os: 'Windows', form: 'desktop', current: false, lastActiveAt: at },
+    ],
+  });
+  await open(page);
+  await openAccount(page);
+  await page.locator('#settings-page [data-page="settings"]').getByRole('link', { name: 'Devices' }).click();
+  const list = page.locator('#devices');
+  await expect(list).toContainText('Safari on iPhone');
+  await expect(list).toContainText('This device');
+  await expect(list.getByRole('button'), 'this device leaves through Sign out').toHaveCount(1);
+  await list.getByRole('button', { name: 'Sign out Chrome on Windows' }).click();
+  await expect(list).not.toContainText('Chrome on Windows');
+  await expect(page.locator('#devices-note')).toContainText('up to five hours');
+});
+
+test('when the device list cannot be loaded the page says so, and Try again loads it', async ({ page }) => {
+  await steer(page, { session: true, tokens: [tokenFor('user-A')], devicesStatus: 503 });
+  await open(page);
+  await openAccount(page);
+  await page.locator('#settings-page [data-page="settings"]').getByRole('link', { name: 'Devices' }).click();
+  await expect(page.locator('#devices-note')).toContainText('could not be loaded');
+  await steer(page, { session: true, devices: [{ id: 'session_1', browser: 'Firefox', os: 'Android', form: 'phone', current: true, lastActiveAt: new Date().toISOString() }] });
+  await page.locator('#devices-retry').click();
+  await expect(page.locator('#devices')).toContainText('Firefox on Android');
+  await expect(page.locator('#devices-note')).toBeHidden();
 });
 
 test.describe('did this help (docs/product-signals.md)', () => {

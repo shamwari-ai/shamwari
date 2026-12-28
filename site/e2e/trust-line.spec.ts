@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openAccount, openChat } from './helpers';
+import { backToChat, openAccount, openChat, openPrivacy } from './helpers';
 
 // A quiet line on the empty screen: "Answers can be wrong · Privacy". One tap reaches the disclaimer and privacy page (it used to be two
 // taps deep, in Settings). It is not a legal-advice line: Shamwari is a general-purpose assistant (#267, #244 row 4).
@@ -24,15 +24,15 @@ test('the line goes once a conversation starts, and Settings still holds the sam
   await page.locator('#q').press('Enter');
   await expect(page.locator('article.msg.bot').first()).toBeVisible();
   await expect(page.locator('#empty .trust')).toBeHidden();
-  await openAccount(page);
+  await openPrivacy(page);
   await expect(page.getByRole('link', { name: 'Disclaimer and privacy' })).toBeVisible();
 });
 
 test('in Shona the line is Shona', async ({ page }) => {
   await openChat(page);
-  await openAccount(page);
+  await openAccount(page, 'language');
   await page.getByRole('radio', { name: 'ChiShona' }).check();
-  await page.keyboard.press('Escape');
+  await backToChat(page);
   await expect(page.locator('#empty .trust')).toContainText('Mhinduro dzinogona kukanganisa');
 });
 

@@ -64,9 +64,8 @@ for (const scheme of ['light', 'dark'] as const) {
 
     test('Shona (draft) with its review note has no violations', async ({ page }) => {
       await openChat(page);
-      await openAccount(page);
+      await openAccount(page, 'language');
       await page.getByRole('radio', { name: 'ChiShona' }).check();
-      await closeChats(page); // the page behind an open drawer is inert; the draft note is read with the drawer closed
       await expect(page.locator('#review')).toBeVisible();
       expect(summary(await scan(page))).toEqual([]);
     });
@@ -103,7 +102,6 @@ test('Settings and the chats drawer meet the Bundu floor', async ({ page }) => {
   await newChat(page); // a second chat, so the drawer has something to list
   await openAccount(page);
   expect(await underTheFloor(page), 'settings open').toEqual([]);
-  await page.keyboard.press('Escape'); // Settings is a modal: Esc closes it (and the drawer it came from is already closed)
   await openChats(page);
   await expect(page.locator('#history-list button.chat-row').first()).toBeVisible();
   expect(await underTheFloor(page), 'drawer open').toEqual([]);
@@ -180,7 +178,7 @@ for (const [name, width, height] of [['320px phone', 320, 568], ['390px phone', 
       // ... and with Settings open, which scrolls the column: the head and the first row must still be 7px apart.
       await openSection(page, 'Chat');
       await openAccount(page);
-      expect(await underTheFloor(page), `${name}: drawer, settings open`).toEqual([]);
+      expect(await underTheFloor(page), `${name}: settings`).toEqual([]);
     }
   });
 }
@@ -208,7 +206,7 @@ for (const [name, width, height] of [['320px phone', 320, 568], ['360px phone', 
     }
     await openSection(page, 'Chat');
     await openAccount(page);
-    expect(await underTheFloor(page), `${name} at 200%: drawer, settings open`).toEqual([]);
+    expect(await underTheFloor(page), `${name} at 200%: settings`).toEqual([]);
   });
 }
 });
@@ -216,7 +214,7 @@ for (const [name, width, height] of [['320px phone', 320, 568], ['360px phone', 
 test('a drawer row scrolled up under the head is measured where it is visible, at any scroll position', async ({ page }) => {
   await openChat(page);
   await newChat(page);
-  await openAccount(page); // Settings open makes the column tall enough to scroll that far
+  await openChats(page);
   // Park the column so the Projects row's rectangle starts 6px under the drawer head, whatever the scroll position was.
   await page.evaluate(() => {
     const chats = document.querySelector('.chats') as HTMLElement;
@@ -239,5 +237,5 @@ test('the floor holds in dark: the home screen, every drawer section and Setting
   }
   await openSection(page, 'Chat');
   await openAccount(page);
-  expect(await underTheFloor(page), 'dark: drawer, settings open').toEqual([]);
+  expect(await underTheFloor(page), 'dark: settings').toEqual([]);
 });
