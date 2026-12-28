@@ -56,8 +56,8 @@
 
   // First-party MCP Workers, verified on this account 2026-12-26 (src/mcp.ts).
   // Absent in local dev: the gateway falls back to the public HTTPS URL.
-  // Weather (weather.mukoko.com) and Docs (docs.shamwari.ai, Mintlify) have no
-  // Worker of ours to bind, so they stay HTTPS-only.
+  // Docs (docs.shamwari.ai, Mintlify) has no Worker of ours to bind, so it
+  // stays HTTPS-only.
   "services": [
     { "binding": "KWELI_MCP", "service": "kweli-mcp" },
     { "binding": "NEWS_MCP", "service": "mukoko-news-gateway" },

@@ -75,8 +75,8 @@ test('Plugins opens on Skills; Plugins and MCP list the official servers; the sc
   await tabs.nth(1).click();
   await expect(page).toHaveURL(/#plugins\/plugins$/);
   await expect(tabs.nth(1)).toHaveAttribute('aria-current', 'page');
-  // The seven official servers, as shared rows: a name, what it does, whether it needs sign-in. No switch: chat does not use them yet.
-  await expect(page.locator('#plugin-list [data-slot="settings-row-label"]')).toHaveText(['Kweli', 'Mukoko News', 'Mukoko Weather', 'Mukoko Events', 'Mzizi', 'Shamwari Docs', 'Shamwari GitHub']);
+  // The six official servers, as shared rows: a name, what it does, whether it needs sign-in. No switch: chat does not use them yet.
+  await expect(page.locator('#plugin-list [data-slot="settings-row-label"]')).toHaveText(['Kweli', 'Mukoko News', 'Mukoko Events', 'Mzizi', 'Shamwari Docs', 'Shamwari GitHub']);
   await expect(listRow(page, 'plugin-list', 'Mukoko Events')).toContainText('Needs Mukoko sign-in.');
   await expect(listRow(page, 'plugin-list', 'Kweli')).toHaveAttribute('href', 'https://kweli.mukoko.com');
   await expect(listRow(page, 'plugin-list', 'Kweli')).toHaveAttribute('rel', 'noopener noreferrer');

@@ -98,8 +98,8 @@ export interface Env {
 
   /**
    * First-party MCP Workers (src/mcp.ts). Optional: local dev and staging fall
-   * back to HTTPS when a binding is absent. Weather and Docs have no binding
-   * (the weather site is not an MCP Worker of ours; Docs is Mintlify).
+   * back to HTTPS when a binding is absent. Docs has no binding (it is
+   * Mintlify, not a Worker of ours).
    */
   KWELI_MCP?: Fetcher;
   NEWS_MCP?: Fetcher;

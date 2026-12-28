@@ -66,8 +66,8 @@ function makeEnv(over: Partial<Record<keyof Env, unknown>> = {}): Env {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('catalog', () => {
-  it('lists the seven official servers', () => {
-    expect(MCP_SERVERS.map((s) => s.id)).toEqual(['kweli', 'news', 'weather', 'events', 'mzizi', 'docs', 'github']);
+  it('lists the six official servers, and no weather entry (there is no weather MCP server)', () => {
+    expect(MCP_SERVERS.map((s) => s.id)).toEqual(['kweli', 'news', 'events', 'mzizi', 'docs', 'github']);
     expect(mcpServer('kweli')?.url).toBe('https://kweli.mukoko.com/mcp');
     expect(mcpServer('docs')?.url).toBe('https://docs.shamwari.ai/mcp');
     expect(mcpServer('github')?.auth).toBe('mukoko');
@@ -95,6 +95,11 @@ describe('catalog', () => {
     expect(toolAllowed(mcpServer('github')!, PERSON, 'unlisted_tool')).toBe(false);
     expect(toolAllowed(mcpServer('events')!, PERSON, 'unlisted_tool')).toBe(false);
     expect(catalogDoc(AUTH).servers.find((s) => s.id === 'events')?.tools).toEqual([]);
+    // Events: the names the server publishes, discovery only. A person's registrations and an organiser's analytics stay off.
+    expect(allowedTools(mcpServer('events')!, PERSON)).toEqual(['search_events', 'get_event', 'events_near_me', 'events_matching_interests']);
+    expect(toolAllowed(mcpServer('events')!, PERSON, 'list_event_registrations')).toBe(false);
+    expect(toolAllowed(mcpServer('events')!, PERSON, 'event_analytics')).toBe(false);
+    expect(mcpServer('weather')).toBeUndefined();
   });
 });
 
@@ -117,7 +122,7 @@ describe('dispatch', () => {
   it('falls back to HTTPS when the binding is absent', async () => {
     const fetchMock = vi.fn(async () => new Response('https'));
     vi.stubGlobal('fetch', fetchMock);
-    const res = await dispatchMcpFetch(makeEnv(), mcpServer('weather')!, new Request('https://weather.mukoko.com/mcp', { method: 'POST' }));
+    const res = await dispatchMcpFetch(makeEnv(), mcpServer('docs')!, new Request('https://docs.shamwari.ai/mcp', { method: 'POST' }));
     expect(await res.text()).toBe('https');
     expect(fetchMock).toHaveBeenCalledOnce();
   });

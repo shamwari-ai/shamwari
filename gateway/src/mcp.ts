@@ -50,8 +50,10 @@ export interface McpServer {
 /**
  * Official first-party servers. Worker names were read from the Nyuchi Web
  * Services account on 2026-12-26: kweli-mcp, mukoko-news-gateway,
- * mukoko-events-mcp, mzizi-mcp, shamwari-github-mcp. Weather is the Next.js
- * site at weather.mukoko.com (no MCP Worker to bind). Docs is Mintlify.
+ * mukoko-events-mcp, mzizi-mcp, shamwari-github-mcp. Docs is Mintlify.
+ * Weather is not here: weather.mukoko.com/mcp answers with a web page, not MCP
+ * (checked 2026-12-28), and no weather MCP server exists. Every public server
+ * below was asked for its tools on that day and each listed name exists.
  */
 export const MCP_SERVERS: readonly McpServer[] = [
   {
@@ -114,23 +116,6 @@ export const MCP_SERVERS: readonly McpServer[] = [
     signedInReadTools: ['news_get_my_feed', 'get_my_feed'],
   },
   {
-    id: 'weather',
-    name: 'Mukoko Weather',
-    summary: 'Weather intelligence for Zimbabwe: forecasts, frost and farming advice.',
-    url: 'https://weather.mukoko.com/mcp',
-    auth: 'public',
-    readTools: [
-      'weather_get_current',
-      'weather_get_forecast',
-      'weather_get_hourly',
-      'weather_search_places',
-      'weather_get_alerts',
-      'get_current',
-      'get_forecast',
-      'search',
-    ],
-  },
-  {
     id: 'events',
     name: 'Mukoko Events',
     summary: 'Events discovery. Needs Mukoko sign-in.',
@@ -138,15 +123,14 @@ export const MCP_SERVERS: readonly McpServer[] = [
     auth: 'mukoko',
     binding: 'EVENTS_MCP',
     readTools: [],
+    // Names as mukoko-events-mcp publishes them (its src/mcp/tools.ts, read 2026-12-28 by the thread that works on
+    // that service; the server answers 401 without a person, so they could not be listed from outside). Discovery only:
+    // a person's own registrations and an organiser's analytics are left off until chat has a reason to read them.
     signedInReadTools: [
-      'events_search',
-      'events_get',
-      'events_list',
       'search_events',
       'get_event',
-      'list_events',
-      'events_get_event',
-      'events_list_events',
+      'events_near_me',
+      'events_matching_interests',
     ],
   },
   {

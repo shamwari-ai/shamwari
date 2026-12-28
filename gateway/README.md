@@ -178,7 +178,7 @@ is optional; default is off.
 
 ### First-party MCP: `GET` and `POST /v1/mcp`
 
-`GET /v1/mcp` lists the official servers (Kweli, Mukoko News, Weather, Events,
+`GET /v1/mcp` lists the official servers (Kweli, Mukoko News, Events,
 Mzizi, Shamwari Docs, Shamwari GitHub). `POST /v1/mcp` dispatches one JSON-RPC
 call (`{ server, method, params }`). Both need the same Bearer credential as
 chat. The chat path does not call this yet, and a browser cannot (it is not on
@@ -190,7 +190,7 @@ What holds it safe (`src/mcp.ts`, `test/mcp.test.ts`):
   an address, and a tool that is not on a server's list is refused, whoever
   asks. No tool that writes is on any list.
 - A Service Binding is used when `wrangler.jsonc` has one; otherwise the gateway
-  calls the fixed public HTTPS URL. Weather and Docs have no binding. A redirect
+  calls the fixed public HTTPS URL. Docs has no binding. A redirect
   is never followed.
 - Events and GitHub need a signed-in Mukoko person. That person's WorkOS token
   goes only to a sign-in-only server, or with a tool offered only to signed-in

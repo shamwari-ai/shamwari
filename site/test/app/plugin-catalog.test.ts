@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { OFFICIAL_PLUGINS, pluginPage } from '../../src/chat/plugin-catalog';
 
 describe('official plugin catalog', () => {
-  it('preinstalls the seven first-party servers with their public MCP URLs', () => {
-    expect(OFFICIAL_PLUGINS.map((p) => p.id)).toEqual(['kweli', 'news', 'weather', 'events', 'mzizi', 'docs', 'github']);
+  it('preinstalls the six first-party servers with their public MCP URLs', () => {
+    expect(OFFICIAL_PLUGINS.map((p) => p.id)).toEqual(['kweli', 'news', 'events', 'mzizi', 'docs', 'github']);
     expect(OFFICIAL_PLUGINS.find((p) => p.id === 'kweli')?.url).toBe('https://kweli.mukoko.com/mcp');
     expect(OFFICIAL_PLUGINS.find((p) => p.id === 'events')?.auth).toBe('mukoko');
     expect(OFFICIAL_PLUGINS.find((p) => p.id === 'github')?.auth).toBe('mukoko');
