@@ -10,6 +10,7 @@
 @import './tokens.css';
 @import './names.css';
 @import '@bundu/ui/styles/pattern/mzizi-shell.css' layer(mzizi-shell);
+@import './parts.css';
 
 *,
 ::before,
@@ -212,21 +213,10 @@ input[type='checkbox'] {
   block-size: var(--icon);
   accent-color: var(--primary);
 }
-.row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--gap-floor);
-}
 .icon-btn,
 .bar-action,
 .bar-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   gap: var(--gap-floor);
-  min-height: var(--ctl);
-  min-width: var(--ctl);
   border-radius: var(--radius-full);
   color: var(--quiet);
   font-size: var(--ui);
@@ -468,11 +458,6 @@ html[data-view='pending'] dialog {
   flex-direction: column;
   gap: var(--gap-floor);
 }
-.side-scroll > div {
-  display: flex;
-  flex-direction: column;
-  gap: var(--gap-floor);
-}
 .side-foot {
   flex: none;
   display: flex;
@@ -559,11 +544,6 @@ summary.chats-title::-webkit-details-marker {
 details:not([open]) > summary .chats-chev {
   rotate: -90deg;
 }
-.side-date-group {
-  display: flex;
-  flex-direction: column;
-  gap: var(--gap-floor);
-}
 .side-empty {
   padding-inline: var(--gap-floor);
   font-size: var(--meta);
@@ -596,11 +576,6 @@ details:not([open]) > summary .chats-chev {
 }
 .row-more {
   flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: var(--ctl);
-  min-width: var(--ctl);
   border-radius: var(--radius-full);
   color: var(--quiet);
 }
@@ -624,13 +599,7 @@ details:not([open]) > summary .chats-chev {
   }
 }
 .project > summary {
-  display: flex;
-  align-items: center;
-  min-height: var(--ctl);
-  padding-inline: var(--gap-floor);
-  border-radius: var(--radius-sm);
   color: var(--quiet);
-  cursor: pointer;
 }
 .project > summary:hover {
   background: var(--fill);
@@ -639,11 +608,6 @@ details:not([open]) > summary .chats-chev {
 /* A disclosure's content is not its flex item, so the 7px between its summary and what it opens is a margin. */
 :is(.side-group, .project) > :not(summary) {
   margin-block-start: var(--gap-floor);
-}
-[data-panel] > section {
-  display: flex;
-  flex-direction: column;
-  gap: var(--gap-floor);
 }
 .side-form input {
   flex: 1 1 8rem;
@@ -665,22 +629,8 @@ details:not([open]) > summary .chats-chev {
   background: var(--fill-on);
   color: var(--foreground);
 }
-[role='tabpanel'] {
-  display: flex;
-  flex-direction: column;
-  gap: var(--gap-floor);
-}
 
 /* The Skills tab (chat/skills-ui.ts): label-to-field and item gaps are the 7px floor. */
-.skill-item,
-.skill-form,
-.skill-field,
-.skill-scope,
-.radio-group {
-  display: flex;
-  flex-direction: column;
-  gap: var(--gap-floor);
-}
 .skill-item {
   padding-block: var(--gap-floor);
   border-top: var(--hairline);
@@ -1054,11 +1004,6 @@ main:focus,
 .msg > a.btn {
   align-self: flex-start;
 }
-.queue-extra {
-  display: flex;
-  flex-direction: column;
-  gap: var(--gap-floor);
-}
 /* Metadata: the kind of question, the skills a question went with. */
 .meta,
 .part {
@@ -1115,13 +1060,6 @@ main:focus,
 }
 /* Did this help? Two words, and one row of reasons after "Not helpful". The chosen one is filled and
    carries a tick, not colour alone, and a tap is answered with a short thanks. */
-.rating,
-.rate-reasons {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--gap-floor);
-}
 .rate-reasons {
   flex-basis: 100%;
   font-size: var(--meta);
@@ -1154,11 +1092,6 @@ main:focus,
   }
 }
 /* Sources, as parts: one compact line each (a chevron, Source, the section, Open source), the detail one tap away. */
-.sources {
-  display: flex;
-  flex-direction: column;
-  gap: var(--gap-floor);
-}
 .sources h2 {
   font-size: var(--meta);
   font-weight: 400;
@@ -1182,14 +1115,8 @@ main:focus,
   min-width: 0;
 }
 .cite-more > summary {
-  display: flex;
-  align-items: center;
   gap: var(--gap-floor);
-  min-height: var(--ctl);
-  padding-inline: var(--gap-floor);
-  border-radius: var(--radius-sm);
   list-style: none;
-  cursor: pointer;
 }
 .cite-more > summary::-webkit-details-marker {
   display: none;
@@ -1249,17 +1176,7 @@ summary > .cite-title {
 .cite-link:hover {
   color: var(--foreground);
 }
-.attachments,
-.attach-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--gap-floor);
-}
 .attach-chip {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--gap-floor);
   min-width: 0;
   padding-inline-start: var(--inset-floor);
   border: var(--hairline);
@@ -1400,11 +1317,6 @@ summary > .cite-title {
   margin-block-start: var(--gap-floor);
   padding: 0 var(--page-inset) max(var(--gap-floor), env(safe-area-inset-bottom));
 }
-.ask {
-  display: flex;
-  flex-direction: column;
-  gap: var(--gap-floor);
-}
 .composer {
   display: flex;
   flex-direction: column;
@@ -1433,11 +1345,6 @@ summary > .cite-title {
   outline: 2px solid transparent;
   outline-offset: 0;
 }
-.status-chips {
-  display: flex;
-  flex-direction: column;
-  gap: var(--gap-floor);
-}
 .status-chips:not(:has(> :not([hidden]))) {
   display: none;
 }
@@ -1462,21 +1369,10 @@ summary > .cite-title {
 }
 .chip-x {
   flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: var(--ctl);
-  min-width: var(--ctl);
   border-radius: var(--radius-full);
 }
 .chip-x:hover {
   background: var(--fill);
-}
-.composer-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--gap-floor);
 }
 .composer-gap {
   flex: 1 1 0;
@@ -1540,11 +1436,6 @@ html[data-offline-mode] #mode-chip {
 .model-provider { color: var(--quiet); text-align: end; overflow-wrap: anywhere; }
 .model-options > .btn > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .send-round {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: var(--ctl);
-  min-width: var(--ctl);
   background: var(--primary);
   color: var(--primary-foreground);
 }
@@ -1658,13 +1549,7 @@ html[data-offline-mode] #mode-chip {
   gap: var(--gap-floor);
 }
 .cmd-list [role='option'] {
-  display: flex;
-  align-items: center;
   gap: var(--gap-floor);
-  min-height: var(--ctl);
-  padding-inline: var(--gap-floor);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
 }
 .cmd-list [role='option'][aria-selected='true'] {
   background: var(--fill-on);
