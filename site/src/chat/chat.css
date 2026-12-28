@@ -1113,7 +1113,8 @@ main:focus,
     opacity: 1;
   }
 }
-/* Did this help? Two words, and one row of reasons after "Not helpful". The pressed one is filled and underlined, not colour alone. */
+/* Did this help? Two words, and one row of reasons after "Not helpful". The chosen one is filled and
+   carries a tick, not colour alone, and a tap is answered with a short thanks. */
 .rating,
 .rate-reasons {
   display: flex;
@@ -1128,9 +1129,29 @@ main:focus,
 .rate-reasons[hidden] {
   display: none;
 }
+.rate-reasons,
+.rate-thanks {
+  color: var(--quiet);
+}
+.rate-thanks {
+  font-size: var(--fs-small);
+}
+/* On a phone the two words keep a line of their own, so the thanks never pushes the buttons out from under a thumb. */
+@media (max-width: 40rem) {
+  .rating {
+    flex-basis: 100%;
+  }
+}
 .btn.rate[aria-pressed='true'] {
   background: var(--fill);
-  text-decoration: underline;
+  color: var(--foreground);
+}
+/* A touch screen keeps :hover on the last thing tapped, so a rating taken back would still look pressed. */
+@media (hover: none) {
+  .btn.rate[aria-pressed='false']:hover {
+    background: transparent;
+    color: var(--quiet);
+  }
 }
 /* Sources, as parts: one compact line each (a chevron, Source, the section, Open source), the detail one tap away. */
 .sources {
