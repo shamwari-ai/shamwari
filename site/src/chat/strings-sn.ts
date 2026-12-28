@@ -29,6 +29,13 @@ export const sn: Strings = {
   copyAnswer: 'Kopa mhinduro',
   copied: 'Yakopwa',
   shareAnswer: 'Govera mhinduro',
+  // Rating an answer: English until a native speaker writes it.
+  rateLabel: 'Did this help?',
+  rateUp: 'Helpful',
+  rateDown: 'Not helpful',
+  rateThanks: 'Thanks for telling us.',
+  rateWhy: 'What was wrong?',
+  rateReasons: { wrong: 'Wrong answer', unclear: 'Hard to understand', source: 'Bad or missing source', language: 'Wrong language' },
   codeBlock: 'Kodhi',
   tableBox: 'Tafura',
   languageUnavailable: 'Mutauro uyu hauna kukwanisa kuiswa. Edza zvakare kana uri paIndaneti.',
@@ -91,6 +98,8 @@ export const sn: Strings = {
   footer: 'Yakapindurwa neShamwari Cloud (modhi inotumirwa). Mhinduro dzinogona kukanganisa, saka tarisai zvakakosha.',
   storedHere: 'Nhoroondo yehurukuro dzenyu inochengetwa pafoni iyi chete. Shamwari inochengeta chinyorwa chebasa rega rega (nguva, hukuru, mutengo), kwete mashoko emubvunzo wenyu kana mhinduro. Hurukuro hadzishandiswi kudzidzisa Shamwari Mind.',
   privacyDetail: 'Kuti kudzokorora kusabhadharwa kaviri, mhinduro inochengetwa kusvika maminitsi gumi ozobviswa.',
+  // English until a native speaker writes it: what is counted has to be said exactly.
+  countsDetail: 'To learn whether Shamwari helps, it counts visits, questions that failed, and what you tap under an answer. A count never holds your question, its answer, your name or your account. In offline mode nothing is counted.',
   earlierChats: 'Hurukuro dzakare',
   chats: 'Hurukuro',
   pinned: 'Dzakasungirirwa',

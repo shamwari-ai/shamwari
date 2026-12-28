@@ -2,6 +2,7 @@ import { developerKey } from './auth';
 import type { Attach } from './attach';
 import { mukokoAuth } from './auth-mukoko';
 import { createClient } from './client';
+import { createSignals, type Rating, type Reason } from './signals';
 import { chooseModel } from './model-picker';
 import { readStoredUser, rememberUser, subjectOf, userKeyOf } from './user';
 import { applyStrings, currentLanguage, hasSavedLanguage, saveLanguage } from './i18n';
@@ -268,10 +269,40 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     },
   };
 
+  // Counts only, and only from the signed-in web chat (chat/signals.ts). Offline mode sends nothing, these included.
+  const signals = createSignals({
+    allowed: () => auth.kind === 'mukoko' && auth.signedIn() && navigator.onLine && !offlineMode,
+    who: () => store.key,
+  });
+  /** An answer is rated only where the rating can be counted: never a button that does nothing. */
+  const rateActionsFor = (m: StoredMessage, th: Thread) => {
+    if (auth.kind !== 'mukoko') return undefined;
+    const keep = (rating: StoredMessage['rating']) => {
+      if (rating) m.rating = rating;
+      else delete m.rating;
+      void store.put(th).catch(() => undefined); // not save(): a rating is not a new message and must not reorder the chats
+    };
+    return {
+      vote(v: Rating | undefined) {
+        const was = m.rating;
+        keep(v && { vote: v });
+        if (was?.reason) signals.reason(m, was.reason, true, lang);
+        if (was) signals.rating(m, was.vote, true, lang);
+        if (v) signals.rating(m, v, false, lang);
+      },
+      reason(r: Reason | undefined) {
+        const was = m.rating?.reason;
+        keep({ vote: 'down', ...(r ? { reason: r } : {}) });
+        if (was) signals.reason(m, was, true, lang);
+        if (r) signals.reason(m, r, false, lang);
+      },
+    };
+  };
+
   const mount = (m: StoredMessage) => {
     const s = strings();
     if (m.role === 'assistant' && m.answer) {
-      place(m.id, renderAnswer(m, m.answer, s, lang, () => void saveAnswer(m)));
+      place(m.id, renderAnswer(m, m.answer, s, lang, () => void saveAnswer(m), rateActionsFor(m, thread)));
       return;
     }
     const existing = nodes.get(m.id);
@@ -420,44 +451,58 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       if (!at || at === document.body || !at.checkVisibility()) document.getElementById('q')?.focus();
     }, 0); // after the browser has put focus back where it was
   });
-  /**
-   * The drawer is a popover below 64rem, laid over the page with a dim backdrop (CSS; the page does not move). While it is
-   * open, html[data-drawer] is set and the page frame is inert so nothing behind the drawer can be reached by keyboard or screen reader, the opening button says it is expanded, and
-   * focus goes into the drawer and comes back to that button when it closes.
-   */
+  /** The reveal drawer keeps the same top toggle reachable; the remaining page controls are inert. */
   const drawer = document.getElementById('chat-sidebar') as HTMLElement | null;
   const drawerToggle = document.querySelector<HTMLElement>('[data-slot="app-topbar"] > button[popovertarget]');
   const pageFrame = document.querySelector<HTMLElement>('[data-slot="app-main"]');
+  const pageControls = [...(pageFrame?.children ?? [])].flatMap((el) =>
+    el.matches('[data-slot="app-topbar"]') ? [...el.children].filter((child) => child !== drawerToggle) : [el],
+  ).filter((el): el is HTMLElement => el instanceof HTMLElement);
   drawerToggle?.setAttribute('aria-expanded', 'false');
-  // `beforetoggle` runs synchronously inside show/hidePopover(), so a caller that closes the drawer and then focuses the
-  // question box (New chat) finds the page already reachable again. `toggle` runs after, for focus.
   drawer?.addEventListener('beforetoggle', (e) => {
     const open = (e as Event & { newState?: string }).newState === 'open';
-    if (open) document.documentElement.setAttribute('data-drawer', 'open');
-    else document.documentElement.removeAttribute('data-drawer');
+    document.documentElement.toggleAttribute('data-drawer', open);
+    if (open) document.documentElement.dataset.drawer = 'open';
     drawerToggle?.setAttribute('aria-expanded', String(open));
-    if (pageFrame) pageFrame.inert = open;
+    drawerToggle?.setAttribute('aria-label', open ? strings().closeChats : strings().openChats);
+    for (const el of pageControls) el.inert = open;
   });
-  // From 64rem the drawer is a permanent column, not a popover: if the screen grows while it is open (a tablet turned
-  // sideways), close it so the page is not left inert.
   window.matchMedia('(min-width: 64rem)').addEventListener('change', (e) => {
-    if (e.matches && drawer?.matches(':popover-open')) (drawer as HTMLElement & { hidePopover(): void }).hidePopover();
+    if (e.matches && drawer?.matches(':popover-open')) drawer.hidePopover();
   });
   drawer?.addEventListener('toggle', (e) => {
     if ((e as Event & { newState?: string }).newState === 'open') {
-      drawer.querySelector<HTMLElement>('button[popovertargetaction="hide"]')?.focus();
+      drawer.querySelector<HTMLElement>('#side-search')?.focus();
     } else if (!document.activeElement || document.activeElement === document.body || drawer.contains(document.activeElement)) {
-      // Back to the button that opened it, unless the person already moved on to something else.
       drawerToggle?.focus();
     }
   });
 
-  /** Mzizi's AppShell names its menu and close buttons in English; name them in the chosen language. */
+  // Swipe the exposed page left to dismiss. Vertical scrolling and gestures
+  // that start inside the sidebar (including the chat list) are not dismissal.
+  let swipe: { pointer: number; x: number; y: number } | null = null;
+  pageFrame?.addEventListener('pointerdown', (e) => {
+    if (drawer?.matches(':popover-open') && e.isPrimary && e.pointerType === 'touch' && !(e.target instanceof Node && drawerToggle?.contains(e.target))) {
+      swipe = { pointer: e.pointerId, x: e.clientX, y: e.clientY };
+      pageFrame.setPointerCapture(e.pointerId);
+    }
+  });
+  pageFrame?.addEventListener('pointercancel', () => { swipe = null; });
+  pageFrame?.addEventListener('pointerup', (e) => {
+    if (!swipe || e.pointerId !== swipe.pointer) return;
+    const dx = swipe.x - e.clientX;
+    const dy = Math.abs(swipe.y - e.clientY);
+    swipe = null;
+    if (dx >= 40 && dx > dy * 1.5) closeDrawer();
+  });
+  pageFrame?.addEventListener('click', (e) => {
+    if (drawer?.matches(':popover-open') && !(e.target instanceof Node && drawerToggle?.contains(e.target))) closeDrawer();
+  });
+
   const labelShell = () => {
     const s = strings();
-    document.querySelector('[data-slot="app-topbar"] > button[popovertarget]')?.setAttribute('aria-label', s.openChats);
-    document.querySelector('[data-slot="app-sidebar"] button[popovertargetaction="hide"]')?.setAttribute('aria-label', s.closeChats);
-    document.querySelector('[data-slot="app-sidebar"]')?.setAttribute('aria-label', s.yourChats);
+    drawerToggle?.setAttribute('aria-label', drawer?.matches(':popover-open') ? s.closeChats : s.openChats);
+    drawer?.setAttribute('aria-label', s.yourChats);
   };
 
   // ---- the drawer: pinned, projects, chats, artifacts ------------------------------------------------
@@ -1174,6 +1219,9 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
         return;
       }
 
+      if (res.ok) void signals.answered();
+      else signals.failed(m.id, res.error.kind);
+
       if (res.ok) {
         const reply: StoredMessage = {
           id: newId(),
@@ -1192,7 +1240,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
         delete m.why;
         if (shown()) {
           mount(m);
-          place(reply.id, renderAnswer(reply, res.value, strings(), lang, () => void saveAnswer(reply)), m.id);
+          place(reply.id, renderAnswer(reply, res.value, strings(), lang, () => void saveAnswer(reply), rateActionsFor(reply, th)), m.id);
           updateUnread();
           if (follow) {
             readIntent = false;
@@ -1804,7 +1852,9 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   });
   addEventListener('offline', online);
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && navigator.onLine) void flush();
+    if (document.visibilityState !== 'visible' || !navigator.onLine) return;
+    void signals.opened(); // an installed app can stay open for days: a new day is a new visit
+    void flush();
   });
 
   // ---- offline mode ---------------------------------------------------------------------------------------
@@ -1918,6 +1968,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   const afterAuth = () => {
     document.documentElement.dataset.authReady = 'true';
     if (navigator.onLine && !offlineMode) setTimeout(() => void loadProfile(), 1500); // after the chat itself, ready for Settings
+    void signals.opened();
     if (navigator.onLine && !offlineMode && hasQueued([thread, ...saved])) void flush();
   };
   if (auth.kind === 'mukoko') {

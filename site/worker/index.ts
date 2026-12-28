@@ -14,6 +14,7 @@ import {
 } from './session';
 import { rootResponse } from './root';
 import { gate, isGated, unavailable } from './gate';
+import { SIGNALS_PATH, signals, type Dataset } from './signals';
 import { makePort, type Port, type WorkerEnv } from './workos-port';
 
 export { SessionRefresh } from './refresh-do';
@@ -34,7 +35,7 @@ interface Ctx {
 export interface AssetsBinding {
   fetch(req: Request): Promise<Response>;
 }
-export type Env = WorkerEnv & { ASSETS?: AssetsBinding };
+export type Env = WorkerEnv & { ASSETS?: AssetsBinding; PRODUCT?: Dataset };
 
 /** The sign-in paths: the root routes, and the old /lite/ ones kept for a release (redirected or answered in place).
  *  Besides these and the root, only /chat and /lite (and everything under them) reach this Worker on purpose:
@@ -127,6 +128,18 @@ export default {
     // `/chat` (no slash) goes to `/chat/`, with its query.
     if (pathname === '/chat') {
       return new Response(null, { status: 301, headers: { Location: `${APP_PREFIX}${new URL(req.url).search}`, 'Cache-Control': 'no-store' } });
+    }
+    // The one thing the page may POST under /chat/: a count, with no person in it (signals.ts).
+    if (pathname === SIGNALS_PATH) {
+      return signals(req, {
+        dataset: env.PRODUCT,
+        now: Date.now,
+        signedIn: async () => {
+          const status = (await findSession(await portFor(env), req))?.checked.status;
+          if (status === 'unavailable') throw new Error('session check unavailable');
+          return status === 'valid' || status === 'expired';
+        },
+      });
     }
     // Under /chat/ and not a sign-in route: the gate decides. Anything else that reached here is a
     // path with no asset and no route: a plain 404, decided before sign-in is touched, so a missing page is

@@ -29,6 +29,13 @@ export const nd: Strings = {
   copyAnswer: 'Kopisha impendulo',
   copied: 'Kokopishiwe',
   shareAnswer: 'Yabelana ngempendulo',
+  // Rating an answer: English until a native speaker writes it.
+  rateLabel: 'Did this help?',
+  rateUp: 'Helpful',
+  rateDown: 'Not helpful',
+  rateThanks: 'Thanks for telling us.',
+  rateWhy: 'What was wrong?',
+  rateReasons: { wrong: 'Wrong answer', unclear: 'Hard to understand', source: 'Bad or missing source', language: 'Wrong language' },
   codeBlock: 'Ikhodi',
   tableBox: 'Ithebula',
   languageUnavailable: 'Lolu limi alikwazanga ukulayishwa. Zama futhi uma uxhumene ne-inthanethi.',
@@ -91,6 +98,8 @@ export const nd: Strings = {
   footer: 'Iphendulwe nguShamwari Cloud (imodeli ethunyelwayo). Impendulo zingaphutha, ngakho qinisekisa okubalulekileyo.',
   storedHere: 'Umlando wengxoxo zakho ugcinwa kulefoni kuphela. UShamwari ugcina irekhodi lesicelo ngasinye (isikhathi, ubukhulu, ixabiso), hatshi umbhalo wombuzo wakho loba impendulo. Ingxoxo azisetshenziselwa ukufundisa uShamwari Mind.',
   privacyDetail: 'Ukuze ukuphindaphinda kungakhokhelwa kabili, impendulo igcinwa kuze kube yimizuzu eyi-10 bese isuswa.',
+  // English until a native speaker writes it: what is counted has to be said exactly.
+  countsDetail: 'To learn whether Shamwari helps, it counts visits, questions that failed, and what you tap under an answer. A count never holds your question, its answer, your name or your account. In offline mode nothing is counted.',
   earlierChats: 'Ingxoxo zakuqala',
   chats: 'Ingxoxo',
   pinned: 'Ezibotshelelweyo',

@@ -30,6 +30,10 @@ changed here.
 | error          | double5       | 1 when status ≥ 400, else 0                                                                                                                 |
 | cache hit      | double6       | 1 when cache status is `hit`, else 0                                                                                                        |
 
+A streamed answer is read from its closing chunk, which carries the metadata and token counts; the text chunks are
+dropped unread. An answer that breaks part way is recorded as status `502`, although its status line had already said 200.
+Before this was fixed (shipped after 2026-12-28) every streamed answer had model, tier and scope `none`.
+
 **Never stored:** prompt text, answer text, API keys, owner ids, emails,
 query strings, citation text.
 

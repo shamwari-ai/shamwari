@@ -81,6 +81,8 @@ export async function ground(
   language: string | null,
   /** The signed-in person's own WorkOS token, for Ground in Mongo through the Nyuchi API. None for an API key. */
   personToken?: string,
+  /** The caller will answer from Ground alone (extractive mode), so it is worth waiting for. */
+  extractive = false,
 ): Promise<GroundResult> {
   const { scope, destination } = decision;
   const lastUser = [...messages].reverse().find((m) => m.role === 'user');
@@ -116,6 +118,8 @@ export async function ground(
   // Our own sites (own-sites.ts) are read live, in parallel with everything below, under their own short limit.
   // Their search sees the question, so they are asked only where a provider may see it: platform scope, cloud.
   const cloudMaySee = destination === 'cloud' && !decision.withoutOwnInformation;
+  // No model may answer these (Rule 1, extractive mode, Mind's retrieval): Ground is the whole answer.
+  const groundOnly = extractive || decision.withoutOwnInformation || destination === 'mind';
   let ownSites: Promise<GroundChunk[]> = Promise.resolve([]);
   if (env.OWN_SITES === 'on' && cloudMaySee && scope === 'platform') {
     providerScope(decision);
@@ -168,7 +172,7 @@ export async function ground(
     // Mongo through the Nyuchi API when configured; Core otherwise. Both answer in the same shape and
     // both make the Rule 1 checks again before they read anything (scope.ts is the fast path).
     const res = groundStoreConfigured(env, personToken)
-      ? await groundSearch(env, body, personToken!)
+      ? await groundSearch(env, body, personToken!, groundOnly)
       : await core<{
           chunks: GroundChunk[];
           hit: boolean;

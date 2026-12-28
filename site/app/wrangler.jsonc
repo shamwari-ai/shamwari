@@ -53,6 +53,12 @@
     "WORKOS_REDIRECT_URI": "https://shamwari.ai/callback",
   },
 
+  // Product signals (worker/signals.ts, docs/product-signals.md): counts of visits, failures and ratings, with no text and
+  // no id of any kind. The dataset is created on the first write.
+  "analytics_engine_datasets": [
+    { "binding": "PRODUCT", "dataset": "shamwari_product" },
+  ],
+
   // One instance per WorkOS session id. Refresh tokens are single-use, so every
   // refresh for a session passes through one place (worker/coordinator.ts).
   "durable_objects": {

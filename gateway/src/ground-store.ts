@@ -11,25 +11,46 @@ import type { Env, GroundChunk } from './types';
  * makes the Rule 1 checks again before it reads anything (personal scope to the cloud, an embedded mind query),
  * and answers in the shape Core did, so `ground()` treats both the same.
  *
- * Getting to an answer must never wait on this: a short time limit, and a breaker of its own, so a down API is
- * skipped at once instead of being waited on by every question.
+ * An answer a model can give must not wait long on this: a time limit, and a breaker of its own, so a down API is
+ * skipped at once instead of being waited on by every question. Where Ground is the whole answer, it waits longer.
  */
 
-/** The API answers a search in well under this from the edge; past it the answer goes on without sources. */
-export const GROUND_TIMEOUT_MS = 1500;
-/** After a failure (no connection, the limit above, a 5xx), later searches skip the API for this long. */
+/**
+ * How long a question waits for sources before it is answered without them. Measured in production
+ * (2026-12-26 to 2026-12-28): a search that was answered took 0.7 to 1.1 s, and the first one after a quiet spell
+ * was still running when the old 1.5 s limit cut it off, nearly every time. So almost no answer ever carried a source.
+ */
+export const GROUND_TIMEOUT_MS = 3000;
+/**
+ * The limit when Ground IS the answer: a question that may not go to a model (Rule 1), extractive mode, or
+ * retrieval for Mind. There is nothing to go on to without it, so giving up early only turns a slow answer into a 503.
+ */
+export const GROUND_ONLY_TIMEOUT_MS = 8000;
+/** After an outage (no connection, a 5xx, repeated timeouts), later searches skip the API for this long. */
 export const GROUND_COOLDOWN_MS = 30_000;
+/** One slow search is usually the first after a quiet spell, and the next one is fast. This many in a row is an outage. */
+export const GROUND_TIMEOUTS_TO_OPEN = 2;
 /** A refused token (401/403) here means the API does not accept our people's sessions (not configured, or
  * the first-party client not listed): the gateway verified the token first, so it is not this person's. That will
  * not fix itself in seconds, so the API is skipped for longer and no question pays for a call that cannot succeed. */
 export const GROUND_REFUSED_KEY_COOLDOWN_MS = 5 * 60_000;
 let downUntil = 0;
+/** Why the breaker is open: a refused session cannot succeed for anyone, an outage may already be over. */
+let refused = false;
+let timeoutsInARow = 0;
 
 export const groundStoreDown = (now = Date.now()): boolean => now < downUntil;
+
+function open(ms: number, isRefusal = false): void {
+  downUntil = Date.now() + ms;
+  refused = isRefusal;
+}
 
 /** For tests: close the breaker. */
 export function resetGroundStoreBreaker(): void {
   downUntil = 0;
+  refused = false;
+  timeoutsInARow = 0;
 }
 
 /** Ground in Mongo is used when the API is configured and a signed-in person is asking; otherwise Core. */
@@ -64,8 +85,18 @@ export class GroundStoreError extends Error {
   }
 }
 
-export async function groundSearch(env: Env, q: GroundQuery, personToken: string): Promise<GroundAnswer> {
-  if (groundStoreDown()) throw new GroundStoreError(503, 'ground_unavailable: skipped while the breaker is open');
+/**
+ * `groundOnly`: there is no answer without this search (GROUND_ONLY_TIMEOUT_MS). It waits longer, and it is still
+ * tried while the breaker is open for an outage, because skipping it is a certain failure for the person asking.
+ * It is not tried while the API is refusing our sessions.
+ */
+export async function groundSearch(
+  env: Env,
+  q: GroundQuery,
+  personToken: string,
+  groundOnly = false,
+): Promise<GroundAnswer> {
+  if (groundStoreDown() && (refused || !groundOnly)) throw new GroundStoreError(503, 'ground_unavailable: skipped while the breaker is open');
   let base = String(env.NYUCHI_API_URL);
   while (base.endsWith('/')) base = base.slice(0, -1);
   let res: Response;
@@ -83,18 +114,20 @@ export async function groundSearch(env: Env, q: GroundQuery, personToken: string
         language: q.language,
         top_k: Math.min(20, Math.max(1, q.top_k)),
       }),
-      signal: AbortSignal.timeout(GROUND_TIMEOUT_MS),
+      signal: AbortSignal.timeout(groundOnly ? GROUND_ONLY_TIMEOUT_MS : GROUND_TIMEOUT_MS),
     });
   } catch (e) {
-    downUntil = Date.now() + GROUND_COOLDOWN_MS;
-    throw new GroundStoreError(503, `ground_unavailable: ${e instanceof Error ? e.name : 'error'}`);
+    const name = e instanceof Error ? e.name : 'error';
+    if (name !== 'TimeoutError' || ++timeoutsInARow >= GROUND_TIMEOUTS_TO_OPEN) open(GROUND_COOLDOWN_MS);
+    throw new GroundStoreError(503, `ground_unavailable: ${name}`);
   }
+  timeoutsInARow = 0;
   if (!res.ok) {
     // A 5xx is an outage. A 401/403 is our people's sessions refused (see above): every later search would fail
     // the same way, so it is skipped for longer. Any other 4xx is the API answering (a Rule 1
     // refusal, a bad argument) and never opens the breaker.
-    if (res.status >= 500) downUntil = Date.now() + GROUND_COOLDOWN_MS;
-    else if (res.status === 401 || res.status === 403) downUntil = Date.now() + GROUND_REFUSED_KEY_COOLDOWN_MS;
+    if (res.status >= 500) open(GROUND_COOLDOWN_MS);
+    else if (res.status === 401 || res.status === 403) open(GROUND_REFUSED_KEY_COOLDOWN_MS, true);
     else downUntil = 0;
     let code = `http_${res.status}`;
     try {
