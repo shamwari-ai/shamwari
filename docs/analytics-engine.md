@@ -14,7 +14,7 @@ changed here.
 
 | Field          | Slot          | Values                                                                                                                                      |
 | -------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| route          | index1, blob1 | `/health`, `/v1/models`, `/v1/ground/context`, `/v1/chat/completions`, `/v1/responses`, `/v1/channels/sms`, `/v1/channels/ussd`, or `other` |
+| route          | index1, blob1 | `/health`, `/ready`, `/v1/models`, `/v1/ground/context`, `/v1/chat/completions`, `/v1/responses`, `/v1/channels/sms`, `/v1/channels/ussd`, or `other` |
 | model          | blob2         | served model id, or `none` / `unknown`                                                                                                      |
 | tier           | blob3         | `economy`, `standard`, `premium`, `extractive`, `retrieval`, `none`                                                                         |
 | status         | blob4         | HTTP status as a string                                                                                                                     |
