@@ -179,6 +179,7 @@ export const en = {
   deleteProject: 'Delete project',
   deleteProjectConfirm: 'Delete this project? Its chats are kept.',
   openChat: 'Open the chat',
+  chatPanel: 'This chat',
   close: 'Close',
   chatOptions: 'Chat options',
   version: 'Version',

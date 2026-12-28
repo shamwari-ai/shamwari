@@ -128,6 +128,21 @@ const en = {
   skillUseOwn: 'Shamwari uses it when it fits. Type / to pick it yourself.',
   skillUsePick: 'Type / in the message box to pick it.',
   noMatch: 'Nothing matches.',
+  tabContext: 'Context',
+  widen: 'Wider panel',
+  filesHere: 'Files',
+  notInProject: 'Not in a project',
+  notInProjectLine: 'File it from the menu on the chat\'s title.',
+  skillPicked: 'Picked for this chat',
+  skillUsed: 'Used for an answer',
+  contextEmpty: 'Files, skills and sources show here as you chat.',
+  chatNoTasks: 'No tasks from this chat yet.',
+  chatTaskNew: 'New task from this chat',
+  chatNoArtifacts: 'No answers kept from this chat yet. Save one with the bookmark under it.',
+  version: 'Version',
+  answerText: 'Answer',
+  editVersion: 'Edit as a new version',
+  saveVersion: 'Save version',
 };
 export type PageStrings = typeof en;
 

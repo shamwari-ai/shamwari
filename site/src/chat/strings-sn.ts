@@ -179,6 +179,7 @@ export const sn: Strings = {
   deleteProject: 'Dzima purojekiti',
   deleteProjectConfirm: 'Dzima purojekiti iyi here? Hurukuro dzayo dzinoramba dziripo.',
   openChat: 'Vhura hurukuro',
+  chatPanel: 'Hurukuro iyi',
   close: 'Vhara',
   chatOptions: 'Sarudzo dzehurukuro',
   version: 'Shanduro',

@@ -47,7 +47,7 @@ export interface RowWords {
   open?: () => void;
 }
 /** One row: Mzizi's, copied. */
-export function rowOf(kind: 'project' | 'chat' | 'artifact' | 'task' | 'skill', w: RowWords): HTMLAnchorElement {
+export function rowOf(kind: 'project' | 'chat' | 'artifact' | 'task' | 'skill' | 'file' | 'source', w: RowWords): HTMLAnchorElement {
   const from = $<HTMLTemplateElement>('work-rows').content.querySelector(`[data-row="${kind}"] > a`)!;
   const row = document.importNode(from, true) as HTMLAnchorElement;
   row.setAttribute('href', w.href);
@@ -79,7 +79,14 @@ export const artifactRow = (a: Artifact, projects: Project[], s: Words) => {
 export const chatCount = (n: number, s: Words) => (n === 1 ? s.oneChat : s.manyChats.replace('{n}', String(n)));
 const titleOf = (page: string) => document.querySelector<HTMLElement>(`[data-page="${page}"] [data-slot="profile-section"] > h2`)!;
 
+let latest: Promise<void> = Promise.resolve();
+/** Draw what is open. It is done when the newest drawing is: one that a newer one overtook has drawn nothing. */
 async function draw(): Promise<void> {
+  const mine = (latest = drawNow());
+  await mine;
+  if (mine !== latest) await latest;
+}
+async function drawNow(): Promise<void> {
   if (!now) return;
   const { section, item } = now;
   const turn = ++drawn;
@@ -159,4 +166,8 @@ export async function showWork(section: WorkSection, item: string): Promise<void
   await draw().catch(() => host.say(words().storageFailed));
 }
 /** Something these pages list has changed, or the language has. */
-export const refreshWork = (): Promise<void> => draw().catch(() => undefined);
+export const refreshWork = async (): Promise<void> => {
+  await Promise.all([draw(), beside.draw()].map((p) => p.catch(() => undefined)));
+};
+/** The panel beside the chat shows some of the same things; panel.ts puts its own drawing here. */
+export const beside = { draw: async (): Promise<void> => undefined };

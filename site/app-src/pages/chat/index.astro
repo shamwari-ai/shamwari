@@ -122,6 +122,7 @@ const showSkills = skillsEnabled(import.meta.env.PUBLIC_CHAT_SKILLS);
         <button type="button" id="open-palette" class="bar-action palette-btn" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K"><Icon name="terminal" class="i" /><span class="sr-only" data-i18n="commands">{en.commands}</span><kbd class="kbd" aria-hidden="true">Ctrl K</kbd></button>
         <button type="button" id="offline-badge" class="bar-action offline-badge" hidden><Icon name="wifi-off" class="i" /><span class="sr-only bar-label" data-i18n="offlineMode">{en.offlineMode}</span></button>
         <span id="new-chat" class="contents"><button type="button" class="bar-action"><Icon name="edit" class="i" /><span class="sr-only bar-label" data-i18n="newChat">New chat</span></button></span>
+        <button type="button" id="panel-open" class="bar-action" aria-expanded="false" aria-controls="side-panel"><Icon name="panel-right" class="i" /><span class="sr-only" data-i18n="chatPanel">{en.chatPanel}</span></button>
       </div>
     </header>
 
@@ -262,24 +263,8 @@ const showSkills = skillsEnabled(import.meta.env.PUBLIC_CHAT_SKILLS);
     <p id="model-status" role="status"></p>
     <p id="model-image-status" class="note" hidden></p>
   </dialog>
-  {/* A saved answer, opened from the drawer. */}
-  <dialog id="artifact-view" class="sheet" aria-labelledby="artifact-title-view">
-    <h2 id="artifact-title-view"></h2>
-    <label for="artifact-version">Version</label>
-    <select id="artifact-version"></select>
-    <p id="artifact-text" class="artifact-text"></p>
-    <p id="artifact-task" hidden></p>
-    <label for="artifact-edit">Edit as a new version</label>
-    <textarea id="artifact-edit" rows="5"></textarea>
-    <button type="button" class="btn" id="artifact-save-version">Save version</button>
-    <button type="button" class="btn" id="artifact-expand" aria-pressed="false">Expand preview</button>
-    <ul id="artifact-cites" class="side-list"></ul>
-    <div class="row">
-      <button type="button" id="artifact-open" class="btn" data-i18n="openChat">Open the chat</button>
-      <button type="button" id="artifact-remove" class="btn danger" data-i18n="removeArtifact">Remove</button>
-      <button type="button" id="artifact-close" class="btn primary" data-i18n="close">Close</button>
-    </div>
-  </dialog>
+  {/* The panel beside the chat (src/chat/panel.ts): its markup comes with the pages. */}
+  <dialog id="side-panel" class="sheet" aria-labelledby="panel-title"></dialog>
   <script>
     import '../../../src/chat/main';
   </script>

@@ -179,6 +179,7 @@ export const nd: Strings = {
   deleteProject: 'Cima iphrojekthi',
   deleteProjectConfirm: 'Cima le phrojekthi? Ingxoxo zayo ziyasala.',
   openChat: 'Vula ingxoxo',
+  chatPanel: 'Le ngxoxo',
   close: 'Vala',
   chatOptions: 'Okukhethwa kwengxoxo',
   version: 'Inguqulo',

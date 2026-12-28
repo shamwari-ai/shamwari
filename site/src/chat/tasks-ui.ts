@@ -73,14 +73,14 @@ export function taskRow(task: Task, projects: Project[], opts: { project?: boole
   box.addEventListener('change', async () => {
     const line = box.closest('.page-tick')!;
     const near = (line.nextElementSibling ?? line.previousElementSibling)?.querySelector('a')?.getAttribute('href');
-    const page = line.closest('[data-panel]');
+    const page = line.closest('[data-panel], #side-panel');
     box.disabled = true;
     const saved = await change(task.id, (t) => moveTask(t, box.checked ? 'done' : 'todo', Date.now()));
     if (saved && host.store.durable) host.say(box.checked ? s.taskNowDone : s.taskNowOpen);
     await redraw();
     // The row has gone to the other list: carry on from the one beside it, not from the top of the page.
     const next = near && page?.querySelector<HTMLElement>(`[data-page]:not([hidden]) .page-tick:has(a[href="${near}"]) input`);
-    (next || page?.querySelector<HTMLElement>('h1'))?.focus({ preventScroll: true });
+    (next || page?.querySelector<HTMLElement>('h1, #panel-title'))?.focus({ preventScroll: true });
   });
   return h('div', { class: 'page-tick' }, h('label', {}, box), row);
 }
