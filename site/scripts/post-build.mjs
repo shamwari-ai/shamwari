@@ -60,7 +60,7 @@ while (queue.length) {
 for (const need of ['strings-sn', 'strings-nd']) {
   if (![...wanted].some((w) => w.includes(`/${need}.`))) throw new Error(`post-build: ${need} chunk is not in the precache; the language would not work offline`);
 }
-const precache = [...new Set(['/chat/', '/chat/disclaimer/', '/chat/manifest.webmanifest', ...wanted, '/chat/icons/icon-192.png'])].sort();
+const precache = [...new Set(['/chat/', '/chat/disclaimer/', '/chat/manifest.webmanifest', ...wanted, '/chat/icons/icon-192.png', '/chat/icons/apple-touch-icon.png'])].sort();
 
 const version = createHash('sha256')
   .update(precache.map((p) => `${p}:${createHash('sha256').update(read(p.endsWith('/') ? `${p}index.html` : p)).digest('hex')}`).join('\n'))

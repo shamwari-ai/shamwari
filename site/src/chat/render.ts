@@ -56,7 +56,7 @@ export function renderSteps(a: Answer, s: Strings): HTMLElement {
   return h(
     'details',
     { class: 'steps', open: sourcesOnly },
-    h('summary', {}, glyph('list'), h('span', {}, s.howAnswered), h('span', { class: 'chev', 'aria-hidden': 'true' }, glyph('chevron-right'))),
+    h('summary', {}, glyph('list-ordered'), h('span', {}, s.howAnswered), h('span', { class: 'chev', 'aria-hidden': 'true' }, glyph('chevron-right'))),
     h(
       'ol',
       {},
@@ -219,7 +219,7 @@ export function renderAnswer(
   onSave?: () => void,
   onRate?: RateActions,
 ): HTMLElement {
-  const save = onSave ? action('save-answer', 'clipboard', s.saveAnswer) : null;
+  const save = onSave ? action('save-answer', 'bookmark', s.saveAnswer) : null;
   save?.addEventListener('click', onSave!);
   // Copy: the answer's own words, to the clipboard. Where the browser has no clipboard the button is simply not offered.
   const words = plainText(a.text);
@@ -244,7 +244,7 @@ export function renderAnswer(
   });
   // Share: the answer and where it came from, through the phone's own share sheet (WhatsApp and the like). Only offered where the
   // browser can share.
-  const share = typeof navigator.share === 'function' ? action('share-answer', 'upload', s.shareAnswer) : null;
+  const share = typeof navigator.share === 'function' ? action('share-answer', 'share-up', s.shareAnswer) : null;
   share?.addEventListener('click', () => {
     const from = a.citations.map((c) => (c.heading ? `${c.heading}, ${c.title}` : c.title)).join('\n');
     const text = [words, from, `${location.origin}/chat/`].filter(Boolean).join('\n\n');
@@ -322,16 +322,16 @@ export function renderUser(m: StoredMessage, s: Strings, queue?: QueueActions, f
  * count as a new addition to the aria-live log and the screen reader would read
  * the person's own question out again, in the middle of the answer.
  */
-export function setMessageReceipt(el: HTMLElement, emoji: string, label: string): void {
+export function setMessageReceipt(el: HTMLElement, icon: string, label: string): void {
   if (el.querySelector('.message-receipt')?.getAttribute('title') === label) return;
   el.querySelector('.message-receipt')?.remove();
-  el.append(h('span', { class: 'message-receipt', title: label }, h('span', { 'aria-hidden': 'true' }, emoji), h('span', { class: 'sr-only' }, label)));
+  el.append(h('span', { class: 'message-receipt', title: label }, glyph(icon), h('span', { class: 'sr-only' }, label)));
 }
 
 export function updateUser(el: HTMLElement, m: StoredMessage, s: Strings, queue?: QueueActions, answered = false): void {
   el.querySelector('.queue-extra')?.remove();
   el.querySelector('.message-receipt')?.remove();
-  const receipt = answered ? ['✅', s.receiptAnswered] : m.status === 'failed' ? ['⚠️', s.receiptFailed] : m.status === 'queued' ? ['🕒', s.receiptQueued] : m.status === 'local' ? ['📌', s.receiptLocal] : m.status === 'sent' ? ['⏳', s.receiptProcessing] : null;
+  const receipt = answered ? ['check', s.receiptAnswered] : m.status === 'failed' ? ['alert-circle', s.receiptFailed] : m.status === 'queued' ? ['clock', s.receiptQueued] : m.status === 'local' ? ['smartphone', s.receiptLocal] : m.status === 'sent' ? ['loader', s.receiptProcessing] : null;
   if (receipt) setMessageReceipt(el, receipt[0], receipt[1]);
   el.classList.toggle('queued', m.status === 'queued' || m.status === 'local');
   if (m.status === 'local') {

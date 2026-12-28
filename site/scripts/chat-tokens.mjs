@@ -127,6 +127,9 @@ export function generate() {
     dark = new Map();
     for (const n of light.keys()) {
       const v = brandLight.get(n) ?? darkAll.get(n);
+      // Mzizi's dark label is near black, chosen for its own light-blue primary. The overlay swaps in sodalite, where near
+      // black is only 3.4:1, so the label stays white in the dark too (5.1:1).
+      if (n === '--primary-foreground') continue;
       if (v !== undefined && v !== light.get(n)) dark.set(n, v);
     }
     const more = [...dark.values()].flatMap((v) => [...v.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) => m[1])).filter((n) => !light.has(n));
