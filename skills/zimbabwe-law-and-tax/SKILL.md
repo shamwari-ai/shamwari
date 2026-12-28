@@ -5,7 +5,7 @@ license: Apache-2.0
 metadata:
   author: shamwari
   version: "1.1"
-  title: "Zimbabwe law and tax"
+  label: "Zimbabwe law and tax"
   when: "law, laws, lawful, unlawful, legal, legally, illegal, constitution*, statute*, statutory instrument*, act of parliament, labour act, finance act, companies act, regulation*, court, courts, tax, taxes, taxed, taxation, taxable, vat, paye, imtt, customs, import duty, zimra, reserve bank, rbz, monetary policy, *mutemo, *mitemo, *mutero, *mitero, *bumbiro*, *mthetho*, *mthelo"
 ---
 

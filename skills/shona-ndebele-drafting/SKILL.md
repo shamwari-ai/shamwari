@@ -5,7 +5,7 @@ license: Apache-2.0
 metadata:
   author: shamwari
   version: "1.1"
-  title: "Shona and Ndebele drafting"
+  label: "Shona and Ndebele drafting"
   when: "translat*, in shona, into shona, in ndebele, into ndebele, *chishona, *chindevere, *sishona, *sindebele, write a letter, draft a letter, write me a letter, write a notice, draft a notice, draft a, reword*, rewrite, turikir*, dudzir*, nyora tsamba, bhala incwadi, humusha"
 ---
 

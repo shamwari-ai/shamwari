@@ -43,7 +43,7 @@ export const PLATFORM_SKILLS: readonly SkillRecord[] = [
 /** A skill as people read it: Shamwari's have a title, a person's own keep the name they gave it. */
 export function titleOf(k: SkillRecord): string {
   const p = parseSkillMd(k.skillMd);
-  return p.ok ? (p.skill.metadata?.title ?? p.skill.name) : (p.partial?.name ?? k.id);
+  return p.ok ? (p.skill.metadata?.label ?? p.skill.name) : (p.partial?.name ?? k.id);
 }
 
 /**
