@@ -23,8 +23,14 @@ export const SHORT_WINDOW: Window = { messages: MAX_MESSAGES, chars: MAX_HISTORY
 /** The most a long chat may send. */
 export const LONG_WINDOW: Window = { messages: Infinity, chars: limits.memory.tokens * CHARS_PER_TOKEN };
 
+/** The long window for a model that can read less than that. Room is left for the sources and the answer. */
+export function longWindow(contextTokens = Infinity): Window {
+  return { messages: Infinity, chars: Math.min(LONG_WINDOW.chars, (contextTokens - 40_000) * CHARS_PER_TOKEN) };
+}
+
 /** What a device is told to stay under: room is left for the sources, the question and the answer. */
-export const DEVICE_CHARS = Math.floor(LONG_WINDOW.chars * 0.9);
+export const deviceChars = (contextTokens?: number): number => Math.floor(longWindow(contextTokens).chars * 0.9);
+export const DEVICE_CHARS = deviceChars();
 
 /** Not known is no: unlike a limit, this gives something extra, and an unknown plan has not bought it. */
 export function remembersWholeChat(plan: PlanName | null): boolean {

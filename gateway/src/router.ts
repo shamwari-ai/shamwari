@@ -1,4 +1,5 @@
 import type { Env, Message, Tier, LicenseClass } from './types';
+import { resolveLicenseClass } from './provenance';
 import rawPolicy from '../routing-policy.json';
 
 export interface Target {
@@ -6,7 +7,34 @@ export interface Target {
   provider: string;
   model: string;
   licenseClass: LicenseClass;
+  /** The person chose this model by name: it answers, or nothing does. No route and no other model stands in. */
+  exact?: true;
 }
+
+/**
+ * The models a person may choose by name (`GET /v1/models`, the chat app's picker, #486). All run on Workers AI, so
+ * there is no provider key. None costs more per token than GLM-5.3, which the plan amounts in usage-limits.json
+ * were worked out on, so every plan may use all of them. Check that (pricing.json) before adding a dearer one.
+ */
+export interface ChatModel {
+  id: string;
+  name: string;
+  maker: string;
+  /** The most the model can read at once, in tokens. */
+  contextTokens: number;
+}
+
+export const CHAT_MODELS: readonly ChatModel[] = [
+  { id: '@cf/zai-org/glm-5.3', name: 'GLM-5.3', maker: 'Z.ai', contextTokens: 1_048_576 },
+  { id: '@cf/qwen/qwen3.8-27b', name: 'Qwen 3.8 27B', maker: 'Alibaba', contextTokens: 262_144 },
+  { id: '@cf/deepseek-ai/deepseek-v4.1-flash-1214', name: 'DeepSeek V4.1 Flash', maker: 'DeepSeek', contextTokens: 1_048_576 },
+];
+
+export const chatModel = (id: unknown): ChatModel | undefined => CHAT_MODELS.find((m) => m.id === id);
+
+/** A Workers AI id that is not offered (never was, or no longer): refused, not quietly answered by another model. */
+export const isUnofferedModel = (id: unknown): boolean =>
+  typeof id === 'string' && id.startsWith('@cf/') && !chatModel(id);
 
 /**
  * Both live tiers run on Workers AI, billed through Cloudflare: there is no
@@ -240,6 +268,16 @@ export function route(messages: Message[], requested: string | undefined, env: E
   const t = targets(env);
 
   if (requested !== undefined) {
+    const chosen = chatModel(requested);
+    if (chosen) {
+      return {
+        tier: 'standard',
+        provider: 'workers-ai',
+        model: chosen.id,
+        licenseClass: resolveLicenseClass('workers-ai', chosen.id),
+        exact: true,
+      };
+    }
     const alias = policy.model_aliases[requested];
     if (alias) return t[alias];
   }

@@ -993,6 +993,11 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     try {
       // A question that was stopped is on its way again, under a fresh key: the gateway may still be working on the first try.
       const key = m.hint === 'stopped' ? `${m.id}.${Date.now().toString(36)}` : m.id;
+      // The model it was asked with is gone: it goes with the chat's choice as it is now, which the person was asked to change.
+      if (m.error?.kind === 'model_unavailable') {
+        if (th.model) m.model = th.model.id;
+        else delete m.model;
+      }
       delete m.error;
       delete m.hint;
       m.status = 'sent';

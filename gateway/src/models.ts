@@ -1,7 +1,11 @@
 import type { Env, Tier } from "./types";
-import { policy, targets } from "./router";
+import { CHAT_MODELS, policy, targets } from "./router";
 
 /**
+ * Two kinds of row. The aliases below pick a tier and leave the model to the
+ * router. The rows with `kind: "model"` are the models a person may choose by
+ * name (`CHAT_MODELS` in router.ts): the chat app's picker shows those only.
+ *
  * `GET /v1/models`: the model ids a caller may put in `model`, in the shape of
  * OpenAI's model list, so OpenAI-compatible clients (OpenCode, the OpenAI SDKs)
  * can discover them.
@@ -22,7 +26,11 @@ import { policy, targets } from "./router";
 export interface ModelEntry {
   id: string;
   object: "model";
-  owned_by: "shamwari";
+  owned_by: string;
+  kind?: "model";
+  display_name?: string;
+  provider?: string;
+  capabilities?: string[];
 }
 
 export interface ModelList {
@@ -51,10 +59,21 @@ export function publicModelIds(env: Env): string[] {
 export function modelList(env: Env): ModelList {
   return {
     object: "list",
-    data: publicModelIds(env).map((id) => ({
-      id,
-      object: "model",
-      owned_by: "shamwari",
-    })),
+    data: [
+      ...publicModelIds(env).map((id) => ({
+        id,
+        object: "model" as const,
+        owned_by: "shamwari",
+      })),
+      ...CHAT_MODELS.map((m) => ({
+        id: m.id,
+        object: "model" as const,
+        owned_by: m.maker,
+        kind: "model" as const,
+        display_name: m.name,
+        provider: m.maker,
+        capabilities: ["chat"],
+      })),
+    ],
   };
 }
