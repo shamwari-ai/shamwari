@@ -99,38 +99,6 @@ const showSkills = skillsEnabled(import.meta.env.PUBLIC_CHAT_SKILLS);
           <p id="history-unavailable" class="side-empty" role="status" hidden data-i18n="historyUnavailable">{en.historyUnavailable}</p>
           <p id="chats-empty" class="side-empty" data-i18n="chatsEmpty">{en.chatsEmpty}</p>
         </div>
-        <div id="projects" data-panel="projects" hidden>
-          <section aria-labelledby="projects-title">
-            <h2 id="projects-title" class="chats-title" data-i18n="projects">Projects</h2>
-            <ul id="project-list" class="side-list"></ul>
-            <button type="button" id="new-project" class="btn link" aria-expanded="false" aria-controls="project-form" data-i18n="newProject">New project</button>
-            <form id="project-form" class="row side-form" autocomplete="off" hidden>
-              <label class="sr-only" for="project-name" data-i18n="projectName">Project name</label>
-              <input id="project-name" maxlength="60" data-i18n-attr="placeholder:projectName" placeholder="Project name" />
-              <button type="submit" class="btn" data-i18n="createProject">Create project</button>
-            </form>
-          </section>
-        </div>
-        <div id="artifacts" data-panel="artifacts" hidden>
-          <section id="side-artifacts" aria-labelledby="artifacts-title" hidden>
-            <h2 id="artifacts-title" class="chats-title" data-i18n="artifacts">Artifacts</h2>
-            <ul id="artifact-list" class="side-list"></ul>
-          </section>
-          <p id="artifacts-empty" class="side-empty" data-i18n="artifactsEmpty">{en.artifactsEmpty}</p>
-        </div>
-        {/* Skills first: the person's Agent Skills, the builder, import and export (chat/skills-ui.ts fills the panel). Plugins
-            and MCP have nothing behind them yet, and each says so. The scripts load only when this panel is first opened. */}
-        <div id="plugins" data-panel="plugins" hidden>
-          <div role="tablist" class="side-tabs" aria-label={en.navPlugins} data-i18n-attr="aria-label:navPlugins">
-            {showSkills && (<button type="button" role="tab" id="tab-skills" aria-controls="tabpanel-skills" aria-selected="true" data-i18n="skillsTab">{en.skillsTab}</button>)}
-            <button type="button" role="tab" id="tab-plugins" aria-controls="tabpanel-plugins" aria-selected={showSkills ? 'false' : 'true'} tabindex={showSkills ? '-1' : undefined} data-i18n="pluginsTab">{en.pluginsTab}</button>
-            <button type="button" role="tab" id="tab-mcp" aria-controls="tabpanel-mcp" aria-selected="false" tabindex="-1" data-i18n="mcpTab">{en.mcpTab}</button>
-          </div>
-          {showSkills && (<div role="tabpanel" id="tabpanel-skills" aria-labelledby="tab-skills"><p class="side-empty" data-i18n="skillsEmpty">{en.skillsEmpty}</p></div>)}
-          <div role="tabpanel" id="tabpanel-plugins" aria-labelledby="tab-plugins" hidden={showSkills}><p class="side-empty" data-i18n="pluginsEmpty">{en.pluginsEmpty}</p></div>
-          <div role="tabpanel" id="tabpanel-mcp" aria-labelledby="tab-mcp" hidden><p class="side-empty" data-i18n="mcpEmpty">{en.mcpEmpty}</p></div>
-          <p class="side-empty" data-i18n="thirdPartyNote">{en.thirdPartyNote}</p>
-        </div>
       </div>
       {/* The account row: it opens Settings (language, offline mode, delete history, install, the disclaimer, the API, the version). */}
       <div class="side-foot">
@@ -175,6 +143,35 @@ const showSkills = skillsEnabled(import.meta.env.PUBLIC_CHAT_SKILLS);
     </div>
 
     <main id="main" tabindex="-1">
+      <section id="projects" data-panel="projects" aria-labelledby="projects-heading" hidden>
+        <h1 id="projects-heading" tabindex="-1" data-i18n="projects">Projects</h1>
+          <ul id="project-list" class="side-list"></ul>
+          <button type="button" id="new-project" class="btn link" aria-expanded="false" aria-controls="project-form" data-i18n="newProject">New project</button>
+          <form id="project-form" class="row side-form" autocomplete="off" hidden>
+            <label class="sr-only" for="project-name" data-i18n="projectName">Project name</label>
+            <input id="project-name" maxlength="60" data-i18n-attr="placeholder:projectName" placeholder="Project name" />
+            <button type="submit" class="btn" data-i18n="createProject">Create project</button>
+          </form>
+      </section>
+      <section id="artifacts" data-panel="artifacts" aria-labelledby="artifacts-heading" hidden>
+        <h1 id="artifacts-heading" tabindex="-1" data-i18n="artifacts">Artifacts</h1>
+        <div id="side-artifacts" hidden>
+          <ul id="artifact-list" class="side-list"></ul>
+        </div>
+        <p id="artifacts-empty" class="side-empty" data-i18n="artifactsEmpty">{en.artifactsEmpty}</p>
+      </section>
+      <section id="plugins" data-panel="plugins" aria-labelledby="plugins-heading" hidden>
+        <h1 id="plugins-heading" tabindex="-1" data-i18n="navPlugins">{en.navPlugins}</h1>
+        <div role="tablist" class="side-tabs" aria-label={en.navPlugins} data-i18n-attr="aria-label:navPlugins">
+          {showSkills && (<button type="button" role="tab" id="tab-skills" aria-controls="tabpanel-skills" aria-selected="true" data-i18n="skillsTab">{en.skillsTab}</button>)}
+          <button type="button" role="tab" id="tab-plugins" aria-controls="tabpanel-plugins" aria-selected={showSkills ? 'false' : 'true'} tabindex={showSkills ? '-1' : undefined} data-i18n="pluginsTab">{en.pluginsTab}</button>
+          <button type="button" role="tab" id="tab-mcp" aria-controls="tabpanel-mcp" aria-selected="false" tabindex="-1" data-i18n="mcpTab">{en.mcpTab}</button>
+        </div>
+        {showSkills && (<div role="tabpanel" id="tabpanel-skills" aria-labelledby="tab-skills"><p class="side-empty" data-i18n="skillsEmpty">{en.skillsEmpty}</p></div>)}
+        <div role="tabpanel" id="tabpanel-plugins" aria-labelledby="tab-plugins" hidden={showSkills}><p class="side-empty" data-i18n="pluginsEmpty">{en.pluginsEmpty}</p></div>
+        <div role="tabpanel" id="tabpanel-mcp" aria-labelledby="tab-mcp" hidden><p class="side-empty" data-i18n="mcpEmpty">{en.mcpEmpty}</p></div>
+        <p class="side-empty" data-i18n="thirdPartyNote">{en.thirdPartyNote}</p>
+      </section>
       <div id="thread" tabindex="-1" class="thread">
         <section id="empty" aria-labelledby="greeting">
           <h2 id="greeting" data-i18n="greeting">Hello, friend</h2>

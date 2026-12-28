@@ -31,19 +31,22 @@ test('each section opens its own list, aria-current follows, and the other lists
   await openChat(page);
   await makeProject(page, 'Harvest'); // opens Projects
   await expect(page.locator('[data-panel="projects"]')).toBeVisible();
-  await expect(page.locator('[data-panel="chat"]')).toHaveJSProperty('hidden', true);
+  await expect(page.locator('[data-panel="chat"]')).toHaveJSProperty('hidden', false);
   await expect(nav(page).getByRole('button', { name: 'Projects' })).toHaveAttribute('aria-current', 'page');
   await expect(nav(page).getByRole('button', { name: 'Chat' })).not.toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('#chat-sidebar :is(#projects, #artifacts)')).toHaveCount(0);
+  await expect(page).toHaveURL(/#projects$/);
   await expect(page.getByText('Harvest (0)')).toBeVisible(); // the existing projects, reused
 
   await openSection(page, 'Artifacts');
   await expect(page.locator('[data-panel="artifacts"]')).toBeVisible();
+  await expect(page).toHaveURL(/#artifacts$/);
   await expect(page.getByText('Answers you save appear here.')).toBeVisible(); // honest empty state
 
   await openSection(page, 'Chat');
   // (The Chat list is empty on a fresh device, so it has no size to see: check the panel itself.)
   await expect(page.locator('[data-panel="chat"]')).toHaveJSProperty('hidden', false);
-  await expect(page.locator('[data-panel]:not([hidden])')).toHaveCount(1);
+  await expect(page.locator('main > [data-panel]:not([hidden])')).toHaveCount(0);
 });
 
 test('Plugins opens on Skills; Plugins and MCP say there is nothing; the scripts load only then and nothing is sent', async ({ page }) => {
@@ -54,6 +57,10 @@ test('Plugins opens on Skills; Plugins and MCP say there is nothing; the scripts
   await openChat(page);
   expect(scripts.some((u) => /\/(plugins|skills-ui)\./.test(u)), 'not loaded with the chat').toBe(false);
   await openSection(page, 'Plugins');
+  await expect(page).toHaveURL(/#plugins$/);
+  await expect(page.getByRole('main').getByRole('heading', { name: 'Plugins', exact: true })).toBeFocused();
+  await expect(page.locator('#chat-sidebar #plugins')).toHaveCount(0);
+  await expect(page.locator('#thread')).toBeHidden();
   await expect.poll(() => scripts.some((u) => /\/plugins\./.test(u)) && scripts.some((u) => /\/skills-ui\./.test(u))).toBe(true);
   const tabs = page.getByRole('tab');
   await expect(tabs).toHaveText(['Skills', 'Plugins', 'MCP']);
@@ -77,6 +84,10 @@ test('Plugins opens on Skills; Plugins and MCP say there is nothing; the scripts
   await tabs.first().click();
   await tabs.nth(2).click();
   expect(requests).toEqual([]);
+  await page.goBack();
+  await expect(page.locator('#thread')).toBeVisible();
+  await page.goForward();
+  await expect(page.locator('main #plugins')).toBeVisible();
 });
 
 test('the rows meet the 49px floor and are keyboard reachable in order', async ({ page }) => {

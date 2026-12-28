@@ -483,8 +483,9 @@ html[data-view='pending'] dialog {
   color: var(--foreground);
 }
 .side-row[aria-current] {
-  background: var(--fill-on);
+  background: var(--fill);
   color: var(--foreground);
+  font-weight: 500;
 }
 .side-disabled,
 .side-disabled:hover {
@@ -1977,3 +1978,24 @@ html[data-offline-mode] .mode-chip {
 .attach-open, .attach-remove { grid-column: 2; grid-row: 1 / span 2; }
 
 .stop-glyph { inline-size: 0.85rem; block-size: 0.85rem; border-radius: var(--radius-sm); background: currentColor; }
+
+/* Workspace destinations scroll independently of the drawer. */
+main#main > [data-panel]:not([hidden]) {
+  flex: 1 1 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  inline-size: 100%;
+  max-inline-size: var(--col);
+  margin-inline: auto;
+  padding: var(--inset-floor) var(--page-inset);
+}
+main#main > [data-panel] > * + * {
+  margin-block-start: var(--gap-floor);
+}
+[data-slot='app-main']:has(main#main > [data-panel]:not([hidden])) > [data-slot='mzizi-bottom-nav'] {
+  margin-block-start: var(--gap-floor);
+}
+main:has(> [data-panel]:not([hidden])) > :is(#thread, .dock),
+[data-slot='app-main']:has(main#main > [data-panel]:not([hidden])) .chat-head {
+  display: none;
+}

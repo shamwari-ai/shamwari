@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ask, makeProject, openChat } from './helpers';
+import { ask, closeChats, makeProject, openChat, openSection } from './helpers';
 
 // The top bar shows the chat as two lines (#269): the title, then a quiet subtitle (its project, else when it was last used).
 // The title block is the ONE tappable target (49px) and opens the chat menu; the subtitle is plain text. On a phone the wordmark gives way
@@ -43,7 +43,8 @@ for (const width of [320, 360, 1280]) {
 test('the subtitle is the project name when the chat is in a project', async ({ page }) => {
   await openChat(page);
   await makeProject(page, 'Maize 2026');
-  await page.keyboard.press('Escape');
+  await openSection(page, 'Chat');
+  await closeChats(page);
   await ask(page, 'Is everyone equal under the law?');
   await expect(page.locator('article.msg.bot:not(.pending)').first()).toBeVisible();
   await page.locator('#chat-menu').click();
