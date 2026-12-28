@@ -1,3 +1,4 @@
+import type { SignedInSession } from '../../worker/device';
 import type { AuthKitPort, CheckResult, Deps, Person, RefreshResult } from '../../worker/session';
 
 export const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
@@ -11,6 +12,8 @@ export interface Fake extends AuthKitPort {
   checkResult: CheckResult;
   personResult: Person | null;
   revokeFails: boolean;
+  /** Each person's live sessions, by their id. null: WorkOS cannot say. */
+  sessionsOf: Record<string, SignedInSession[]> | null;
 }
 
 export function fakePort(): Fake {
@@ -20,6 +23,7 @@ export function fakePort(): Fake {
     checkResult: { status: 'invalid' },
     personResult: { name: 'Tendai Moyo', email: 'tendai@example.com' },
     revokeFails: false,
+    sessionsOf: {},
     authorizationUrl: (state) => `https://auth.example/authorize?state=${state}`,
     async exchangeCode(code) {
       f.calls.push(`exchange:${code}`);
@@ -32,6 +36,14 @@ export function fakePort(): Fake {
     async person(sealed) {
       f.calls.push(`person:${sealed}`);
       return f.personResult;
+    },
+    async sessions(userId) {
+      f.calls.push(`sessions:${userId}`);
+      if (!f.sessionsOf) throw new Error('workos down');
+      return f.sessionsOf[userId] ?? [];
+    },
+    async endSession(id) {
+      f.calls.push(`end:${id}`);
     },
     async revoke(sealed) {
       f.calls.push(`revoke:${sealed}`);

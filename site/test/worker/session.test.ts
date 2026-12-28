@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { CheckResult } from '../../worker/session';
 import {
   AUTH_CALLBACK,
+  AUTH_DEVICES,
   AUTH_LOGIN,
   AUTH_LOGOUT,
   AUTH_ME,
@@ -178,8 +179,8 @@ describe('a device holding both an old /lite/ session cookie and a new one', () 
 });
 
 describe('the sign-in routes are at the root, never under the app\'s path (/chat/, or the old /lite/)', () => {
-  it('AUTH_ROUTES are /auth/login, /callback, /auth/token, /auth/me and /auth/logout, and none starts with /lite/ or /chat/', () => {
-    expect([...AUTH_ROUTES].sort()).toEqual([AUTH_CALLBACK, AUTH_LOGIN, AUTH_LOGOUT, AUTH_ME, AUTH_TOKEN].sort());
+  it('AUTH_ROUTES are /auth/login, /callback, /auth/token, /auth/me, /auth/devices and /auth/logout, and none starts with /lite/ or /chat/', () => {
+    expect([...AUTH_ROUTES].sort()).toEqual([AUTH_CALLBACK, AUTH_DEVICES, AUTH_LOGIN, AUTH_LOGOUT, AUTH_ME, AUTH_TOKEN].sort());
     expect(AUTH_LOGIN).toBe('/auth/login');
     expect(AUTH_CALLBACK).toBe('/callback');
     for (const r of AUTH_ROUTES) expect(r.startsWith('/lite/') || r.startsWith('/chat/'), r).toBe(false);
@@ -573,5 +574,84 @@ describe('/auth/me, the profile card', () => {
     const res = await handle(req(AUTH_ME, { cookie }), deps(port));
     expect(res.status).toBe(503);
     expect(setCookies(res)).toEqual([]);
+  });
+});
+
+describe('/auth/devices, where a person is signed in', () => {
+  const cookie = `${SESSION_COOKIE}=S`;
+  const token = jwt({ exp: secs + 300, sid: 's1', sub: 'user_1' });
+  const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1';
+  const chrome = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
+  const signedIn = () => {
+    const port = fakePort();
+    port.checkResult = { status: 'valid', accessToken: token, sid: 's1' };
+    port.sessionsOf = {
+      user_1: [
+        { id: 's2', userAgent: chrome, updatedAt: '2026-12-28T09:00:00.000Z' },
+        { id: 's1', userAgent: iphone, updatedAt: '2026-12-27T09:00:00.000Z' },
+      ],
+      user_2: [{ id: 'theirs', userAgent: chrome, updatedAt: '2026-12-28T09:00:00.000Z' }],
+    };
+    return port;
+  };
+  const end = (id: unknown, over: Record<string, unknown> = {}) =>
+    req(AUTH_DEVICES, { cookie, method: 'POST', body: JSON.stringify({ end: id }), headers: { 'Content-Type': 'application/json' }, ...over });
+  const ended = (port: ReturnType<typeof fakePort>) => port.calls.filter((c) => c.startsWith('end:'));
+
+  it('lists only the devices of the person in the token, this one first, in words and never as a user agent', async () => {
+    const res = await handle(req(AUTH_DEVICES, { cookie }), deps(signedIn()));
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Cache-Control')).toBe('no-store');
+    expect(await res.json()).toEqual({
+      devices: [
+        { id: 's1', browser: 'Safari', os: 'iOS', form: 'phone', current: true, lastActiveAt: '2026-12-27T09:00:00.000Z' },
+        { id: 's2', browser: 'Chrome', os: 'Windows', form: 'desktop', current: false, lastActiveAt: '2026-12-28T09:00:00.000Z' },
+      ],
+    });
+  });
+
+  it('signs out one of their own other devices', async () => {
+    const port = signedIn();
+    expect((await handle(end('s2'), deps(port))).status).toBe(204);
+    expect(ended(port)).toEqual(['end:s2']);
+  });
+
+  it("never ends somebody else's session, a made-up one, or this one", async () => {
+    const port = signedIn();
+    expect((await handle(end('theirs'), deps(port))).status).toBe(404);
+    expect((await handle(end({ $ne: null }), deps(port))).status).toBe(404);
+    expect((await handle(end(undefined), deps(port))).status).toBe(404);
+    expect((await handle(end('s1'), deps(port))).status).toBe(409);
+    expect(ended(port)).toEqual([]);
+  });
+
+  it('refuses a device that was itself signed out, though its token has not lapsed yet', async () => {
+    const port = signedIn();
+    port.sessionsOf!.user_1 = port.sessionsOf!.user_1!.filter((s) => s.id !== 's1');
+    expect((await handle(req(AUTH_DEVICES, { cookie }), deps(port))).status).toBe(401);
+    expect((await handle(end('s2'), deps(port))).status).toBe(401);
+    expect(ended(port)).toEqual([]);
+  });
+
+  it('refuses no session, a lapsed token, another site, a form post and other methods, before asking WorkOS', async () => {
+    const port = signedIn();
+    expect((await handle(req(AUTH_DEVICES), deps(port))).status).toBe(401);
+    expect((await handle(req(AUTH_DEVICES, { cookie, site: 'cross-site' }), deps(port))).status).toBe(403);
+    expect((await handle(end('s2', { site: 'cross-site' }), deps(port))).status).toBe(403);
+    expect((await handle(end('s2', { headers: { 'Content-Type': 'text/plain' } }), deps(port))).status).toBe(415);
+    expect((await handle(req(AUTH_DEVICES, { cookie, method: 'DELETE' }), deps(port))).status).toBe(405);
+    port.checkResult = { status: 'expired', sid: 's1' };
+    expect((await handle(req(AUTH_DEVICES, { cookie }), deps(port))).status).toBe(401);
+    expect(port.calls.filter((c) => /^(sessions|end):/.test(c))).toEqual([]);
+  });
+
+  it('is 503 when WorkOS cannot say, and never touches the session cookie', async () => {
+    const port = signedIn();
+    port.sessionsOf = null;
+    const res = await handle(req(AUTH_DEVICES, { cookie }), deps(port));
+    expect(res.status).toBe(503);
+    expect(setCookies(res)).toEqual([]);
+    port.checkResult = { status: 'unavailable' };
+    expect((await handle(req(AUTH_DEVICES, { cookie }), deps(port))).status).toBe(503);
   });
 });
