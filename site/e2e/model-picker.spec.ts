@@ -35,6 +35,8 @@ test('explicit model is requested for a chat, persists across reload, and switch
   await expect(page.locator('#selected-model')).toHaveText('Example Chat');
   await page.locator('#choose-model').click();
   await expect(dialog.getByRole('button', { name: /Example Chat/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(dialog.locator('svg[data-icon="check"]'), 'the choice is ticked, not only shaded').toHaveCount(1);
+  await expect(dialog.getByRole('button', { name: /Example Chat/ }).locator('svg')).toHaveAttribute('data-icon', 'check');
   await dialog.getByRole('button', { name: 'Automatic' }).click();
   await ask(page, 'And what is the source?');
   const second = () => sent.find((r) => (r.messages as { content: string }[]).at(-1)?.content === 'And what is the source?');

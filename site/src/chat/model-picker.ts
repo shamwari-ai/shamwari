@@ -1,4 +1,5 @@
 import type { Client } from './client';
+import { glyph } from './render';
 import type { Strings } from './strings';
 import type { Thread } from './store';
 
@@ -50,6 +51,8 @@ export async function chooseModel(opts: {
     b.setAttribute('aria-pressed', String(opts.selected?.id === selection?.id));
     const name = document.createElement('span');
     name.textContent = label;
+    const tick = opts.selected?.id === selection?.id && glyph('check');
+    if (tick) name.prepend(tick, ' ');
     b.append(name);
     if (provider) {
       const meta = document.createElement('span');

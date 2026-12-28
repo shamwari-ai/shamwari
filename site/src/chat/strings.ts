@@ -48,7 +48,7 @@ export const en = {
   addTo: 'Add context',
   modelChoice: 'Choose model',
   modelAutomatic: 'Automatic',
-  modelHelp: 'Automatic lets Shamwari route the question. An explicit model is requested for this chat until you choose another.',
+  modelHelp: 'Automatic lets Shamwari choose. Or pick one model to answer in this chat until you change it.',
   modelLoading: 'Checking available models…',
   modelUnavailable: 'The model list could not be loaded. Try again when you are online.',
   modelNoExplicit: 'No explicit chat models were advertised.',
