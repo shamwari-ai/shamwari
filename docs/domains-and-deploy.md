@@ -25,7 +25,7 @@ same API call, restore the apex line in `site/wrangler.jsonc` and **remove it fr
 | Astro config    | `site/astro.app.config.mjs`                 | `site/astro.config.mjs`                                        |
 | Wrangler config | `site/app/wrangler.jsonc`                   | `site/wrangler.jsonc`                                          |
 | Build           | `npm run build:app` into `site/dist-app/`   | `npm run build` into `site/dist/`                              |
-| CI job          | "Chat app (build, check, unit, e2e)"        | "Landing page (build, links, tokens, size)" (name unchanged)   |
+| CI job          | "Chat app (…)" and "Chat app e2e (n/3)"     | "Landing page (build, links, tokens, size)" (name unchanged)   |
 | Canonical URLs  | `https://shamwari.ai/chat/`                 | `https://www.shamwari.ai/...`                                  |
 | Service worker  | scope `/chat/` (and the retiring `/lite/`)  | none                                                           |
 
@@ -85,8 +85,8 @@ this order; each one is safe to stop after.
 
 1. **Merge the code.** The stack and this change reach `main` only when the owner says.
    Nothing changes for visitors yet: `shamwari-site` keeps serving both hostnames until
-   step 5. **Also add the new check name `Chat app (build, check, unit, e2e)` to the
-   repository's required status checks.** The old name, `Landing page (build, links,
+   step 5. **Also add the check names `Chat app (build, check, unit)` and
+   `Chat app e2e (1/3)` to `(3/3)` to the repository's required status checks.** The old name, `Landing page (build, links,
 tokens, size)`, now covers the marketing site only; without the new one, a change that
    breaks the chat can merge on a green marketing check.
 2. **Create the app Worker from GitHub.** Workers & Pages, Create, Import a repository,

@@ -97,8 +97,8 @@ PR-title lint and the gitleaks secret scan, all in CI.
   (`docs/domains-and-deploy.md`). The organisation's `bundu-release` app cuts
   releases on `main`, tagging the merged commit `vX.Y.Z`; not every merge is a
   release.
-- CI runs on pull requests to `main` and `claude/**`, so a stacked PR targets
-  the branch below it and still gets checks.
+- CI runs on every pull request whatever it targets, so a stacked PR targets the
+  branch below it and still gets checks.
 
 ## Commits and pull requests
 
