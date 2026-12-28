@@ -1,0 +1,20 @@
+---
+// The shared parts take plain words and carry no translation hooks. Here a part is given `t:key` in place of its words, and this
+// turns each one into the English words with the hook src/chat/pages.ts translates by: `data-t` on a text, `data-t-attr` on an
+// attribute. A link to another site also gets a new tab. An unknown key stops the build.
+import { en } from '../../src/chat/strings';
+import { PAGE_STRINGS } from '../../src/chat/page-strings';
+const words = { ...en, ...PAGE_STRINGS.en } as unknown as Record<string, unknown>;
+const say = (key: string): string => {
+  const text = words[key];
+  if (typeof text !== 'string') throw new Error(`Translated: there are no words for "${key}"`);
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+};
+const html = (await Astro.slots.render('default'))
+  .replace(/ aria-label="t:(\w+)"/g, (_, key: string) => ` aria-label="${say(key)}" data-t-attr="aria-label:${key}"`)
+  .replace(/>\s*t:(\w+)\s*</g, (_, key: string) => `><span data-t="${key}">${say(key)}</span><`)
+  .replace(/<a href="https:/g, '<a target="_blank" rel="noopener" href="https:');
+const left = html.match(/t:\w+(?=["<\s])/g)?.filter((x) => !/^t:\d/.test(x) && html.includes(`"${x}"`));
+if (left?.length) throw new Error(`Translated: not translated: ${left.join(', ')}`);
+---
+<Fragment set:html={html} />

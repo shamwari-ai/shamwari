@@ -16,9 +16,7 @@ import { authModeOf } from '../../../src/chat/auth-mode';
 import { skillsEnabled } from '../../../src/chat/features';
 import Icon from '@bundu/ui/Icon.astro';
 import MineralStrip from '@bundu/ui/MineralStrip.astro';
-import SettingsGroup from '@bundu/ui/app/SettingsGroup.astro';
 import MobileNavigation from '../../components/MobileNavigation.astro';
-import SettingsProfile from '../../components/SettingsProfile.astro';
 import UpdatePrompt from '../../components/UpdatePrompt.astro';
 
 // Fixed at build time and never read from the URL (see chat/main.ts).
@@ -103,10 +101,10 @@ const showSkills = skillsEnabled(import.meta.env.PUBLIC_CHAT_SKILLS);
         </div>
       </div>
     </div>
-      {/* The account row: it opens Settings (language, offline mode, delete history, install, the disclaimer, the API, the version). */}
+      {/* The account row: it opens the Settings page, and the card there leads to the Profile page. */}
       <div class="side-foot">
         <nav class="side-nav" aria-label={en.settings} data-i18n-attr="aria-label:settings">
-          <button type="button" id="open-settings" class="side-row side-account" aria-haspopup="dialog"><span class="avatar" aria-hidden="true"><Icon name="user" class="side-icon" /></span><span data-i18n="settings">{en.settings}</span><Icon name="chevrons-up-down" class="side-icon side-gear" /></button>
+          <button type="button" id="open-settings" class="side-row side-account" data-section="settings"><span class="avatar" aria-hidden="true"><Icon name="user" class="side-icon" /></span><span data-i18n="settings">{en.settings}</span><Icon name="chevrons-up-down" class="side-icon side-gear" /></button>
         </nav>
         <button type="button" id="side-new" class="side-row"><Icon name="edit" class="side-icon" /><span data-i18n="newChat">{en.newChat}</span></button>
       </div>
@@ -189,6 +187,16 @@ const showSkills = skillsEnabled(import.meta.env.PUBLIC_CHAT_SKILLS);
         <div role="tabpanel" id="tabpanel-mcp" aria-labelledby="tab-mcp" hidden><p class="side-empty" data-i18n="mcpEmpty">{en.mcpEmpty}</p></div>
         <p class="side-empty" data-i18n="thirdPartyNote">{en.thirdPartyNote}</p>
       </section>
+      {/* The Profile and Settings pages (src/chat/pages.ts). Their markup is fetched when one is first opened; until then this is what shows. */}
+      {(['profile', 'settings'] as const).map((name) => (
+        <section id={`${name}-page`} data-panel={name} hidden>
+          <h1 id={`${name}-heading`} tabindex="-1" data-i18n={name === 'profile' ? 'yourProfile' : 'settings'}>{name === 'profile' ? en.yourProfile : en.settings}</h1>
+          <div data-page-failed hidden>
+            <p role="alert" data-i18n="pageFailed">{en.pageFailed}</p>
+            <button type="button" class="btn" data-i18n="retry">{en.retry}</button>
+          </div>
+        </section>
+      ))}
       <div id="thread" tabindex="-1" class="thread">
         <section id="empty" aria-labelledby="greeting">
           <h2 id="greeting" data-i18n="greeting">Hello, friend</h2>
@@ -315,70 +323,6 @@ const showSkills = skillsEnabled(import.meta.env.PUBLIC_CHAT_SKILLS);
       <button type="button" id="artifact-open" class="btn" data-i18n="openChat">Open the chat</button>
       <button type="button" id="artifact-remove" class="btn danger" data-i18n="removeArtifact">Remove</button>
       <button type="button" id="artifact-close" class="btn primary" data-i18n="close">Close</button>
-    </div>
-  </dialog>
-  {/* Settings: a modal (focus held, Esc closes, the page behind is inert). Full screen below 40rem, a centred box above. */}
-  <dialog id="settings-dialog" class="settings-dialog" aria-labelledby="settings-title">
-    <div class="settings-head">
-      <h2 id="settings-title" data-i18n="settings">{en.settings}</h2>
-      <button type="button" id="settings-close" class="btn" data-i18n="close">{en.close}</button>
-    </div>
-    <div class="settings-body">
-      {/* The profile card every Mukoko app shows (Mzizi N13). src/chat/profile.ts fills in the name and email. */}
-      {authMode === 'mukoko' && <SettingsProfile />}
-      <SettingsGroup title={en.language}>
-        <div class="settings-section" data-group-title="language">
-        <div id="lang" class="radio-group" role="radiogroup" aria-label={en.language} data-i18n-attr="aria-label:language" aria-describedby="review"></div>
-        <p id="review" class="notice" data-review-note hidden data-i18n="reviewNote">This language is a draft and still needs review by a native speaker.</p>
-        </div>
-      </SettingsGroup>
-      <SettingsGroup title={en.settingsConnection}>
-        <div class="settings-section" data-group-title="settingsConnection">
-        <button type="button" id="offline-mode" role="switch" aria-checked="false" class="btn offline-switch">
-          <span data-i18n="offlineMode">{en.offlineMode}</span>
-          <span class="offline-state" aria-hidden="true" data-i18n="offlineModeOff">{en.offlineModeOff}</span>
-        </button>
-        <p class="settings-hint" data-i18n="offlineModeHelp">{en.offlineModeHelp}</p>
-        </div>
-      </SettingsGroup>
-      <SettingsGroup title={en.settingsData}>
-        <div class="settings-section" data-group-title="settingsData">
-        <div class="row">
-          <button type="button" id="delete-history" class="btn danger" data-i18n="deleteHistory">Delete history</button>
-          <button type="button" id="signout" class="btn" hidden data-i18n="authDevClear">Remove key</button>
-          <button type="button" id="install" class="btn" hidden data-i18n="install">Install app</button>
-        </div>
-        </div>
-      </SettingsGroup>
-      <SettingsGroup title={en.about}>
-        <div class="settings-section" data-group-title="about">
-        <a class="side-row" href="/chat/disclaimer/"><span data-i18n="disclaimerLink">{en.disclaimerLink}</span></a>
-        <a class="side-row" href="https://platform.nyuchi.com" target="_blank" rel="noopener"><span data-i18n="useApi">Use the API</span><span class="sr-only" data-i18n="opensNewTab">(opens in a new tab)</span></a>
-        <p class="version-line" data-current-version-line hidden><span data-i18n="version">Version</span> <span data-current-version></span></p>
-        {/* Shown once the service worker is registered (main.ts); without one there is nothing to update. */}
-        <button type="button" id="check-update" class="btn" hidden data-i18n="checkUpdates">{en.checkUpdates}</button>
-        <p class="note" role="status">
-          <span data-update-status="checking" hidden data-i18n="checkingUpdates">{en.checkingUpdates}</span>
-          <span data-update-status="latest" hidden data-i18n="upToDate">{en.upToDate}</span>
-          <span data-update-status="updating" hidden data-i18n="updating">{en.updating}</span>
-          <span data-update-status="failed" hidden data-i18n="updateFailed">{en.updateFailed}</span>
-        </p>
-        </div>
-      </SettingsGroup>
-    </div>
-  </dialog>
-  {/* Signing out of a Mukoko account: the messages stay on this device unless the person also chooses to delete them. */}
-  <dialog id="signout-dialog" class="sheet" aria-labelledby="signout-title">
-    <h2 id="signout-title" data-i18n="signOutTitle">{en.signOutTitle}</h2>
-    <p data-i18n="signOutKept">{en.signOutKept}</p>
-    <p class="row">
-      <input type="checkbox" id="signout-delete" />
-      <label for="signout-delete" data-i18n="signOutAlsoDelete">{en.signOutAlsoDelete}</label>
-    </p>
-    <p class="note" data-i18n="signOutNotEncrypted">{en.signOutNotEncrypted}</p>
-    <div class="row">
-      <button type="button" id="signout-cancel" class="btn" data-i18n="signOutCancel">{en.signOutCancel}</button>
-      <button type="button" id="signout-confirm" class="btn primary" data-i18n="signOut">{en.signOut}</button>
     </div>
   </dialog>
   <script>

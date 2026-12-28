@@ -198,6 +198,7 @@ export const en = {
   example3: 'Where is the nearest market in Masvingo?',
   settings: 'Settings',
   yourProfile: 'Your profile',
+  pageFailed: 'This page could not be loaded. Try again when you are online.',
   about: 'About',
   settingsData: 'Data on this device',
   settingsConnection: 'Connection',

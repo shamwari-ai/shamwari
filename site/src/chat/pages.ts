@@ -1,0 +1,343 @@
+import look from '@bundu/ui/styles/pattern/mzizi-profile.css?inline';
+import { cleanName, profileInitials } from '@bundu/ui/app/identity';
+import ownLook from './pages.css?inline';
+import { appState, onAppState } from './app-state';
+import { chatText, saveText } from './chat-text';
+import { applyStrings, lookup } from './i18n';
+import { PAGE_STRINGS, type PageStrings } from './page-strings';
+import type { Store } from './store';
+import { LANGUAGES, type Strings } from './strings';
+import { applyTheme, savedTheme } from './theme';
+import type { Language } from './types';
+
+/**
+ * The Profile and Settings pages, and a page for each thing they list. Loaded when one is first opened (or once the chat is
+ * idle), together with their markup (app-src/pages/chat/pages) and their look, so none of it is part of the first load.
+ *
+ * An address is the part after the #: `profile/details`, `settings/privacy`. Every link on these pages is an ordinary link to
+ * one, so Back works, and app.ts calls `show` when the address changes. A chat that is being answered carries on meanwhile.
+ */
+export interface PagesHost {
+  strings(): Strings;
+  lang(): Language;
+  store: Pick<Store, 'list' | 'projects' | 'artifacts'>;
+  /** Signed in with a Mukoko account, connected, and not in offline mode: the only time anything here asks the network. */
+  canAsk(): boolean;
+  /** Renew the sign-in if it has lapsed. */
+  renew(): Promise<unknown>;
+  offlineMode(): boolean;
+  toggleOfflineMode(): void;
+  setLanguage(lang: Language): void;
+  deleteHistory(): Promise<void>;
+  signOut(alsoDelete: boolean): Promise<void>;
+}
+
+type Section = 'profile' | 'settings';
+type Words = Strings & PageStrings;
+interface Device {
+  id: string;
+  browser: string | null;
+  os: string | null;
+  form: string;
+  current: boolean;
+  lastActiveAt: string;
+}
+
+let host: PagesHost;
+let person = { name: '', email: '' };
+/** Counts the people this page has been opened for, so an answer about the one before is dropped. */
+let asked = 0;
+let shown = '';
+let filled: Promise<void> | null = null;
+
+const panel = (name: Section) => document.querySelector<HTMLElement>(`main > [data-panel="${name}"]`)!;
+const find = <T extends HTMLElement>(sel: string) => document.querySelector<T>(`main > :is([data-panel="profile"], [data-panel="settings"]) ${sel}`);
+const all = (sel: string) => [panel('profile'), panel('settings')].flatMap((p) => [...p.querySelectorAll<HTMLElement>(sel)]);
+const words = (): Words => ({ ...host.strings(), ...PAGE_STRINGS[host.lang()] });
+/** The quiet line of the row that opens a page: what it is set to now. */
+const setLine = (href: string, text: string) => {
+  const line = find(`a[href="${href}"] [data-slot="settings-row-description"]`);
+  if (line) line.textContent = text;
+};
+
+/** Fetch the markup and put it in. A failure is thrown, so the next opening tries again. */
+async function fill(): Promise<void> {
+  const res = await fetch('/chat/pages/', { credentials: 'same-origin' });
+  // Shamwari's own built file, never an answer or anything a person or a model wrote (test/app/markdown.test.ts holds it to that).
+  const markup = res.ok ? await res.text() : '';
+  const box = new DOMParser().parseFromString(markup, 'text/html');
+  const parts = box.querySelectorAll<HTMLElement>('[data-into]');
+  if (!parts.length) throw new Error('chat: the pages did not load');
+
+  for (const css of [look, ownLook]) {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(css);
+    document.adoptedStyleSheets.push(sheet);
+  }
+  box.querySelectorAll<HTMLElement>('[data-page]').forEach((p) => (p.hidden = true));
+  box.querySelectorAll('h1, [data-slot="profile-section"] > h2').forEach((el) => el.setAttribute('tabindex', '-1'));
+  parts.forEach((part) => panel(part.dataset.into as Section).replaceChildren(...part.childNodes));
+  document.body.append(...box.querySelectorAll('template'));
+  bind();
+  onAppState(drawApp);
+}
+
+function bind(): void {
+  const on = (sel: string, event: string, run: () => void) => find(sel)?.addEventListener(event, run);
+  const chosen = (group: string) => find<HTMLInputElement>(`${group} input:checked`)?.value;
+  on('#theme', 'change', () => {
+    const theme = chosen('#theme');
+    applyTheme(theme === 'light' || theme === 'dark' ? theme : null, true);
+    sync();
+  });
+  on('#lang', 'change', () => host.setLanguage(chosen('#lang') as Language));
+  on('#offline-mode', 'click', () => host.toggleOfflineMode());
+  on('#install', 'click', () => appState.install?.());
+  on('#check-update', 'click', () => appState.check?.());
+  on('#delete-history', 'click', () => void host.deleteHistory());
+  on('#signout-confirm', 'click', () => void host.signOut(find<HTMLInputElement>('#signout-delete')?.checked ?? false));
+  on('#devices-retry', 'click', () => void drawDevices());
+  on('#save-chats', 'click', async () => {
+    const s = words();
+    const chats = (await host.store.list()).filter((t) => t.messages.length);
+    saveText(`shamwari-${new Date().toISOString().slice(0, 10)}`, chats.map((t) => chatText(t, s)).join(`\n${'-'.repeat(40)}\n\n`));
+  });
+}
+
+/** Show the page at an address, for example `settings/privacy`. An address that is not a page shows the first one. */
+export async function show(theHost: PagesHost, section: Section, rest = ''): Promise<void> {
+  host = theHost;
+  await (filled ??= fill().catch((e: unknown) => {
+    filled = null;
+    throw e;
+  }));
+  const root = panel(section);
+  const inside = root.contains(document.activeElement);
+  const wanted = rest ? `${section}/${rest}` : section;
+  const pages = [...root.querySelectorAll<HTMLElement>('[data-page]')];
+  const page = pages.find((p) => p.dataset.page === wanted) ?? pages[0]!;
+  const before = shown;
+  shown = page.dataset.page!;
+  pages.forEach((p) => (p.hidden = p !== page));
+  const erase = find<HTMLInputElement>('#signout-delete');
+  if (erase && shown === 'settings/sign-out') erase.checked = false; // keeping the messages is the default, every time
+  sync();
+  if (shown === 'settings/devices') void drawDevices();
+  if (before === shown && inside) return; // the browser tells of one step back twice (popstate, then hashchange)
+  if (before !== shown) root.scrollTop = 0;
+  // Focus follows: onto the title of a page a row opened, back onto that row, onto the tab, or onto the page's own title.
+  const title = page.querySelector<HTMLElement>('[data-slot="profile-section"] > h2');
+  const row = page.querySelector<HTMLElement>(`a[data-slot="mzizi-settings-row"][href="#${before}"]`);
+  const tab = inside ? page.querySelector<HTMLElement>('[data-slot="profile-tab"][aria-current]') : null;
+  (title ?? row ?? tab ?? root.querySelector<HTMLElement>('h1'))?.focus({ preventScroll: !row });
+}
+
+/** Load it all ahead of time, so the first opening is at once and works offline. */
+export const prepare = (theHost: PagesHost): Promise<void> => {
+  host = theHost;
+  return (filled ??= fill().catch(() => {
+    filled = null;
+  }));
+};
+
+/** Draw what is set now, in the language chosen now. */
+export function sync(): void {
+  if (!host) return;
+  const s = words();
+  const lang = host.lang();
+  for (const root of [panel('profile'), panel('settings'), ...document.querySelectorAll<HTMLTemplateElement>('template[id^="device-"]')].map((r) => (r instanceof HTMLTemplateElement ? r.content : r))) {
+    applyStrings(root, lang);
+    root.querySelectorAll<HTMLElement>('[data-t]').forEach((el) => (el.textContent = lookup(s, el.dataset.t!)));
+    root.querySelectorAll<HTMLElement>('[data-t-attr]').forEach((el) => {
+      const [attr, key] = el.dataset.tAttr!.split(':') as [string, string];
+      el.setAttribute(attr, lookup(s, key));
+    });
+  }
+  const theme = savedTheme() ?? 'device';
+  setLine('#settings/theme', s[theme]);
+  all('input[name="theme"]').forEach((i) => ((i as HTMLInputElement).checked = (i as HTMLInputElement).value === theme));
+  setLine('#settings/language', LANGUAGES[lang].label);
+  all('input[name="lang"]').forEach((i) => ((i as HTMLInputElement).checked = (i as HTMLInputElement).value === lang));
+
+  const off = host.offlineMode();
+  const state = off ? s.offlineModeOn : s.offlineModeOff;
+  setLine('#settings/offline', state);
+  const toggle = find('#offline-mode');
+  toggle?.setAttribute('aria-checked', String(off));
+  if (toggle) toggle.querySelector('.offline-state')!.textContent = state;
+
+  drawPerson();
+  drawApp();
+  void drawCounts();
+  if (host.canAsk() && !person.email && !person.name) void readPerson();
+}
+
+function drawApp(): void {
+  const s = words();
+  setLine('#settings/version', appState.version ?? '…');
+  const line = find('.version-line');
+  if (line) {
+    line.hidden = !appState.version;
+    line.querySelector('[data-current-version]')!.textContent = appState.version;
+  }
+  const check = find<HTMLButtonElement>('#check-update');
+  if (check) {
+    check.hidden = !appState.check;
+    check.disabled = appState.update === 'checking';
+  }
+  // Without a service worker there is no version to show and nothing to update.
+  const about = line?.closest<HTMLElement>('[data-slot="mzizi-settings-group"]');
+  if (about) about.hidden = !appState.version && !appState.check;
+  const status = find('#update-status');
+  const said = { checking: s.checkingUpdates, latest: s.upToDate, updating: s.updating, failed: s.updateFailed };
+  if (status) status.textContent = appState.update ? said[appState.update] : '';
+
+  const installed = matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
+  setLine('#settings/install', installed ? s.installed : s.installLine);
+  const offer = find('#install');
+  if (offer) offer.hidden = installed || !appState.install;
+  all('[data-install="done"]').forEach((p) => (p.hidden = !installed));
+  // How to do it by hand: only where the browser has no button of its own to offer.
+  all('[data-install="how"]').forEach((p) => (p.hidden = installed || !!appState.install));
+}
+
+async function drawCounts(): Promise<void> {
+  const s = words();
+  try {
+    const [chats, projects, artifacts] = await Promise.all([host.store.list(), host.store.projects(), host.store.artifacts()]);
+    const n = chats.filter((t) => t.messages.length).length;
+    setLine('#chat', String(n));
+    setLine('#projects', String(projects.length));
+    setLine('#artifacts', String(artifacts.length));
+    all('[data-fill="chats-here"]').forEach((p) => (p.textContent = n ? s.chatsSaved.replace('{n}', String(n)) : s.noChats));
+    const save = find<HTMLButtonElement>('#save-chats');
+    if (save) save.disabled = !n;
+  } catch {
+    /* the store could not be read: the chat itself says so */
+  }
+}
+
+// ---- the person ------------------------------------------------------------------------------------------------------
+
+/**
+ * The name and email come from the session Worker (GET /auth/me) and are kept in the page only, never in storage. When they
+ * cannot be read (offline, an older Worker) the card stays "Your profile": it never shows somebody else's name.
+ */
+function drawPerson(): void {
+  const s = words();
+  const known = person.name || person.email;
+  for (const section of ['profile', 'settings'] as const) {
+    const card = panel(section).querySelector<HTMLElement>('[data-slot="mzizi-profile-card"]');
+    if (!card) continue;
+    if (section === 'profile') {
+      card.setAttribute('aria-label', s.yourProfile);
+      card.querySelector('h1')!.textContent = known || s.yourProfile;
+    }
+    const photo = card.querySelector<HTMLElement>('[data-slot="profile-photo"]')!;
+    photo.querySelector('span')?.remove();
+    const icon = photo.querySelector('svg');
+    if (icon) icon.style.display = known ? 'none' : '';
+    if (known) {
+      const initials = document.createElement('span');
+      initials.setAttribute('aria-hidden', 'true');
+      initials.textContent = profileInitials(known);
+      photo.append(initials);
+    }
+    // The second line: the email under a name, or the person under the word Settings.
+    const line = section === 'settings' ? known || s.yourProfile : person.name && person.email;
+    card.querySelector('[data-slot="profile-card-note"]')?.remove();
+    if (line) {
+      const note = document.createElement('p');
+      note.dataset.slot = 'profile-card-note';
+      note.textContent = line;
+      card.querySelector('[data-slot="profile-card-text"]')!.append(note);
+    }
+  }
+  all('[data-fill="name"]').forEach((el) => (el.textContent = person.name || s.notKnown));
+  all('[data-fill="email"]').forEach((el) => (el.textContent = person.email || s.notKnown));
+}
+
+async function readPerson(): Promise<void> {
+  const mine = ++asked;
+  try {
+    const res = await fetch('/auth/me', { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } });
+    if (!res.ok) return;
+    const body = (await res.json()) as { name?: unknown; email?: unknown } | null;
+    if (mine !== asked) return;
+    const text = (v: unknown) => (typeof v === 'string' ? cleanName(v) : '');
+    person = { name: text(body?.name), email: text(body?.email) };
+    drawPerson();
+  } catch {
+    /* offline: what the card already shows stays */
+  }
+}
+
+/** Nobody is known: after a sign-out, or when another person's chats are opened. An answer still on its way is dropped. */
+export function forget(): void {
+  asked += 1;
+  person = { name: '', email: '' };
+  find('#devices')?.replaceChildren();
+  if (host) drawPerson();
+}
+
+// ---- where they are signed in ----------------------------------------------------------------------------------------
+
+async function drawDevices(said = ''): Promise<void> {
+  const list = find('#devices');
+  const note = find('#devices-note');
+  if (!list || !note) return;
+  const tell = (text: string, retry = false) => {
+    note.hidden = !text;
+    note.querySelector('p')!.textContent = text;
+    find('#devices-retry')!.hidden = !retry;
+  };
+  const s = words();
+  if (!host.canAsk()) {
+    list.replaceChildren();
+    return tell(s.devicesOffline, true);
+  }
+  const mine = asked;
+  try {
+    await host.renew(); // the list needs a sign-in that has not lapsed
+    const res = await fetch('/auth/devices', { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } });
+    if (!res.ok) throw new Error(String(res.status));
+    const { devices } = (await res.json()) as { devices: Device[] };
+    if (mine !== asked) return; // signed out meanwhile
+    list.replaceChildren(...devices.map(deviceRow));
+    tell(said);
+  } catch {
+    if (mine !== asked) return;
+    list.replaceChildren();
+    tell(s.devicesFailed, true);
+  }
+}
+
+function deviceRow(d: Device): HTMLElement {
+  const s = words();
+  const from = document.querySelector<HTMLTemplateElement>(d.form === 'desktop' ? '#device-desktop' : '#device-phone')!;
+  const row = from.content.firstElementChild!.cloneNode(true) as HTMLElement;
+  const name = d.browser && d.os ? s.browserOnSystem.replace('{browser}', d.browser).replace('{os}', d.os) : (d.browser ?? d.os ?? s.unknownDevice);
+  const when = new Date(d.lastActiveAt);
+  row.setAttribute('aria-label', name);
+  row.querySelector('[data-slot="settings-row-label"]')!.textContent = name;
+  row.querySelector('[data-slot="settings-row-description"]')!.textContent = d.current
+    ? s.thisDevice
+    : Number.isNaN(when.getTime()) ? '' : s.lastActive.replace('{when}', when.toLocaleString(host.lang(), { dateStyle: 'medium', timeStyle: 'short' }));
+  const out = row.querySelector('button')!;
+  if (d.current) {
+    out.parentElement!.remove(); // this one leaves through Sign out, which also asks about the messages
+    return row;
+  }
+  out.setAttribute('aria-label', s.signOutOf.replace('{device}', name));
+  out.addEventListener('click', async () => {
+    out.disabled = true;
+    const ok = await fetch('/auth/devices', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ end: d.id }),
+    }).then((r) => r.status === 204 || r.status === 404, () => false); // 404: it had already gone
+    await drawDevices(ok ? words().deviceEnded : words().deviceNotEnded);
+  });
+  return row;
+}

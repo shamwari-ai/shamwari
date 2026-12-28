@@ -23,7 +23,7 @@ import {
 } from './render';
 import { contextFor, newId, openSwitchableStore, titleOf, type Artifact, type Project, type StoredMessage, type Thread } from './store';
 import { LANGUAGES, isLanguage, loadStrings } from './strings';
-import type { AskErrorKind, Scope } from './types';
+import type { Language, AskErrorKind, Scope } from './types';
 import { tasksForProject } from './task';
 import { setBusy } from './busy';
 import { applyTheme } from './theme';
@@ -400,57 +400,46 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
 
   /** Close the chats drawer (a popover below 64rem) and the account menu: after an action they must not stay over the page. */
   const closeDrawer = () => (document.getElementById('chat-sidebar') as (HTMLElement & { hidePopover?: () => void }) | null)?.hidePopover?.();
-  const settingsDialog = document.getElementById('settings-dialog') as HTMLDialogElement;
-  const closeAccount = () => {
-    if (settingsDialog.open) settingsDialog.close();
-  };
-  // Settings is a modal: the drawer closes first, so nothing is left under it. Esc, the close button and a tap on the dim edge close it.
-  // The shared profile card's look and values come in their own file, fetched once the chat is up, so the first load stays small.
-  let profileCode: Promise<typeof import('./profile') | null> | null = null;
-  const loadProfile = () =>
-    (profileCode ??= import('./profile').catch(() => {
-      profileCode = null; // no network: Settings still works, and the next opening tries again
+  // The Profile and Settings pages, their look and their markup come in one lazy part (pages.ts), fetched once the chat is up.
+  let pagesCode: Promise<typeof import('./pages') | null> | null = null;
+  const loadPages = () =>
+    (pagesCode ??= import('./pages').catch(() => {
+      pagesCode = null; // no network: the next opening tries again
       return null;
     }));
-  const openSettings = () => {
-    closeDrawer();
-    settingsDialog.showModal(); // at once: the card is hidden until its look is here, and nothing waits for it
-    void loadProfile();
+  const pagesHost = {
+    strings,
+    lang: () => lang,
+    store,
     // Offline mode makes no request at all.
-    if (auth.kind === 'mukoko' && auth.signedIn() && navigator.onLine && !offlineMode) void loadProfile().then((p) => p?.showProfile(strings().yourProfile));
+    canAsk: () => auth.kind === 'mukoko' && auth.signedIn() && navigator.onLine && !offlineMode,
+    renew: () => auth.ensureKey(),
+    offlineMode: () => offlineMode,
+    toggleOfflineMode: () => toggleOfflineMode(),
+    setLanguage: (next: Language) => void setLanguage(next),
+    deleteHistory: () => deleteHistory(),
+    signOut: (alsoDelete: boolean) => signOut(alsoDelete),
   };
+  const showPage = async (name: 'profile' | 'settings', page?: string) => {
+    const failed = document.querySelector<HTMLElement>(`#${name}-page > [data-page-failed]`);
+    if (failed) {
+      failed.hidden = true;
+      failed.querySelector('button')!.onclick = () => void showPage(name, page);
+    }
+    try {
+      const code = await loadPages();
+      if (!code) throw new Error('chat: the pages did not load');
+      await code.show(pagesHost, name, page);
+    } catch {
+      if (failed) failed.hidden = false;
+    }
+  };
+  /** What a page shows has changed: the language, offline mode, who is signed in. */
+  const syncPages = () => void pagesCode?.then((p) => p?.sync());
   /** Another person, or nobody: the name on the card goes at once. */
-  const forgetProfile = () => void profileCode?.then((p) => p?.clearProfile(strings().yourProfile));
-  // The shared parts carry English titles; name them in the chosen language.
-  settingsDialog.querySelectorAll<HTMLElement>('[data-group-title]').forEach((el) => {
-    const group = el.closest('[data-slot="mzizi-settings-group"]');
-    const key = el.dataset.groupTitle!;
-    group?.setAttribute('data-i18n-attr', `aria-label:${key}`);
-    group?.querySelector('[data-slot="settings-group-title"]')?.setAttribute('data-i18n', key);
-  });
-  const profileCard = settingsDialog.querySelector('[data-slot="mzizi-profile-card"]');
-  profileCard?.setAttribute('data-i18n-attr', 'aria-label:yourProfile');
-  profileCard?.querySelector('h1')?.setAttribute('data-i18n', 'yourProfile');
-  document.getElementById('open-settings')?.addEventListener('click', openSettings);
-  // The badge in the top bar (shown only while offline mode is on) opens Settings, where the switch is.
-  document.getElementById('offline-badge')?.addEventListener('click', openSettings);
-  document.getElementById('settings-close')?.addEventListener('click', () => settingsDialog.close());
-  // A tap on the dim edge closes it: the dialog element itself is only the area outside its box. A drag that began inside
-  // (selecting text, a select list) and ended out there must not close it, so the press has to start on the edge too.
-  let pressedOutside = false;
-  settingsDialog.addEventListener('pointerdown', (e) => {
-    pressedOutside = e.target === settingsDialog;
-  });
-  settingsDialog.addEventListener('click', (e) => {
-    if (e.target === settingsDialog && pressedOutside) settingsDialog.close();
-  });
-  settingsDialog.addEventListener('close', () => {
-    // The button that opened it sat in a drawer that has closed; focus goes to the chat box rather than nowhere.
-    setTimeout(() => {
-      const at = document.activeElement as HTMLElement | null;
-      if (!at || at === document.body || !at.checkVisibility()) document.getElementById('q')?.focus();
-    }, 0); // after the browser has put focus back where it was
-  });
+  const forgetProfile = () => void pagesCode?.then((p) => p?.forget());
+  // The badge in the top bar (shown only while offline mode is on) opens the page with the switch.
+  document.getElementById('offline-badge')?.addEventListener('click', () => showSection('settings', true, 'offline'));
   /** The reveal drawer keeps the same top toggle reachable; the remaining page controls are inert. */
   const drawer = document.getElementById('chat-sidebar') as HTMLElement | null;
   const drawerToggle = document.querySelector<HTMLElement>('[data-slot="app-topbar"] > button[popovertarget]');
@@ -520,12 +509,14 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   };
 
   // ---- the drawer's sections: Chat, Projects, Artifacts, Plugins ------------------------------------------
-  type Section = 'chat' | 'projects' | 'tasks' | 'artifacts' | 'plugins';
+  type Section = 'chat' | 'projects' | 'tasks' | 'artifacts' | 'plugins' | 'profile' | 'settings';
   let pluginsLoaded = false;
-  const showSection = (name: Section, updateHistory = true, taskId?: string) => {
-    if (updateHistory && (name !== 'chat' || /^#(?:projects|artifacts|plugins|tasks(?:\/.*)?)$/.test(location.hash))) {
+  /** `item` is a task's id, or one page of Profile or Settings. */
+  const showSection = (name: Section, updateHistory = true, item?: string) => {
+    const own = name === 'profile' || name === 'settings';
+    if (updateHistory && (name !== 'chat' || /^#(?:projects|artifacts|plugins|(?:tasks|profile|settings)(?:\/.*)?)$/.test(location.hash))) {
       const url = new URL(location.href);
-      url.hash = name === 'chat' ? '' : taskId && name === 'tasks' ? 'tasks/' + encodeURIComponent(taskId) : name;
+      url.hash = name === 'chat' ? '' : item && name === 'tasks' ? 'tasks/' + encodeURIComponent(item) : item && own ? `${name}/${item}` : name;
       if (url.href !== location.href) history.pushState(null, '', url);
     }
     document.querySelectorAll<HTMLElement>('main#main > [data-panel]').forEach((p) => (p.hidden = p.dataset.panel !== name));
@@ -542,7 +533,8 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       closeDrawer();
       document.getElementById(name + '-heading')?.focus({ preventScroll: true });
     }
-    if (name === 'tasks') void renderTasks(taskId);
+    if (own) void showPage(name, item);
+    if (name === 'tasks') void renderTasks(item);
     if (name === 'plugins' && !pluginsLoaded) {
       pluginsLoaded = true;
       // Loaded on first use: the chat's first load does not carry the tabs or the skill builder.
@@ -568,6 +560,10 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   }));
   const syncWorkspaceLocation = () => {
     const [name, id] = location.hash.slice(1).split('/', 2);
+    if (name === 'profile' || name === 'settings') {
+      showSection(name, false, id);
+      return;
+    }
     if (name === 'tasks') {
       let taskId: string | undefined;
       try { taskId = id ? decodeURIComponent(id) : undefined; } catch { /* invalid link */ }
@@ -587,13 +583,12 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   mobileNav?.setAttribute('data-i18n-attr', 'aria-label:sections');
   const mobileLabels = { chat: 'navChat', projects: 'projects', artifacts: 'artifacts', plugins: 'navPlugins', settings: 'settings' };
   mobileNav?.querySelectorAll<HTMLAnchorElement>('a[data-slot="bottom-nav-item"]').forEach((link) => {
-    const name = link.hash.slice(1).replace('settings-dialog', 'settings') as keyof typeof mobileLabels;
+    const name = link.hash.slice(1) as keyof typeof mobileLabels;
     link.querySelector('[data-slot="bottom-nav-label"]')?.setAttribute('data-i18n', mobileLabels[name]);
-    if (name !== 'chat' && name !== 'settings') link.setAttribute('aria-controls', name);
+    if (name !== 'chat') link.setAttribute('aria-controls', name);
     link.addEventListener('click', (event) => {
       event.preventDefault();
       input.blur();
-      if (name === 'settings') { $('#open-settings').click(); return; }
       if (name === 'artifacts') artifactProject = undefined;
       showSection(name);
       if (name === 'artifacts') void renderHistory();
@@ -1410,9 +1405,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   const authPanel = $('#auth');
   /** Back from a sign-in that failed: stop here and say so, do not send the person round the same loop again. */
   const cameBackFailed = new URLSearchParams(location.search).get('signin') === 'failed';
-  const syncAuth = () => {
-    $('#signout').hidden = !auth.signedIn();
-  };
+  const syncAuth = () => syncPages();
   /** Which whole screen is showing: the chat, or the sign-in. Never both, and never the chat with a prompt on it. */
   const HOP = 'shamwari.signin.hop';
   const setView = (view: 'app' | 'signin' | 'pending') => {
@@ -1458,10 +1451,9 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
 
   /**
    * Sign out. For a Mukoko account the messages STAY on this device by default (they are this person's, and are kept in
-   * their own store); a choice in the dialog also deletes them. Either way the screen leaves the chat at once, without
+   * their own store); a choice on the Sign out page also deletes them. Either way the screen leaves the chat at once, without
    * waiting on the network, and nothing of this person is left in memory for the next one.
    */
-  const signOutDialog = $<HTMLDialogElement>('#signout-dialog');
   async function finishSignOut(alsoDelete: boolean) {
     const ended = Promise.resolve(auth.signOut());
     // The screen leaves the chat FIRST, whatever happens to the storage below: a failure there must never leave the
@@ -1472,6 +1464,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     thread = fresh();
     rebuild();
     syncAuth();
+    showSection('chat'); // whoever signs in next starts in the chat, not on a Settings page
     showAuth();
     const note = $('#signin-note');
     note.textContent = alsoDelete ? strings().signedOutCleared : strings().signedOutKeptNote;
@@ -1486,24 +1479,13 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     await ended;
     syncAuth();
   }
-  $('#signout').addEventListener('click', async () => {
-    closeAccount();
-    if (auth.kind === 'mukoko') {
-      $<HTMLInputElement>('#signout-delete').checked = false; // keeping is the default, every time
-      signOutDialog.showModal();
-      return;
-    }
+  async function signOut(alsoDelete: boolean) {
+    if (auth.kind === 'mukoko') return finishSignOut(alsoDelete);
     // Developer-key mode: removing the key is all there is to it.
     await Promise.resolve(auth.signOut());
-    syncAuth();
+    showSection('chat');
     showAuth();
-  });
-  $('#signout-cancel').addEventListener('click', () => signOutDialog.close());
-  $('#signout-confirm').addEventListener('click', () => {
-    const alsoDelete = $<HTMLInputElement>('#signout-delete').checked;
-    signOutDialog.close();
-    void finishSignOut(alsoDelete);
-  });
+  }
   const mukokoBtn = $<HTMLButtonElement>('#mukoko-signin');
   if (auth.kind === 'mukoko') {
     // The session Worker sends a failed sign-in back here as /chat/?signin=failed. Say so kindly, and
@@ -1519,7 +1501,6 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     mukokoBtn.disabled = false;
     $('#mukoko-soon').hidden = true;
     mukokoBtn.removeAttribute('aria-describedby'); // it pointed at the "coming soon" text
-    $('#signout').dataset.i18n = 'signOut';
     mukokoBtn.addEventListener('click', async () => {
       $('#signin-failed').hidden = true; // a new try: the old failure is not still the news
       $('#signin-note').hidden = true;
@@ -1645,11 +1626,10 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     void ask(input.value);
   });
 
-  // One tap on the first-run line is the same as picking the radio in Settings: set it and let its handler do the rest.
+  // One tap on the first-run line is the same as choosing it in Settings.
   firstLang.querySelectorAll<HTMLButtonElement>('[data-first-lang]').forEach((b) =>
     b.addEventListener('click', () => {
-      langSelect.value = b.dataset.firstLang!;
-      langGroup.dispatchEvent(new Event('change', { bubbles: true }));
+      void setLanguage(b.dataset.firstLang as Language);
       input.focus();
     }),
   );
@@ -1755,39 +1735,29 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     void renderHistory();
   }
 
-  $('#delete-history').addEventListener('click', async () => {
-    if (!confirm(strings().deleteConfirm)) return;
-    closeAccount();
+  /** The Delete history page asks first (pages.ts). */
+  async function deleteHistory() {
     attach.clear();
     await deleteMessagesFromDevice();
+    showSection('chat');
     $('#toast').textContent = strings().deleted;
     input.focus();
-  });
+  }
 
-  // The language choice is a group of radio buttons. `langSelect.value` reads and sets which one is selected (it stands where the old select was).
-  const langGroup = $('#lang');
-  const langInputs = () => [...langGroup.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
-  const langSelect = {
-    get value() {
-      return langInputs().find((i) => i.checked)?.value ?? '';
-    },
-    set value(v: string) {
-      for (const i of langInputs()) i.checked = i.value === v;
-    },
-  };
-  langSelect.value = lang;
   // The first-run line (declared above, with its tap handlers): only until a language has been chosen (in it or in Settings) or a first question asked, and only on the empty screen.
   firstLang.hidden = hasSavedLanguage();
-  langGroup.addEventListener('change', async () => {
-    if (!isLanguage(langSelect.value)) return;
-    const next = langSelect.value;
+  let wantedLang = lang;
+  async function setLanguage(next: Language) {
+    if (!isLanguage(next)) return;
+    wantedLang = next;
     try {
       await loadStrings(next);
-      if (langSelect.value !== next) return; // a newer choice was made while this one loaded
+      if (wantedLang !== next) return; // a newer choice was made while this one loaded
     } catch {
-      if (langSelect.value !== next) return;
+      if (wantedLang !== next) return;
       // The words could not be fetched (no connection and not yet cached): stay in the language that is showing.
-      langSelect.value = lang;
+      wantedLang = lang;
+      syncPages();
       $('#toast').textContent = strings().languageUnavailable;
       return;
     }
@@ -1800,7 +1770,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     syncOfflineMode();
     rebuild();
     void renderHistory();
-  });
+  }
 
   // A round button above the composer takes the messages back to the end while they are scrolled up.
   const jump = $<HTMLButtonElement>('#jump-latest');
@@ -1858,18 +1828,14 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   });
 
   // ---- offline mode ---------------------------------------------------------------------------------------
-  const offlineSwitch = $<HTMLButtonElement>('#offline-mode');
   const syncOfflineMode = () => {
-    const s = strings();
-    offlineSwitch.setAttribute('aria-checked', String(offlineMode));
-    offlineSwitch.dataset.state = offlineMode ? 'on' : 'off';
-    offlineSwitch.querySelector('.offline-state')!.textContent = offlineMode ? s.offlineModeOn : s.offlineModeOff;
     $('#offline-mode-note').hidden = !offlineMode;
     $('#offline-badge').hidden = !offlineMode; // the top bar says so only while it is on
     document.documentElement.toggleAttribute('data-offline-mode', offlineMode);
     syncMode();
+    syncPages();
   };
-  offlineSwitch.addEventListener('click', () => {
+  function toggleOfflineMode() {
     offlineMode = !offlineMode;
     try {
       localStorage.setItem(OFFLINE_KEY, offlineMode ? '1' : '0');
@@ -1889,7 +1855,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     syncOfflineMode();
     rebuild(); // each kept question shows the state that matches the mode
     void renderHistory();
-  });
+  }
 
   // ---- the session list as a column (from 64rem): hidden and shown from the top bar, remembered on this device ------------
   const SIDE_KEY = 'shamwari.side';
@@ -1922,17 +1888,19 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     skillsOn: () => thread.skills ?? [],
     setSkillsOn,
     offlineMode: () => offlineMode,
-    openSection: (name: Section) => {
-      showSection(name);
+    toggleOfflineMode: () => toggleOfflineMode(),
+    signedIn: () => auth.signedIn(),
+    openSection: (name: Section, page?: string) => {
+      showSection(name, true, page);
       if (name !== 'chat') return;
       if (!matchMedia('(min-width: 64rem)').matches) (drawer as HTMLElement & { showPopover(): void } | null)?.showPopover();
       else if (document.documentElement.dataset.side === 'closed') sideToggle.click();
     },
-    setLanguage: (code: string) => {
-      langSelect.value = code;
-      langGroup.dispatchEvent(new Event('change', { bubbles: true }));
+    setLanguage: pagesHost.setLanguage,
+    setTheme: (theme: 'dark' | 'light' | null) => {
+      applyTheme(theme, true);
+      syncPages();
     },
-    setTheme: (theme: 'dark' | 'light' | null) => applyTheme(theme, true),
     say: (text: string) => ($('#toast').textContent = text),
     input,
   };
@@ -1967,7 +1935,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   document.documentElement.dataset.ready = 'true';
   const afterAuth = () => {
     document.documentElement.dataset.authReady = 'true';
-    if (navigator.onLine && !offlineMode) setTimeout(() => void loadProfile(), 1500); // after the chat itself, ready for Settings
+    if (navigator.onLine && !offlineMode) setTimeout(() => void loadPages().then((p) => (offlineMode ? undefined : p?.prepare(pagesHost))), 1500); // after the chat itself, ready for Settings
     void signals.opened();
     if (navigator.onLine && !offlineMode && hasQueued([thread, ...saved])) void flush();
   };

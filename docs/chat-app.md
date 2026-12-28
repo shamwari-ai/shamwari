@@ -110,17 +110,21 @@ Where the chat departs from the library, and why:
 - **One icon scale.** 16 px beside a note (`--icon-note`), 20 px beside words (`--icon`), 24 px alone in a bar
   (`--icon-bar`): the sizes in Mzizi's icon guide, which `@bundu/ui` does not ship as tokens yet. An icon never takes the
   size of the text beside it. `e2e/type-scale.spec.ts` reads every screen and fails on any other text or icon size.
-- **Settings is a native `<dialog>` opened from the account row, not Mzizi's `AccountMenu`.** It
-  opens on Mzizi's own profile card, the one every Mukoko app shows (`@bundu/ui/app/ProfileCard.astro`; `src/chat/profile.ts`
-  fills in the name and email from `GET /auth/me`), and its sections are Mzizi's `SettingsGroup`. The card's look, hexagons and
-  code are one lazy file, so they cost the first load about 0.5 KB. Profile photos and tabs are not here yet. The dialog is modal (focus held, Esc closes,
-  the page behind it is inert), full screen below 40rem with a pinned 49 px close button, a centred
-  box of at most 32rem above. Its markup is in the page, not a lazy chunk: the handlers it needs
-  (language, delete, install, sign out) are bound at start, and the markup is the same bytes the old
-  panel had. There is no Appearance section: the page follows the device's light or dark setting; the
-  command menu can set dark or light on this device (see below). Language is a radio group (all three in view, one tap each) and
-  the Offline mode switch lives here too; the top bar shows an Offline mode badge only while it is on, and the
-  badge opens Settings.
+- **Profile and Settings are pages, and each thing they list has its own page.** They are two panels of the chat page
+  (`#profile`, `#settings`), and the page inside is the rest of the address: `#profile/details`, `#settings/privacy`,
+  `#settings/theme` and so on, so Back, a reload and a link all work and an answer in progress carries on. They are
+  Mzizi's own profile card, tabs, groups and rows (`@bundu/ui/app/*`), the ones every Mukoko app shows. The markup is one
+  built piece, `/chat/pages/` (`app-src/pages/chat/pages/index.astro`), and `src/chat/pages.ts` fetches it, its look and
+  its words (`page-strings.ts`) when a page is first opened, or once the chat is idle; the service worker keeps it for
+  offline use. None of it is in the first load, and `check.mjs` gives it a budget of its own (12 KB gzipped). If it cannot
+  be loaded the page says so and offers Try again. A row is added only when Shamwari can really do the thing: there are no
+  alerts, interests or places here because nothing is behind them yet.
+  - Profile: You (your details, what is on this device), Apps (the other Mukoko apps).
+  - Settings, General: theme, language, offline mode, install, version and updates, the API, sign out. Privacy: save a copy
+    of every chat as one text file, delete history, what Shamwari keeps, the disclaimer. Devices (Mukoko sign-in only):
+    where the account is signed in, and a way to sign the others out (`/auth/devices`, `docs/chat-signin.md`).
+  - Delete history and Sign out ask on their own page, so no browser dialog opens. Signing out keeps the messages unless
+    the person ticks the box. The top bar shows an Offline mode badge only while it is on, and it opens that page.
 
 The Bundu floor (17 px body, 14 px minimum text, a 49 px hit region on every control, 7 px
 between controls, 14 px insets, 1.5 leading) is measured on the rendered page by the e2e
@@ -161,7 +165,7 @@ use `plainText()`, so the clipboard and a WhatsApp message get plain words. Refs
   the icon, a serif title, one plain line, two buttons. The update card says what
   happens to the person's chats; the version is in Settings. The install card is
   offered from the second visit and once only (`chat/install-card.ts`): "Later" or
-  an install ends it, and the button in Settings stays. On an iPhone it names the
+  an install ends it, and the Install page in Settings stays. On an iPhone it names the
   taps. An update takes its place, so there is never more than one card.
 - **Receipts** (answered, waiting to send, needs attention) hang off the top left
   corner of the question, outside its text, drawn with Mzizi's icons.
@@ -197,7 +201,7 @@ use `plainText()`, so the clipboard and a WhatsApp message get plain words. Refs
   **no message or answer text**; the app sends `X-Shamwari-Channel: pwa` and the
   gateway then writes no `conversations` document (so nothing is trainable),
   only the usage event (request id, scope, model, token counts, path, time).
-  Built in #125. One exception is disclosed in the app's Settings: so a retry is
+  Built in #125. One exception is disclosed in the app (Settings, Privacy, What Shamwari keeps): so a retry is
   never charged twice, the idempotent-replay path holds the answer in KV for up to
   10 minutes and then deletes it. The footer says exactly this and nothing more.
   Until #125 is deployed the older gateway still stores the conversation, so
@@ -316,8 +320,8 @@ Developer keys for the mock: `sk_shamwari_mock_ok` answers; `_402`, `_403`,
 - **Density is Mzizi's.** `@bundu/ui` 0.14.0: the hit region is 49px always (`--target-floor`); controls are DRAWN at
   `--size-control-sm`, which is 32px on a desktop with a mouse (64rem up, fine pointer, hover, no touch) and 49px everywhere else. The
   drawer's rows (sections, foot rows, chat titles) use that token, a 14px label, a flat look (no border or fill at rest, a soft
-  fill on hover, a stronger one and a marker on the open section) and 7px between rows. The foot rows (Use the API, Disclaimer and
-  privacy, Settings) are text only, no icons. Tests: `e2e-desktop/density.spec.ts` (32px, flat, no icons, no overlap, light and
+  fill on hover, a stronger one and a marker on the open section) and 7px between rows. The foot holds only the
+  account row, which opens Settings. Tests: `e2e-desktop/density.spec.ts` (32px, flat, no icons, no overlap, light and
   dark) and `e2e/density-touch.spec.ts` (49px on touch at any width).
 - **Owner's list (2026-11-12), each with a test:** labels never break inside a word (rows wrap at spaces only, the chip stays on one
   line, `e2e-desktop/density.spec.ts` at 1000, 1280 and 1440, light and dark); a fixed sidebar column of 17.5rem; the version line and
@@ -338,7 +342,7 @@ behaviour; the geometry tests moved with it. Screenshots (light and dark; 390, 1
   (Pinned, Recents) and, inside Recents, Today / Yesterday / Previous 7 days / Older; one line per chat, the title cut with an
   ellipsis and the time muted at the right (the hour today, the weekday this week, else the day and month); the open chat has a
   soft fill. Search opens a field and narrows the lists by title; Escape closes it. The account row is pinned at the bottom and opens
-  the Settings dialog (language and its draft note; delete history, Install, remove key; Disclaimer and privacy, Use the API, version). There is no version line, Install
+  the Settings page. There is no version line, Install
   pill or big button in the drawer itself.
 - **Page:** one centred column (46rem). The top bar is thin and shows the chat's title (it is the page's `h1`; with no messages it
   is the app name, for screen readers only). Replies are plain prose with a quiet row under them (Copy answer, Save answer); the

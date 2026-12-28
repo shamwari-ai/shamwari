@@ -7,7 +7,9 @@
  * Keyboard: Up and Down move, Enter runs, Escape closes (and leaves what was typed). Both lists are the WAI-ARIA listbox
  * pattern with aria-activedescendant, so focus stays in the field being typed in.
  */
-import { h, plainText } from './render';
+import { appState } from './app-state';
+import { chatText, saveText } from './chat-text';
+import { h } from './render';
 import { LANGUAGES, type Strings } from './strings';
 import type { Store, Thread } from './store';
 import type { Language } from './types';
@@ -20,7 +22,9 @@ export interface CommandHost {
   setSkillsOn(ids: string[]): Promise<void>;
   offlineMode(): boolean;
   /** Open a section of the session list (opening the slide-over on a phone). */
-  openSection(name: 'chat' | 'projects' | 'artifacts' | 'plugins'): void;
+  openSection(name: 'chat' | 'projects' | 'artifacts' | 'plugins' | 'profile' | 'settings', page?: string): void;
+  toggleOfflineMode(): void;
+  signedIn(): boolean;
   setLanguage(lang: Language): void;
   setTheme(theme: 'dark' | 'light' | null): void;
   say(text: string): void;
@@ -34,10 +38,6 @@ interface Command {
 }
 
 const el = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel);
-const shown = (sel: string) => {
-  const b = el(sel);
-  return !!b && !b.hidden;
-};
 const press = (sel: string) => () => el(sel)?.click();
 
 /** Every command that applies right now. `only: 'skills'` is the list the mode chip opens. */
@@ -89,7 +89,7 @@ export async function commandsFor(host: CommandHost, only?: 'skills'): Promise<C
       { label: s.deleteChat, run: press('#delete-chat') },
     );
   }
-  out.push({ label: s.offlineMode, hint: host.offlineMode() ? s.offlineModeOn : s.offlineModeOff, run: press('#offline-mode') });
+  out.push({ label: s.offlineMode, hint: host.offlineMode() ? s.offlineModeOn : s.offlineModeOff, run: () => host.toggleOfflineMode() });
   for (const [code, { label }] of Object.entries(LANGUAGES)) out.push({ label, hint: s.language, run: () => host.setLanguage(code as Language) });
   out.push(
     { label: s.themeDark, run: () => host.setTheme('dark') },
@@ -97,29 +97,18 @@ export async function commandsFor(host: CommandHost, only?: 'skills'): Promise<C
     { label: s.themeDevice, run: () => host.setTheme(null) },
   );
   if (matchMedia('(min-width: 64rem)').matches) out.push({ label: s.collapseChats, run: press('#side-toggle') });
-  out.push({ label: s.settings, run: press('#open-settings') });
-  if (shown('#install')) out.push({ label: s.install, run: press('#install') });
-  if (shown('#signout')) out.push({ label: el('#signout')!.textContent ?? s.signOut, run: press('#signout') });
+  const mukoko = document.documentElement.dataset.auth === 'mukoko';
+  out.push({ label: s.settings, run: () => host.openSection('settings') });
+  if (mukoko) out.push({ label: s.yourProfile, run: () => host.openSection('profile') });
+  if (appState.install) out.push({ label: s.install, run: appState.install });
+  if (host.signedIn()) out.push({ label: mukoko ? s.signOut : s.authDevClear, run: () => host.openSection('settings', 'sign-out') });
   out.push({ label: s.disclaimerLink, run: () => location.assign('/chat/disclaimer/') });
   return out;
 }
 
-/** The open chat as plain words in a text file, saved from this device. Nothing is sent anywhere. */
-function exportChat(th: Thread, s: Strings) {
-  const lines = [th.title || s.appName, ''];
-  for (const m of th.messages) {
-    lines.push(`${m.role === 'user' ? s.you : s.shamwari}:`, m.role === 'user' ? m.text : plainText(m.text));
-    for (const c of m.answer?.citations ?? []) lines.push(`- ${c.heading ? `${c.heading}, ${c.title}` : c.title}${c.url ? ` (${c.url})` : ''}`);
-    lines.push('');
-  }
-  const url = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/plain' }));
-  const name = `${(th.title || 'shamwari').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 60) || 'shamwari'}.txt`;
-  const a = h('a', { href: url, download: name });
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
-}
+/** The open chat as a text file, saved from this device. */
+const exportChat = (th: Thread, s: Strings) =>
+  saveText((th.title || 'shamwari').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 60) || 'shamwari', chatText(th, s));
 
 /** A listbox of commands, narrowed by a query, with one active option. */
 class List {

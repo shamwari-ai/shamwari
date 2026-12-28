@@ -23,7 +23,7 @@ export const iconsOnScreen = (page: Page) =>
   page.evaluate(() => {
     const found: Record<string, string> = {};
     for (const el of document.querySelectorAll('svg[data-slot="icon"]')) {
-      if (!el.checkVisibility({ visibilityProperty: true })) continue;
+      if (!el.checkVisibility({ visibilityProperty: true }) || el.closest('[data-slot="profile-photo"]')) continue;
       const near = el.closest('[id], button, summary, article');
       found[getComputedStyle(el).inlineSize] ??= near ? near.id || near.className || near.tagName : 'icon';
     }

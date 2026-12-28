@@ -72,9 +72,15 @@ if (TARGET === 'marketing' && pages.length < 4) fail.push(`expected at least 4 b
 // now only redirects there). The marketing site is https://www.shamwari.ai (shamwari-site).
 const MARKETING_ORIGIN = 'https://www.shamwari.ai';
 const APP_ORIGIN = 'https://shamwari.ai';
+// Not a page of its own but a piece of the chat page, fetched when Profile or Settings is first opened (src/chat/pages.ts): it has
+// no head, its links point into the chat page, and it has its own budget (gzipped) because it is outside the first load.
+const isPiece = (p) => p.endsWith('/chat/pages/index.html');
+const gz = (file) => gzipSync(readFileSync(file)).length;
+const CHAT_PAGES_BUDGET = 12 * 1024;
 // Every built page names an icon (a browser also asks for /favicon.ico by default), and the files they name exist.
 if (!files.includes(`${DIST}/favicon.ico`)) fail.push(`${DIST}/favicon.ico is missing (browsers and iPad Safari request it by default)`);
 for (const p of pages) {
+  if (isPiece(p)) continue;
   const html = readFileSync(p, 'utf8');
   for (const [what, re] of [['an icon link', /<link[^>]+rel="icon"[^>]+href="\/favicon\.ico"/], ['a png icon link', /<link[^>]+rel="icon"[^>]+href="\/favicon\.png"/], ['an apple-touch-icon link', /<link[^>]+rel="apple-touch-icon"/]]) {
     if (!re.test(html)) fail.push(`${p.slice(DIST.length)} has no ${what}`);
@@ -88,8 +94,8 @@ if (TARGET === 'marketing') {
 }
 if (TARGET === 'app') {
   for (const p of pages) {
-    // The chat, and its disclaimer and privacy page (no script, no marketing).
-    if (!p.endsWith('/chat/index.html') && !p.endsWith('/chat/disclaimer/index.html')) fail.push(`app build contains a page that is not the chat: ${p.slice(DIST.length)}`);
+    // The chat, its Profile and Settings pages, and its disclaimer and privacy page (no script, no marketing).
+    if (!isPiece(p) && !p.endsWith('/chat/index.html') && !p.endsWith('/chat/disclaimer/index.html')) fail.push(`app build contains a page that is not the chat: ${p.slice(DIST.length)}`);
   }
   if (!pages.some((p) => p.endsWith('/chat/index.html'))) fail.push('app build has no /chat/ page');
   // The old address /lite/ only redirects (worker/index.ts). The one file the build still puts there is the retiring service
@@ -206,7 +212,8 @@ const chatScripts = new Set();
 for (const page of pages) {
   const html = readFileSync(page, 'utf8');
   const where = page.replace(new RegExp(`^${DIST}/`), '') || 'index.html';
-  biggest = Math.max(biggest, Buffer.byteLength(html, 'utf8'));
+  if (!isPiece(page)) biggest = Math.max(biggest, Buffer.byteLength(html, 'utf8'));
+  else if (gz(page) > CHAT_PAGES_BUDGET) fail.push(`${where} is ${gz(page)} B gzipped, over the ${CHAT_PAGES_BUDGET} B budget`);
 
   // Canonical and social URLs belong to this Worker's own origin, so a search
   // engine never sees the app under www or the marketing pages on the apex.
@@ -226,6 +233,12 @@ for (const page of pages) {
     if (!routes.has(norm)) fail.push(`${where}: dead link ${href}`);
   }
   const ids = new Set([...html.matchAll(/id="([^"]+)"/g)].map((m) => m[1]));
+  if (isPiece(page)) {
+    // Its addresses are its own pages (data-page) and the panels of the chat page around it.
+    for (const [, id] of html.matchAll(/data-page="([^"]+)"/g)) ids.add(id);
+    for (const [, id] of readFileSync(page.replace('/pages/', '/'), 'utf8').matchAll(/(?:id|data-panel)="([^"]+)"/g)) ids.add(id);
+    ids.add('chat'); // the address of the chat itself (app.ts showSection)
+  }
   for (const [, id] of html.matchAll(/href="#([^"]+)"/g)) {
     if (!ids.has(id)) fail.push(`${where}: dead anchor #${id}`);
   }
@@ -332,7 +345,6 @@ for (const page of pages) {
 const CHAT_JS_BUDGET = 100 * 1024;
 const CHAT_CSS_BUDGET = 30 * 1024;
 const CHAT_FIRST_LOAD_BUDGET = 50 * 1024;
-const gz = (file) => gzipSync(readFileSync(file)).length;
 const CHAT_FONT_BUDGET = 70 * 1024; // woff2, already compressed; fetched after load, never on 2G or with data saving on
 const closure = new Set();
 const visit = (src) => {

@@ -27,13 +27,41 @@ export async function ask(page: Page, text: string) {
   await page.locator('#send').click();
 }
 
-/** Open Settings (language, delete history, sign out): in the drawer's foot, so the drawer opens first. */
-export async function openAccount(page: Page) {
-  if (await page.locator('#settings-dialog[open]').count()) return;
-  const open = await page.locator('#chat-sidebar').evaluate((el) => el.matches(':popover-open'));
-  if (!open) await openChats(page);
+/**
+ * Open the Settings page: its row is in the drawer's foot, so the drawer opens first. `item` is a row to follow from there, for
+ * example `language` or `offline` (the part after `#settings/`).
+ */
+export async function openAccount(page: Page, item?: string) {
+  if (!(await page.locator('#settings-page [data-page="settings"]:visible').count())) await openSettingsPage(page);
+  if (!item) return;
+  await page.locator(`#settings-page [data-page]:visible a[href="#settings/${item}"]`).click();
+  await expect(page.locator(`#settings-page [data-page="settings/${item}"]`)).toBeVisible();
+}
+
+/** Open Settings at its Privacy tab, then a row there (`delete-history`, `save-chats`, `kept`). */
+export async function openPrivacy(page: Page, item?: string) {
+  await openAccount(page);
+  await page.locator('#settings-page [data-page="settings"] [data-slot="profile-tab"][href="#settings/privacy"]').click();
+  await expect(page.locator('#settings-page [data-page="settings/privacy"]')).toBeVisible();
+  if (!item) return;
+  await page.locator(`#settings-page [data-page="settings/privacy"] a[href="#settings/${item}"]`).click();
+  await expect(page.locator(`#settings-page [data-page="settings/${item}"]`)).toBeVisible();
+}
+
+/** From Profile or Settings back to the chat, by the button that is on screen: the dock on a phone, the sidebar on a desktop. */
+export async function backToChat(page: Page) {
+  const wide = await page.evaluate(() => matchMedia('(min-width: 64rem)').matches);
+  await page.locator(wide ? '.side-primary [data-section="chat"]' : 'main ~ nav a[href="#chat"], [data-slot="bottom-nav"] a[href="#chat"]').first().click();
+  await expect(page.locator('#thread')).toBeVisible();
+}
+
+async function openSettingsPage(page: Page) {
+  const wide = await page.evaluate(() => matchMedia('(min-width: 64rem)').matches); // the sidebar is a column: no drawer to open
+  if (!wide && !(await page.locator('#chat-sidebar').evaluate((el) => el.matches(':popover-open')))) await openChats(page);
   await page.locator('#open-settings').click();
-  await expect(page.locator('#settings-dialog')).toBeVisible();
+  await expect(page.locator('#settings-page [data-page="settings"]')).toBeVisible();
+  // On a phone choosing a section closes the drawer: wait until it has left, so what a test measures is where it will stay.
+  if (!wide) await closeChats(page);
 }
 
 /** Reveal the new-project form in the drawer and make a project. */
@@ -190,6 +218,14 @@ export async function underTheFloor(page: Page, opts: { minHit?: number; minBody
     // A control scrolled partly out of its column is only there where the column shows it: its neighbours are measured
     // from that visible part, not from the part hidden under the drawer's head. (Without this, a row scrolled so its
     // rectangle sits 6px under the head, mostly hidden, was reported as 6px from the head.)
+    // Mzizi's profile tabs and the rows of one settings card are one piece on purpose: a line between them, no gap (the pattern's own
+    // `mzizi-spacing-exempt`). Each is still held to the hit region above, and to never overlapping; only the gap is left out, and
+    // only between two of the same bar or card.
+    const joined = (a: Element, b: Element) => {
+      const piece = '[data-slot="profile-tab-list"], [data-slot="settings-group-card"][data-rows]';
+      const same = a.closest(piece);
+      return !!same && same === b.closest(piece) && [a, b].every((el) => el.matches('[data-slot="profile-tab"], [data-slot="mzizi-settings-row"]'));
+    };
     const shown = (el: Element) => {
       let r = el.getBoundingClientRect();
       let left = r.left, top = r.top, right = r.right, bottom = r.bottom;
@@ -216,7 +252,7 @@ export async function underTheFloor(page: Page, opts: { minHit?: number; minBody
         }
         // Neighbours side by side or one above the other: the gap along the axis where they do not overlap.
         const gap = Math.max(dx, dy);
-        if (gap >= 0 && gap < 6.9) out.push(`controls ${gap.toFixed(1)}px apart (floor 7px): ${label(a)} and ${label(b)}`);
+        if (gap >= 0 && gap < 6.9 && !joined(a, b)) out.push(`controls ${gap.toFixed(1)}px apart (floor 7px): ${label(a)} and ${label(b)}`);
       }
     }
 
@@ -268,7 +304,7 @@ export async function underTheFloor(page: Page, opts: { minHit?: number; minBody
     };
     for (const a of document.querySelectorAll<HTMLElement>('main *, [data-slot="app-sidebar"] *, body > *')) {
       const b = a.nextElementSibling as HTMLElement | null;
-      if (!b || !flow(a) || !flow(b) || !onTop(a) || !onTop(b)) continue;
+      if (!b || !flow(a) || !flow(b) || !onTop(a) || !onTop(b) || joined(a, b)) continue;
       const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
       const across = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left);
       // Padding on a plain block (no fill, no border) is space between its content and the next block's.

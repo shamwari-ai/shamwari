@@ -15,6 +15,8 @@
  *   GET  /callback      AuthKit returns here; checks state, sets the session cookie, 302 /
  *   GET  /auth/token    {access_token, expires_at}, no-store; 401 = the session is over
  *   GET  /auth/me       {name, email} of the person signed in, for the profile card, no-store; 401 = no session
+ *   GET  /auth/devices  {devices}: where this person is signed in (device.ts), no-store; 401 = no live session
+ *   POST /auth/devices  {end: id} signs one of their own OTHER devices out, 204
  *   POST /auth/logout   revokes the session, clears the cookies, 204
  * The old /lite/ sign-in addresses live on for a release so open tabs and installed PWAs keep working: /lite/auth/login,
  * /lite/callback and /lite/auth/logout redirect to the root routes (legacyRedirect), and /lite/auth/token is answered
@@ -29,6 +31,8 @@
  *  - The token response is `no-store`, `Vary: Cookie`, and refused to cross-site callers.
  *  - Refreshes for one session are serialised (the refresh token is single-use).
  */
+
+import { devicesOf, type SignedInSession } from './device';
 
 export type CheckResult =
   | { status: 'valid'; accessToken: string; sid: string }
@@ -56,6 +60,10 @@ export interface AuthKitPort {
   check(sealed: string): Promise<CheckResult>;
   /** The person the sealed cookie names. Read from the cookie: no WorkOS call. */
   person(sealed: string): Promise<Person | null>;
+  /** Every live session of this person. Throws when WorkOS cannot say. */
+  sessions(userId: string): Promise<SignedInSession[]>;
+  /** End one session, by its id. The caller has checked whose it is. */
+  endSession(id: string): Promise<void>;
   /** Revoke the WorkOS session. Best effort. */
   revoke(sealed: string): Promise<void>;
 }
@@ -88,8 +96,9 @@ export const AUTH_LOGIN = '/auth/login';
 export const AUTH_CALLBACK = '/callback';
 export const AUTH_TOKEN = '/auth/token';
 export const AUTH_ME = '/auth/me';
+export const AUTH_DEVICES = '/auth/devices';
 export const AUTH_LOGOUT = '/auth/logout';
-export const AUTH_ROUTES: readonly string[] = [AUTH_LOGIN, AUTH_CALLBACK, AUTH_TOKEN, AUTH_ME, AUTH_LOGOUT];
+export const AUTH_ROUTES: readonly string[] = [AUTH_LOGIN, AUTH_CALLBACK, AUTH_TOKEN, AUTH_ME, AUTH_DEVICES, AUTH_LOGOUT];
 /** Where a failed sign-in lands: the app, which says so and stays on its sign-in screen (the gate does not loop it). */
 export const SIGNIN_FAILED = '/chat/?signin=failed';
 /** The old addresses, kept for one release (see the header). */
@@ -328,6 +337,38 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
     const person = found.checked.status === 'unavailable' ? null : await deps.port.person(found.sealed);
     if (!person) return json(503, { error: 'unavailable' }, { Vary: 'Cookie', 'Retry-After': '5' });
     return json(200, { name: person.name, email: person.email }, { Vary: 'Cookie' });
+  }
+
+  if (path === AUTH_DEVICES) {
+    const ending = req.method === 'POST';
+    if (!ending && req.method !== 'GET') return json(405, { error: 'method_not_allowed' }, { Allow: 'GET, POST' });
+    if (crossSite(req)) return json(403, { error: 'cross_site' }, { Vary: 'Cookie' });
+    // A form on another site cannot send JSON, so this is a second lock beside SameSite and Sec-Fetch-Site.
+    if (ending && !/^application\/json\b/i.test(req.headers.get('Content-Type') ?? '')) return json(415, { error: 'json_only' }, { Vary: 'Cookie' });
+    const over = () => json(401, { error: 'signed_out' }, { Vary: 'Cookie' });
+    const later = () => json(503, { error: 'unavailable' }, { Vary: 'Cookie', 'Retry-After': '5' });
+    const checked = (await findSession(deps.port, req))?.checked;
+    if (checked?.status === 'unavailable') return later();
+    // A lapsed token is not renewed here (only /auth/token does that): the page renews first and asks again.
+    if (checked?.status !== 'valid') return over();
+    // Whose devices: always the person in the verified token, never anything the request says.
+    const userId = jwtClaims(checked.accessToken)?.sub;
+    if (typeof userId !== 'string' || !userId) return over();
+    try {
+      const sessions = await deps.port.sessions(userId);
+      // A device that was itself signed out still holds a token for a while. It may not look, and it may not sign others out.
+      if (!sessions.some((s) => s.id === checked.sid)) return over();
+      if (!ending) return json(200, { devices: devicesOf(sessions, checked.sid) }, { Vary: 'Cookie' });
+      const body = (await req.json().catch(() => null)) as { end?: unknown } | null;
+      // This device leaves through /auth/logout, which also clears its cookies.
+      if (body?.end === checked.sid) return json(409, { error: 'this_device' }, { Vary: 'Cookie' });
+      const target = sessions.find((s) => s.id === body?.end);
+      if (!target) return json(404, { error: 'not_found' }, { Vary: 'Cookie' });
+      await deps.port.endSession(target.id);
+      return new Response(null, { status: 204, headers: { ...base, Vary: 'Cookie' } });
+    } catch {
+      return later();
+    }
   }
 
   if (path === AUTH_LOGOUT) {

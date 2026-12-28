@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ask, closeChats, openAccount, openChat, openChats, openSection } from './helpers';
+import { ask, backToChat, closeChats, openAccount, openPrivacy, openChat, openChats, openSection } from './helpers';
 import { iconsOnScreen, sizesOnScreen } from './type-scale';
 
 test('one text scale (17px, 15px for notes) and one icon scale (16, 20, 24px) on every screen of a phone', async ({ page }) => {
@@ -16,10 +16,19 @@ test('one text scale (17px, 15px for notes) and one icon scale (16, 20, 24px) on
   await onScale('a formatted answer');
   await openChats(page);
   await onScale('the drawer');
+  await closeChats(page);
   await openAccount(page);
   await onScale('Settings');
-  await page.locator('#settings-close').click();
-  await closeChats(page);
+  for (const item of ['theme', 'language', 'version'] as const) {
+    await openAccount(page, item);
+    await onScale(`Settings, ${item}`);
+  }
+  await openPrivacy(page);
+  await onScale('Settings, privacy');
+  await page.evaluate(() => void (location.hash = '#profile'));
+  await expect(page.locator('#profile-page [data-page="profile"]')).toBeVisible();
+  await onScale('Profile');
+  await backToChat(page);
   for (const name of ['Projects', 'Artifacts', 'Plugins'] as const) {
     await openSection(page, name);
     await onScale(name);

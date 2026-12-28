@@ -37,5 +37,5 @@ test('the foot is an account card: an avatar, the label and a chevrons mark, ope
   await expect(card.locator('.avatar')).toBeVisible();
   await expect(card.locator('svg[data-icon="chevrons-up-down"]')).toBeVisible();
   await card.click();
-  await expect(page.locator('#settings-dialog')).toBeVisible();
+  await expect(page.locator('#settings-page [data-page="settings"]')).toBeVisible();
 });
