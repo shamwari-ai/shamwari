@@ -67,3 +67,15 @@ for (const theme of ['light', 'dark'] as const) {
     }
   });
 }
+
+test('chat controls and sidebar glyphs match the 24px Mzizi mobile nav', async ({ page }) => {
+  await openChat(page);
+  const size = async (selector: string) => page.locator(selector).first().evaluate((el) => {
+    const style = getComputedStyle(el);
+    return [style.width, style.height];
+  });
+  const navGlyph = await size('[data-slot="bottom-nav-item"] [data-slot="icon"]');
+  expect(navGlyph).toEqual(['24px', '24px']);
+  expect(await size('#plus .i')).toEqual(navGlyph);
+  expect(await size('.side-primary .side-icon')).toEqual(navGlyph);
+});

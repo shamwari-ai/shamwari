@@ -137,13 +137,11 @@ svg {
   border-radius: var(--radius-sm);
   background: var(--card);
 }
-.i {
-  width: 18px;
-  height: 18px;
-}
+/* Match the 24px glyph in Mzizi's shared mobile BottomNav. */
+.i,
 .side-icon {
-  width: 16px;
-  height: 16px;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
 }
 .down {
   transform: rotate(90deg);
