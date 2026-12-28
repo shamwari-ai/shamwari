@@ -1989,6 +1989,12 @@ main#main > [data-panel]:not([hidden]) {
   margin-inline: auto;
   padding: var(--inset-floor) var(--page-inset);
 }
+main#main > [data-panel] > * + * {
+  margin-block-start: var(--gap-floor);
+}
+[data-slot='app-main']:has(main#main > [data-panel]:not([hidden])) > [data-slot='mzizi-bottom-nav'] {
+  margin-block-start: var(--gap-floor);
+}
 main:has(> [data-panel]:not([hidden])) > :is(#thread, .dock),
 [data-slot='app-main']:has(main#main > [data-panel]:not([hidden])) .chat-head {
   display: none;
