@@ -5,9 +5,9 @@ const { showSkills } = Astro.props;
 const items: BottomNavItem[] = [
   { href: '#chat', label: en.navChat, icon: 'message', current: true },
   { href: '#projects', label: en.projects, icon: 'folder', current: false },
-  { href: '#artifacts', label: en.artifacts, icon: 'package', current: false },
+  { href: '#artifacts', label: en.artifacts, icon: 'files', current: false },
   showSkills
-    ? { href: '#plugins', label: en.navPlugins, icon: 'grid', current: false }
+    ? { href: '#plugins', label: en.navPlugins, icon: 'puzzle', current: false }
     : { href: '#settings', label: en.settings, icon: 'user', current: false },
 ];
 ---
