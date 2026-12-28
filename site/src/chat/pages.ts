@@ -10,20 +10,22 @@ import { LANGUAGES, type Strings } from './strings';
 import { applyTheme, savedTheme } from './theme';
 import type { Language } from './types';
 import { showUsage } from './usage';
+import { bindWork, isWork, refreshWork, showWork, WORK, type WorkHost } from './work';
 
 /**
- * The Profile and Settings pages, and a page for each thing they list. Loaded when one is first opened (or once the chat is
+ * Every page but the chat itself: Projects, Tasks, Artifacts and Plugins (drawn by work.ts), Profile and Settings (drawn here),
+ * and a page for each thing they list. Loaded when one is first opened (or once the chat is
  * idle), together with their markup (app-src/pages/chat/pages) and their look, so none of it is part of the first load.
  *
  * An address is the part after the #: `profile/details`, `settings/privacy`. Every link on these pages is an ordinary link to
  * one, so Back works, and app.ts calls `show` when the address changes. A chat that is being answered carries on meanwhile.
  */
-export interface PagesHost {
+export interface PagesHost extends Omit<WorkHost, 'store'> {
   /** The gateway, for the usage page. */
   apiBase: string;
   strings(): Strings;
   lang(): Language;
-  store: Pick<Store, 'list' | 'projects' | 'artifacts'>;
+  store: Pick<Store, 'list'> & WorkHost['store'];
   /** Signed in with a Mukoko account, connected, and not in offline mode: the only time anything here asks the network. */
   canAsk(): boolean;
   /** The sign-in, renewed if it has lapsed; null when it cannot be. */
@@ -35,7 +37,8 @@ export interface PagesHost {
   signOut(alsoDelete: boolean): Promise<void>;
 }
 
-type Section = 'profile' | 'settings';
+const SECTIONS = [...WORK, 'profile', 'settings'] as const;
+export type PageSection = (typeof SECTIONS)[number];
 type Words = Strings & PageStrings;
 interface Device {
   id: string;
@@ -55,7 +58,7 @@ let shown = '';
 let drawingUsage = '';
 let filled: Promise<void> | null = null;
 
-const panel = (name: Section) => document.querySelector<HTMLElement>(`main > [data-panel="${name}"]`)!;
+const panel = (name: PageSection) => document.querySelector<HTMLElement>(`main > [data-panel="${name}"]`)!;
 const find = <T extends HTMLElement>(sel: string) => document.querySelector<T>(`main > :is([data-panel="profile"], [data-panel="settings"]) ${sel}`);
 const all = (sel: string) => [panel('profile'), panel('settings')].flatMap((p) => [...p.querySelectorAll<HTMLElement>(sel)]);
 const words = (): Words => ({ ...host.strings(), ...PAGE_STRINGS[host.lang()] });
@@ -81,9 +84,10 @@ async function fill(): Promise<void> {
   }
   box.querySelectorAll<HTMLElement>('[data-page]').forEach((p) => (p.hidden = true));
   box.querySelectorAll('h1, [data-slot="profile-section"] > h2').forEach((el) => el.setAttribute('tabindex', '-1'));
-  parts.forEach((part) => panel(part.dataset.into as Section).replaceChildren(...part.childNodes));
+  parts.forEach((part) => panel(part.dataset.into as PageSection).replaceChildren(...part.childNodes));
   document.body.append(...box.querySelectorAll('template'));
   bind();
+  bindWork(host, words);
   onAppState(drawApp);
 }
 
@@ -110,7 +114,7 @@ function bind(): void {
 }
 
 /** Show the page at an address, for example `settings/privacy`. An address that is not a page shows the first one. */
-export async function show(theHost: PagesHost, section: Section, rest = ''): Promise<void> {
+export async function show(theHost: PagesHost, section: PageSection, rest = ''): Promise<void> {
   host = theHost;
   await (filled ??= fill().catch((e: unknown) => {
     filled = null;
@@ -120,10 +124,17 @@ export async function show(theHost: PagesHost, section: Section, rest = ''): Pro
   const inside = root.contains(document.activeElement);
   const wanted = rest ? `${section}/${rest}` : section;
   const pages = [...root.querySelectorAll<HTMLElement>('[data-page]')];
-  const page = pages.find((p) => p.dataset.page === wanted) ?? pages[0]!;
+  // `projects/*` is the page of any one project.
+  const page = pages.find((p) => p.dataset.page === wanted) ?? pages.find((p) => p.dataset.page!.endsWith('/*') && wanted.startsWith(p.dataset.page!.slice(0, -1))) ?? pages[0]!;
   const before = shown;
-  shown = page.dataset.page!;
+  shown = page.dataset.page!.endsWith('/*') ? wanted : page.dataset.page!;
+  const here = shown;
+  if (isWork(section)) {
+    await showWork(section, shown.slice(section.length + 1));
+    if (here !== shown) return; // another page was opened while this one was read
+  }
   pages.forEach((p) => (p.hidden = p !== page));
+  root.toggleAttribute('data-inside', !!page.querySelector('[data-slot="profile-section"]'));
   const erase = find<HTMLInputElement>('#signout-delete');
   if (erase && shown === 'settings/sign-out') erase.checked = false; // keeping the messages is the default, every time
   sync();
@@ -131,7 +142,7 @@ export async function show(theHost: PagesHost, section: Section, rest = ''): Pro
   if (shown === 'settings/devices') void drawDevices();
   if (before !== shown) root.scrollTop = 0;
   // Focus follows: onto the title of a page a row opened, back onto that row, onto the tab, or onto the page's own title.
-  const title = page.querySelector<HTMLElement>('[data-slot="profile-section"] > h2');
+  const title = (isWork(section) ? page.querySelector<HTMLElement>('form input') : null) ?? page.querySelector<HTMLElement>('[data-slot="profile-section"] > h2');
   const row = page.querySelector<HTMLElement>(`a[data-slot="mzizi-settings-row"][href="#${before}"]`);
   const tab = inside ? page.querySelector<HTMLElement>('[data-slot="profile-tab"][aria-current]') : null;
   (title ?? row ?? tab ?? root.querySelector<HTMLElement>('h1'))?.focus({ preventScroll: !row });
@@ -150,12 +161,14 @@ export function sync(): void {
   if (!host) return;
   const s = words();
   const lang = host.lang();
-  for (const root of [panel('profile'), panel('settings'), ...document.querySelectorAll<HTMLTemplateElement>('template[id^="device-"]')].map((r) => (r instanceof HTMLTemplateElement ? r.content : r))) {
+  for (const root of [...SECTIONS.map(panel), ...document.querySelectorAll<HTMLTemplateElement>('template[id^="device-"]')].map((r) => (r instanceof HTMLTemplateElement ? r.content : r))) {
     applyStrings(root, lang);
     root.querySelectorAll<HTMLElement>('[data-t]').forEach((el) => (el.textContent = lookup(s, el.dataset.t!)));
     root.querySelectorAll<HTMLElement>('[data-t-attr]').forEach((el) => {
-      const [attr, key] = el.dataset.tAttr!.split(':') as [string, string];
-      el.setAttribute(attr, lookup(s, key));
+      for (const pair of el.dataset.tAttr!.split(',')) {
+        const [attr, key] = pair.split(':') as [string, string];
+        el.setAttribute(attr, lookup(s, key));
+      }
     });
   }
   const theme = savedTheme() ?? 'device';
@@ -171,6 +184,7 @@ export function sync(): void {
   toggle?.setAttribute('aria-checked', String(off));
   if (toggle) toggle.querySelector('.offline-state')!.textContent = state;
 
+  void refreshWork();
   drawPerson();
   drawApp();
   drawUsage();
@@ -360,3 +374,6 @@ function deviceRow(d: Device): HTMLElement {
   });
   return row;
 }
+
+/** A chat, project or saved answer has changed: draw the page that lists it again. */
+export const refresh = (): void => void (host && filled && refreshWork());

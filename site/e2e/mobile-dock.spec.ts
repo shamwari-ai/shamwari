@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openChat } from './helpers';
+import { openChat, underTheFloor } from './helpers';
 
 test('mobile dock opens real sections, compacts at rest and expands for a draft', async ({ page }) => {
   await openChat(page);
@@ -8,7 +8,7 @@ test('mobile dock opens real sections, compacts at rest and expands for a draft'
   await expect(nav).toBeVisible();
   await expect(nav.getByRole('link', { name: 'Artifacts' }).locator('[data-icon]')).toHaveAttribute('data-icon', 'files');
   await expect(page.locator('.side-primary [data-section="artifacts"] [data-icon]')).toHaveAttribute('data-icon', 'files');
-  await expect(page.locator('#mode-chip')).toBeHidden();
+  await expect(page.locator('#choose-model')).toBeHidden();
   const compact = await page.locator('#composer').boundingBox();
   await nav.getByRole('link', { name: 'Projects' }).click();
   await expect(page.locator('[data-panel="projects"]')).toBeVisible();
@@ -24,7 +24,7 @@ test('mobile dock opens real sections, compacts at rest and expands for a draft'
   await expect(nav).toBeVisible(); // focus alone must not make a send tap miss
   await page.evaluate(() => document.documentElement.setAttribute('data-keyboard', ''));
   await expect(nav).toBeHidden();
-  await expect(page.locator('#mode-chip')).toBeVisible();
+  await expect(page.locator('#choose-model')).toBeVisible();
   expect((await page.locator('#composer').boundingBox())!.height).toBeGreaterThan(compact!.height);
   await q.blur();
   await page.evaluate(() => document.documentElement.removeAttribute('data-keyboard'));
@@ -32,13 +32,31 @@ test('mobile dock opens real sections, compacts at rest and expands for a draft'
   await expect(q).toHaveValue('A draft message');
 });
 
-test('attachment menu is above the composer, not on top of the input', async ({ page }) => {
+test('"+" opens a sheet from the bottom of the phone; its X and a tap outside close it', async ({ page }) => {
   await openChat(page);
+  const sheet = page.locator('#plus-menu');
   await page.locator('#plus').click();
-  await expect(page.locator('#plus-menu')).toBeVisible();
-  const menu = (await page.locator('#plus-menu').boundingBox())!;
-  const composer = (await page.locator('#composer').boundingBox())!;
-  expect(menu.y + menu.height).toBeLessThanOrEqual(composer.y + 1);
+  await expect(page.getByRole('dialog', { name: 'Add context' })).toBeVisible();
+  const box = (await sheet.boundingBox())!;
+  const screen = page.viewportSize()!;
+  expect([box.x, box.width, Math.round(box.y + box.height)]).toEqual([0, screen.width, screen.height]);
+  expect(await underTheFloor(page)).toEqual([]);
+  await sheet.getByRole('button', { name: 'Close' }).click();
+  await expect(sheet).toBeHidden();
+  await expect(page.locator('#plus')).toHaveAttribute('aria-expanded', 'false');
+  await page.locator('#plus').click();
+  await page.mouse.click(screen.width / 2, 40);
+  await expect(sheet).toBeHidden();
+});
+
+test('the Plugins row of the sheet opens the "/" list after what is written', async ({ page }) => {
+  await openChat(page);
+  await page.locator('#q').fill('Help me');
+  await page.locator('#plus').click();
+  await page.locator('#plus-pick').click();
+  await expect(page.locator('#slash-list')).toBeVisible();
+  await expect(page.locator('#q')).toHaveValue('Help me /');
+  await expect(page.locator('#q')).toBeFocused();
 });
 
 test('tap Send after typing without a keyboard does not miss the button', async ({ page }) => {

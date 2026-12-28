@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { openChatMenu, ask, makeProject, newChat, openAccount, openChat, openChats, seedLegacyQuestion, openSection, closeChats, underTheFloor } from './helpers';
+import { openChatMenu, ask, makeProject, newChat, openAccount, openChat, openChats, seedLegacyQuestion, openSection, closeChats, pickSkill, underTheFloor } from './helpers';
 
 // PW_CPU_THROTTLE=4 runs every test here on a CPU four times slower, to flush out timing races (animations, async renders)
 // that a quick machine hides. Off by default.
@@ -50,7 +50,10 @@ for (const scheme of ['light', 'dark'] as const) {
       await page.getByLabel('Name', { exact: true }).fill('my-farm');
       await page.getByLabel('Description', { exact: true }).fill('Facts about the farm.');
       await page.getByRole('button', { name: 'Save skill' }).click();
-      await page.getByRole('switch', { name: 'On in this chat: my-farm' }).click();
+      await expect(page.locator('#skill-kind')).toBeVisible();
+      expect(summary(await scan(page)), 'a skill').toEqual([]);
+      await page.getByRole('main').getByRole('link', { name: 'Skills' }).last().click();
+      await expect(page.locator('#skill-list')).toBeVisible();
       expect(summary(await scan(page)), 'list').toEqual([]);
       await page.locator('#skill-new').click();
       await page.getByLabel('Name', { exact: true }).fill('Bad Name');
@@ -58,6 +61,7 @@ for (const scheme of ['light', 'dark'] as const) {
       expect(summary(await scan(page)), 'builder with an error').toEqual([]);
       await openSection(page, 'Chat');
       await closeChats(page);
+      await pickSkill(page, 'my-farm');
       await expect(page.locator('#skills-note')).toBeVisible();
       expect(summary(await scan(page)), 'the note above the question box').toEqual([]);
     });
@@ -123,7 +127,8 @@ test('the drawer with a project, a pinned chat and a saved answer meets the Bund
   await expect(page.locator('#chat-tools')).toBeVisible();
   expect(await underTheFloor(page), 'chat tools').toEqual([]);
   await openSection(page, 'Projects');
-  await page.locator('#project-list summary').click();
+  await page.locator('#project-list a').click();
+  await expect(page.locator('#project-chats a')).toBeVisible();
   expect(await underTheFloor(page), 'drawer with a project open').toEqual([]);
   // Every other section of the drawer is held to the same floor.
   for (const name of ['Chat', 'Artifacts', 'Plugins'] as const) {

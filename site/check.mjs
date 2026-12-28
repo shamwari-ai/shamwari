@@ -111,9 +111,10 @@ if (TARGET === 'app') {
     const chatPageHtml = readFileSync(chatPage, 'utf8');
     const problem = authModeProblem(chatPageHtml);
     if (problem) fail.push(`app build: ${problem}`);
-    // The Skills tab is on by default (chat/features.ts): the page has it, its panel, and a Plugins row that opens them. Only a
+    // The Skills tab is on by default (chat/features.ts): the pages piece has it, and the side menu a Plugins row that opens it. Only a
     // build with PUBLIC_CHAT_SKILLS=false leaves it out, and then nothing opens the empty Plugins panel.
-    const hasSkills = /id="tab-skills"/.test(chatPageHtml) && /id="tabpanel-skills"/.test(chatPageHtml);
+    const chatPagesHtml = readFileSync(chatPage.replace(/index\.html$/, 'pages/index.html'), 'utf8');
+    const hasSkills = /id="skill-list"/.test(chatPagesHtml) && /id="skill-editor"/.test(chatPagesHtml);
     const pluginsOpens = /data-section="plugins"/.test(chatPageHtml);
     if (process.env.PUBLIC_CHAT_SKILLS === 'false') {
       if (hasSkills || pluginsOpens) fail.push('app build: PUBLIC_CHAT_SKILLS=false, but the Skills tab or a Plugins row that opens it is in the page');
@@ -239,8 +240,10 @@ for (const page of pages) {
     for (const [, id] of readFileSync(page.replace('/pages/', '/'), 'utf8').matchAll(/(?:id|data-panel)="([^"]+)"/g)) ids.add(id);
     ids.add('chat'); // the address of the chat itself (app.ts showSection)
   }
+  // A section of the chat page (data-panel) is an address too, and one page can stand for many (`projects/*`).
+  for (const [, id] of html.matchAll(/data-panel="([^"]+)"/g)) ids.add(id);
   for (const [, id] of html.matchAll(/href="#([^"]+)"/g)) {
-    if (!ids.has(id)) fail.push(`${where}: dead anchor #${id}`);
+    if (!ids.has(id) && !ids.has(id.replace(/\/[^/]+$/, '/*'))) fail.push(`${where}: dead anchor #${id}`);
   }
 
   // og:image / twitter:image resolve to a real file too — a dead social

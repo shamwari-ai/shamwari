@@ -93,6 +93,7 @@ export function parseAnswer(body: unknown): Answer | null {
     inferencePath: str(meta.inference_path) ?? 'gateway',
     degraded: meta.degraded === true,
     modelServed: str(meta.model_served),
+    ...(str(meta.model_name) ? { modelName: str(meta.model_name)! } : {}),
     citations: parseCitations(meta.citations),
     ...(typeof meta.memory_chars === 'number' ? { memoryChars: meta.memory_chars } : {}),
     ...(meta.answered_without_own_information === true ? { withoutOwnInformation: true as const } : {}),
@@ -159,7 +160,7 @@ function classifyKind(status: number, body: unknown, headers: Headers): Result<n
     const limit = parseLimit(o);
     return fail('rate_limited', 429, { retryAfterSec, upgradeUrl: safeUrl(o.upgrade), ...(limit ? { limit } : {}) });
   }
-  if (status === 400) return fail('bad_request', 400);
+  if (status === 400) return fail(code === 'model_not_available' ? 'model_unavailable' : 'bad_request', 400);
   if (status >= 500) return fail('unavailable', status, { retryAfterSec });
   return fail('unknown', status);
 }

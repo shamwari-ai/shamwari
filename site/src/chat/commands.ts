@@ -1,8 +1,8 @@
 /**
- * The command menu (issue #329): Ctrl/Cmd+K opens it as a palette anywhere in the chat, and "/" at the start of an empty
- * question box opens the same commands as a list above the box. Every command is something the chat could already do (a
- * button somewhere in the drawer, the top bar or Settings): this only puts them one keystroke away. Nothing here talks to
- * the network. Loaded on first use, so the chat's first load does not carry it.
+ * Two lists. Ctrl/Cmd+K opens the commands (issue #329) as a palette anywhere in the chat: every one is something the chat
+ * could already do (a button somewhere in the drawer, the top bar or Settings), one keystroke away. "/" in the message box
+ * opens what a question can be asked with, above the box: skills now, plugins and connectors once there are any (`picksFor`;
+ * owner, 2026-12-28). Nothing here talks to the network. Loaded on first use, so the chat's first load does not carry it.
  *
  * Keyboard: Up and Down move, Enter runs, Escape closes (and leaves what was typed). Both lists are the WAI-ARIA listbox
  * pattern with aria-activedescendant, so focus stays in the field being typed in.
@@ -34,28 +34,35 @@ export interface CommandHost {
 interface Command {
   label: string;
   hint?: string;
+  /** A line under the label: what it is for. */
+  about?: string;
+  /** The heading it sits under. */
+  group?: string;
+  /** More words it is found by. */
+  find?: string;
   run(): void | Promise<void>;
 }
 
 const el = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel);
 const press = (sel: string) => () => el(sel)?.click();
 
-/** Every command that applies right now. `only: 'skills'` is the list the mode chip opens. */
-export async function commandsFor(host: CommandHost, only?: 'skills'): Promise<Command[]> {
+/** What "/" picks from: everything a question can be asked with, by kind. Picking one again puts it back. */
+export async function picksFor(host: CommandHost): Promise<Command[]> {
   const s = host.strings();
-  const th = host.thread();
-  const has = th.messages.length > 0;
-  const skills: Command[] = [];
+  const out: Command[] = [];
   try {
-    const [{ allSkills, SKILLS_ON_MAX }, { parseSkillMd }] = await Promise.all([import('./skills'), import('./skill')]);
+    const [{ allSkills, titleOf, SKILLS_ON_MAX }, { parseSkillMd }] = await Promise.all([import('./skills'), import('./skill')]);
     const on = host.skillsOn();
     for (const k of await allSkills(host.store)) {
       const p = parseSkillMd(k.skillMd);
-      const name = p.ok ? p.skill.name : k.id;
       const isOn = on.includes(k.id);
-      skills.push({
-        label: name,
-        hint: `${k.scope === 'platform' ? s.skillGeneral : s.skillPersonal} · ${isOn ? s.offlineModeOn : s.offlineModeOff}`,
+      out.push({
+        label: titleOf(k),
+        group: s.skillsTab,
+        // The first sentence says what it does; the rest says when, which is for Shamwari.
+        about: p.ok ? p.skill.description.split(/(?<=\.)\s/)[0] : undefined,
+        find: p.ok ? p.skill.name : undefined,
+        hint: isOn ? s.offlineModeOn : k.scope === 'platform' ? undefined : s.skillPersonal,
         run: async () => {
           if (!isOn && on.length >= SKILLS_ON_MAX) return host.say(s.skillsMax.replace('{max}', String(SKILLS_ON_MAX)));
           await host.setSkillsOn(isOn ? on.filter((id) => id !== k.id) : [...on, k.id]);
@@ -63,10 +70,17 @@ export async function commandsFor(host: CommandHost, only?: 'skills'): Promise<C
       });
     }
   } catch {
-    /* the skills could not be read: the rest of the menu still works */
+    /* the skills could not be read: the way to their page still works */
   }
-  const manage = { label: s.skillsTab, hint: s.navPlugins, run: () => host.openSection('plugins') };
-  if (only === 'skills') return [...skills, ...(el('[data-section="plugins"]') ? [manage] : [])];
+  if (el('[data-section="plugins"]')) out.push({ label: s.skillsAll, run: () => host.openSection('plugins') });
+  return out;
+}
+
+/** Every command that applies right now. */
+export function commandsFor(host: CommandHost): Command[] {
+  const s = host.strings();
+  const th = host.thread();
+  const has = th.messages.length > 0;
   const out: Command[] = [
     { label: s.newChat, run: press('#new-chat button') },
     {
@@ -77,8 +91,7 @@ export async function commandsFor(host: CommandHost, only?: 'skills'): Promise<C
         el('#side-filter')?.focus();
       },
     },
-    ...skills,
-    ...(el('[data-section="plugins"]') ? [manage] : []),
+    ...(el('[data-section="plugins"]') ? [{ label: s.navPlugins, hint: s.skillsTab, run: () => host.openSection('plugins') }] : []),
     { label: s.projects, run: () => host.openSection('projects') },
     { label: s.artifacts, run: () => host.openSection('artifacts') },
   ];
@@ -121,8 +134,6 @@ class List {
     label: string,
     private field: HTMLElement,
     private onRun: (c: Command) => void,
-    /** The most options shown at once (the slash menu shows a few and never scrolls; typing narrows it). */
-    private max = Infinity,
   ) {
     this.ul = h('ul', { id, class: 'cmd-list', role: 'listbox', 'aria-label': label });
     // A press on an option must not take focus from the field being typed in.
@@ -136,15 +147,16 @@ class List {
   }
   filter(q: string, empty: string) {
     const words = q.toLowerCase().trim().split(/\s+/).filter(Boolean);
-    this.shown = this.all.filter((c) => words.every((w) => `${c.label} ${c.hint ?? ''}`.toLowerCase().includes(w))).slice(0, this.max);
+    this.shown = this.all.filter((c) => words.every((w) => `${c.label} ${c.hint ?? ''} ${c.group ?? ''} ${c.find ?? ''}`.toLowerCase().includes(w)));
     this.active = 0;
     this.ul.replaceChildren(
       ...(this.shown.length
-        ? this.shown.map((c, i) => {
-            const li = h('li', { id: `${this.ul.id}-${i}`, role: 'option', 'aria-selected': 'false' }, h('span', {}, c.label), c.hint ? h('span', { class: 'cmd-hint' }, c.hint) : null);
+        ? this.shown.flatMap((c, i) => {
+            const words = h('span', {}, c.label, c.about ? h('small', {}, c.about) : null);
+            const li = h('li', { id: `${this.ul.id}-${i}`, role: 'option', 'aria-selected': 'false' }, words, c.hint ? h('span', { class: 'cmd-hint' }, c.hint) : null);
             li.addEventListener('click', () => this.onRun(c));
             li.addEventListener('mousemove', () => this.select(i));
-            return li;
+            return c.group && c.group !== this.shown[i - 1]?.group ? [h('li', { class: 'cmd-group', role: 'presentation' }, c.group), li] : [li];
           })
         : [h('li', { class: 'cmd-empty', role: 'presentation' }, empty)]),
     );
@@ -156,8 +168,9 @@ class List {
       return;
     }
     this.active = (i + this.shown.length) % this.shown.length;
-    this.ul.querySelectorAll('[role="option"]').forEach((o, k) => o.setAttribute('aria-selected', String(k === this.active)));
-    const on = this.ul.children[this.active] as HTMLElement;
+    const options = this.ul.querySelectorAll<HTMLElement>('[role="option"]');
+    options.forEach((o, k) => o.setAttribute('aria-selected', String(k === this.active)));
+    const on = options[this.active]!;
     this.field.setAttribute('aria-activedescendant', on.id);
     on.scrollIntoView({ block: 'nearest' });
   }
@@ -183,7 +196,7 @@ let dialog: HTMLDialogElement | null = null;
 let palette: List | null = null;
 let field: HTMLInputElement | null = null;
 
-export async function openPalette(host: CommandHost, only?: 'skills'): Promise<void> {
+export function openPalette(host: CommandHost): void {
   closeSlash(host);
   const s = host.strings();
   if (!dialog) {
@@ -205,75 +218,90 @@ export async function openPalette(host: CommandHost, only?: 'skills'): Promise<v
   field!.setAttribute('aria-label', s.commandPlaceholder);
   field!.placeholder = s.commandPlaceholder;
   field!.value = '';
-  const entries = await commandsFor(host, only);
-  if (only === 'skills' && entries.length === 1 && entries[0]?.label === s.skillsTab) {
-    entries[0].run();
-    return;
-  }
-  palette!.set(entries);
+  palette!.set(commandsFor(host));
   palette!.filter('', s.commandsEmpty);
   dialog.showModal();
   field!.focus();
 }
 
-// ---- the slash menu ("/" at the start of the question box) ---------------------------------------------------------
+// ---- the "/" list (in the message box) -----------------------------------------------------------------------------
 
 let slashBox: HTMLElement | null = null;
 let slash: List | null = null;
-let dismissed: string | null = null;
+/** Where the "/" that was closed with Escape sits: it stays closed until that "/" is gone. */
+let dismissed = -1;
 let loading = 0;
 
 const slashOpen = () => !!slashBox && !slashBox.hidden;
 
+/** The "/word" the person is typing: at the start of the message or after a space, up to the cursor. */
+function typed(input: HTMLTextAreaElement): { at: number; end: number; word: string } | null {
+  const end = input.selectionStart;
+  const m = /(?:^|\s)\/([\p{L}\p{N}-]*)$/u.exec(input.value.slice(0, end));
+  return m ? { at: end - m[1]!.length - 1, end, word: m[1]! } : null;
+}
+
 export function closeSlash(host: CommandHost): void {
+  loading++;
   if (!slashOpen()) return;
   slashBox!.hidden = true;
   for (const a of ['aria-controls', 'aria-activedescendant', 'aria-autocomplete', 'aria-expanded']) host.input.removeAttribute(a);
 }
 
-/** Called on every change to the question box: "/" and a query at the start of it, on one line, shows the commands. */
+/** Called on every change to the message box. With nothing that matches, the list goes: "/" is then only a character. */
 export async function onSlashInput(host: CommandHost): Promise<void> {
-  const v = host.input.value;
-  if (!v.startsWith('/') || v.includes('\n') || v === dismissed) {
-    if (!v.startsWith('/')) dismissed = null;
-    closeSlash(host);
-    return;
-  }
+  const now = typed(host.input);
+  if (now?.at !== dismissed) dismissed = -1;
+  if (!now || dismissed >= 0) return closeSlash(host);
   const s = host.strings();
   if (!slashBox) {
     slash = new List('slash-list', '', host.input, (c) => {
+      const t = typed(host.input);
       closeSlash(host);
-      host.input.value = '';
+      // Only the "/word" goes: what else was written stays.
+      if (t) host.input.setRangeText('', t.at, t.end, 'end');
       host.input.dispatchEvent(new Event('input', { bubbles: true }));
       void c.run();
-    }, 6);
+    });
     slashBox = h('div', { class: 'slash-menu', hidden: true }, slash.ul);
     document.querySelector('.dock')?.append(slashBox);
   }
-  slash!.ul.setAttribute('aria-label', s.commands);
+  slash!.ul.setAttribute('aria-label', s.skillsTab);
   if (!slashOpen()) {
     const ticket = ++loading;
-    const list = await commandsFor(host);
-    if (ticket !== loading || !host.input.value.startsWith('/')) return;
+    const list = await picksFor(host);
+    if (ticket !== loading) return;
     slash!.set(list);
-    slashBox.hidden = false;
-    host.input.setAttribute('aria-controls', 'slash-list');
-    host.input.setAttribute('aria-autocomplete', 'list');
   }
-  slash!.filter(host.input.value.slice(1), s.commandsEmpty);
+  slash!.filter(typed(host.input)?.word ?? '', s.commandsEmpty);
+  if (!slash!.count) return closeSlash(host);
+  if (slashOpen()) return;
+  slashBox.hidden = false;
+  // All of it between the top of what can be seen (the keyboard may be up) and the message box.
+  const room = document.querySelector('.dock')!.getBoundingClientRect().top - (window.visualViewport?.offsetTop ?? 0);
+  slashBox.style.maxHeight = `${Math.round(Math.max(room * 0.9, 120))}px`;
+  host.input.setAttribute('aria-controls', 'slash-list');
+  host.input.setAttribute('aria-autocomplete', 'list');
 }
 
-/** The question box's keys while the slash menu is open. True when the menu took the key (Enter then does not send). */
+/** The Plugins row of the plus sheet: put the "/" there for the person, after what they have written. */
+export function startSlash(host: CommandHost): void {
+  const { input } = host;
+  input.focus();
+  dismissed = -1;
+  const gap = input.value && !/\s$/.test(input.value) ? ' ' : '';
+  input.setRangeText(`${gap}/`, input.value.length, input.value.length, 'end');
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+/** The message box's keys while the list is open. True when the list took the key (Enter then does not send). */
 export function onSlashKey(host: CommandHost, e: KeyboardEvent): boolean {
   if (!slashOpen()) return false;
   if (e.key === 'Escape') {
     e.preventDefault();
-    dismissed = host.input.value;
+    dismissed = typed(host.input)?.at ?? -1;
     closeSlash(host);
     return true;
   }
-  if (slash!.key(e)) return true;
-  // Enter with nothing matching: the text is a question after all, and is sent as one.
-  if (e.key === 'Enter') closeSlash(host);
-  return false;
+  return slash!.key(e);
 }

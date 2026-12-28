@@ -25,13 +25,14 @@ const load = async (page: Page) => {
 
 const file = (name: string, text: string) => ({ name, mimeType: 'text/plain', buffer: Buffer.from(text) });
 
-test('"+" opens a menu with Upload a file (no skills entry yet); a chosen file waits as a chip that says it is not sent', async ({ page }) => {
+test('"+" opens Add context, with files and plugins; a chosen file waits as a chip that says it is not sent', async ({ page }) => {
   await openChat(page);
   await load(page);
   const seen = watch(page);
   await page.locator('#plus').click();
   await expect(page.locator('#plus-menu')).toBeVisible();
-  await expect(page.locator('#plus-menu button')).toHaveText(['Upload a file', 'Choose model']); // Skills has nothing in it, so no entry
+  await expect(page.locator('#plus-menu button')).toHaveCount(3); // Close, Add files, Plugins
+  await expect(page.locator('#plus-upload'), 'it says what happens to a file').toContainText('Shamwari cannot read them yet');
   await page.locator('#plus-menu').press('Escape');
   await page.locator('#file-input').setInputFiles(file('notes-for-my-case.txt', 'SECRET-FILE-CONTENT'));
   const chip = page.locator('#attach-list .attach-chip');

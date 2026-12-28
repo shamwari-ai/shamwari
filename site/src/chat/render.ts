@@ -65,7 +65,7 @@ export function renderSteps(a: Answer, s: Strings): HTMLElement {
       sourcesOnly
         ? step('book', s.stepSourcesOnly)
         : a.modelServed
-          ? step('sparkles', s.stepWritten.replace('{model}', a.modelServed))
+          ? step('sparkles', s.stepWritten.replace('{model}', a.modelName ?? a.modelServed))
           : null,
     ),
   );
@@ -311,7 +311,7 @@ export function renderUser(m: StoredMessage, s: Strings, queue?: QueueActions, f
     h('p', { class: 'text' }, m.text),
     renderAttachments(m, s, files),
     // The skills it was asked with, as a part line: a personal one means cited sources only, and nothing went to a model.
-    m.ownInformation ? h('p', { class: 'part' }, s.skillsOnPersonal) : m.skills?.length ? h('p', { class: 'part' }, s.skillsOn.replace('{n}', String(m.skills.length))) : null,
+    m.ownInformation ? h('p', { class: 'part' }, s.skillsOnPersonal) : m.skillNames?.length ? h('p', { class: 'part' }, s.skillsUsed.replace('{names}', m.skillNames.join(', '))) : null,
   );
   updateUser(el, m, s, queue, answered);
   return el;
@@ -405,7 +405,7 @@ export function updatePendingText(pending: HTMLElement, text: string): void {
   stream.textContent = text;
 }
 
-const RETRYABLE: AskErrorKind[] = ['offline', 'unavailable', 'busy', 'rate_limited', 'unknown'];
+const RETRYABLE: AskErrorKind[] = ['offline', 'unavailable', 'busy', 'rate_limited', 'model_unavailable', 'unknown'];
 
 export interface ErrorActions {
   retry(): void;

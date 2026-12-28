@@ -66,6 +66,11 @@ record; they arrive too late to stop anything.
 
 API keys, SMS and USSD are not people and keep their own monthly cap.
 
+**Chosen models.** Every plan may choose any model in the picker, and a token counts the same whichever answers. The
+amounts were worked out on GLM-5.3, the dearest of them, so a choice can only make a plan cheaper to serve. At 4,000
+tokens (85% input) an answer costs about 0.74 US cents on GLM-5.3, 0.35 on Qwen 3.8 27B and 0.17 on DeepSeek V4.1 Flash
+(Cloudflare prices, 2026-12-28). Before adding a dearer model, give it its own rate here.
+
 ## Long chats
 
 Plus and Pro have their whole chat remembered; Free and an unknown plan have the last few messages. The owner chose this on
@@ -87,6 +92,7 @@ Plus and Pro have their whole chat remembered; Free and an unknown plan have the
   Measured on GLM-5.3 on 2026-12-28 with a chat of 103,000 tokens: the first call took 5.8 seconds with nothing already
   seen; the next took 1.0 second with 99.9% already seen, at about a fifth of the cost. A chat left for a while is read in
   full again, and counts in full: at 100,000 tokens that is most of a Plus plan's seven hours.
+- **A model that reads less.** Qwen 3.8 27B holds 262,144 tokens, so its chats are shortened sooner.
 - **When it is too slow.** If the model does not start in time, the last step answers from the last few messages.
 
 Tokens are estimated at three characters each when deciding what fits, which keeps Shona and Ndebele under the ceiling too.

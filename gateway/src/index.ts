@@ -7,7 +7,7 @@ import { estimateCostUsd, PRICE_TABLE_VERSION } from './pricing';
 import { resolveScope, ScopeRefusal } from './scope';
 import type { Capability, ScopeResolution } from './scope';
 import { OWN_INFORMATION_CODE, OWN_INFORMATION_NOTICE } from './personal';
-import { route, applyReach, isReach, policy, REACHES } from './router';
+import { applyReach, chatModel, isReach, isUnofferedModel, policy, REACHES, route } from './router';
 import type { Reach } from './router';
 import { infer, inferStream } from './gateway';
 import type { InferOptions } from './gateway';
@@ -49,8 +49,8 @@ import { boundMessages, MAX_MESSAGE_CHARS } from './limits';
 import {
   chatAffinity,
   SUMMARY_REQUEST,
-  DEVICE_CHARS,
-  LONG_WINDOW,
+  deviceChars,
+  longWindow,
   longPrompt,
   remembersWholeChat,
   withoutPersonalTurns,
@@ -58,6 +58,7 @@ import {
 import { recordResponse } from './metrics';
 import { countedTokens, countUsage, estimateTokens, exceeded, hasAllowance, readUsage, retryAfterSeconds, type Usage } from './allowance';
 import { planOf, RECHECK_MS } from './plan';
+import { serversApiReady } from './ready';
 
 export { PersonUsage } from './allowance';
 
@@ -502,6 +503,11 @@ const worker = {
         mind: env.MIND_AVAILABLE === 'true',
       });
     }
+    // Whether the service that holds people's data answers too (src/ready.ts). Public, like /health: yes or no, nothing else.
+    if (url.pathname === '/ready' && req.method === 'GET') {
+      const ready = await serversApiReady(env);
+      return json({ status: ready ? 'ready' : 'not_ready' }, ready ? 200 : 503, { 'Cache-Control': 'no-store' });
+    }
     // The model ids a caller may name (src/models.ts). Authenticated like the rest
     // of /v1, but not metered and not quota-checked: listing costs nothing to serve.
     if (url.pathname === '/v1/models' && req.method === 'GET') {
@@ -563,6 +569,13 @@ const worker = {
     }
     const reach: Reach | undefined = isReach(body.reach) ? body.reach : undefined;
     const limits = reach ? policy.reach[reach] : undefined;
+
+    // A model chosen by name answers or nothing does (#486): one that is not offered, or not on this reach, is refused
+    // here rather than swapped for another.
+    const chosen = chatModel(body.model);
+    if (isUnofferedModel(body.model) || (chosen && limits?.max_tier === 'economy')) {
+      return json({ error: 'model_not_available', hint: 'GET /v1/models lists the models that can be chosen' }, 400);
+    }
 
     if (body.format !== undefined && !isFormat(body.format)) {
       return json({ error: 'invalid_format', allowed: FORMATS }, 400);
@@ -704,7 +717,7 @@ const worker = {
       ];
       let inferMessages = shortMessages;
       if (remembers) {
-        const whole = boundMessages(withoutPersonalTurns(nonSystemMessages(sent)), LONG_WINDOW);
+        const whole = boundMessages(withoutPersonalTurns(nonSystemMessages(sent)), longWindow(chosen?.contextTokens));
         if (whole.ok) {
           const history: Message[] = summarise ? [...whole.messages, { role: 'user', content: SUMMARY_REQUEST }] : whole.messages;
           inferMessages = longPrompt(withSkills(BASE, skills), history, g.sources);
@@ -917,7 +930,7 @@ const worker = {
 
         return {
           id: requestId,
-          model: `shamwari-${target.tier}`,
+          model: target.exact ? target.model : `shamwari-${target.tier}`,
           choices: [
             {
               index: 0,
@@ -946,12 +959,14 @@ const worker = {
             cache_hit: served.cacheHit,
             inference_path: served.path,
             model_served: `${served.provider}/${served.model}`,
+            // What a person calls it, when it is one we offer.
+            ...(chatModel(served.model) ? { model_name: chatModel(served.model)!.name } : {}),
             // Surfaced rather than buried in the usage event: a dynamic route
             // substituting the model is otherwise invisible to the caller.
             model_substituted: served.substituted,
             latency_ms: latencyMs,
             // How much of this chat the device should send next time, in characters. Zero: the last few messages.
-            ...(remembers === null ? {} : { memory_chars: remembers ? DEVICE_CHARS : 0 }),
+            ...(remembers === null ? {} : { memory_chars: remembers ? deviceChars(chosen?.contextTokens) : 0 }),
             citations: citationsOf(g.chunks),
           },
         };
@@ -959,7 +974,7 @@ const worker = {
 
       if (live) {
         const created = Math.floor(Date.now() / 1000);
-        const model = `shamwari-${target.tier}`;
+        const model = target.exact ? target.model : `shamwari-${target.tier}`;
         let resolveAssembled: (body: string) => void = () => undefined;
         assembledStream = new Promise<string>((resolve) => {
           resolveAssembled = resolve;

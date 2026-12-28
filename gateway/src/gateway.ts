@@ -130,6 +130,13 @@ export const GATEWAY_TIMEOUT_MS = 24_000;
 /** Workers AI binding, after AI Gateway has already failed or timed out. */
 export const WORKERS_AI_TIMEOUT_MS = 10_000;
 
+/** A model chosen by name is asked for itself. Everything else goes to the route, which decides. */
+const gatewayModel = (env: Env, target: Target): string =>
+  target.exact ? `${target.provider}/${target.model}` : `dynamic/${env.CF_ROUTE_NAME}`;
+
+/** The last step's model: the same one again when it was chosen by name. */
+const lastResort = (target: Target): string => (target.exact ? target.model : WORKERS_AI_FALLBACK_MODEL);
+
 async function post(
   url: string,
   headers: Record<string, string>,
@@ -204,7 +211,7 @@ export async function viaGateway(
     const res = await post(
       `https://gateway.ai.cloudflare.com/v1/${env.CF_ACCOUNT_ID}/${env.CF_GATEWAY_ID}/compat/chat/completions`,
       aigRequestHeaders(aigToken, meta, skipCache),
-      `dynamic/${env.CF_ROUTE_NAME}`,
+      gatewayModel(env, target),
       messages,
       Math.min(maxTokens, DEFAULT_MAX_OUTPUT_TOKENS),
       false,
@@ -271,9 +278,10 @@ export async function viaWorkersAI(
   options?: InferOptions,
 ): Promise<InferenceResult> {
   providerScope({ scope, destination: "cloud" });
+  const model = lastResort(target);
   const fb = (await withTimeout(
     env.AI.run(
-      WORKERS_AI_FALLBACK_MODEL as never,
+      model as never,
       {
         messages,
         reasoning_effort: REASONING_EFFORT,
@@ -311,11 +319,11 @@ export async function viaWorkersAI(
     outputTokens: fb.usage?.completion_tokens ?? 0,
     cacheHit: false,
     provider: "workers-ai",
-    model: WORKERS_AI_FALLBACK_MODEL,
+    model,
     requestedProvider: target.provider,
     requestedModel: target.model,
-    licenseClass: resolveLicenseClass("workers-ai", WORKERS_AI_FALLBACK_MODEL),
-    substituted: true,
+    licenseClass: resolveLicenseClass("workers-ai", model),
+    substituted: !target.exact,
     path: "workers-ai",
     finishReason: fb.choices?.[0]?.finish_reason ?? (toolCalls?.length ? "tool_calls" : "stop"),
     ...(toolCalls ? { toolCalls } : {}),
@@ -482,6 +490,7 @@ async function streamFromBody(
   const pending: StreamDelta[] = [];
   const collectedCalls: ToolCall[] = [];
 
+  // Blank text is not a start: some models (Qwen) open with empty lines, which are left out.
   while (!first && collectedCalls.length === 0) {
     const n = await gen.next();
     if (n.done) break;
@@ -493,9 +502,10 @@ async function streamFromBody(
       collectedCalls.push(...(n.value.toolCalls as ToolCall[]));
       pending.push({ tool_calls: n.value.toolCalls });
     }
-    if (n.value.text) {
-      first = n.value.text;
-      pending.push({ text: n.value.text });
+    const text = n.value.text.trimStart();
+    if (text) {
+      first = text;
+      pending.push({ text });
     }
   }
   if (!first.trim() && collectedCalls.length === 0) {
@@ -569,7 +579,7 @@ async function viaGatewayStream(
     const res = await post(
       `https://gateway.ai.cloudflare.com/v1/${env.CF_ACCOUNT_ID}/${env.CF_GATEWAY_ID}/compat/chat/completions`,
       aigRequestHeaders(aigToken, meta),
-      `dynamic/${env.CF_ROUTE_NAME}`,
+      gatewayModel(env, target),
       messages,
       Math.min(maxTokens, DEFAULT_MAX_OUTPUT_TOKENS),
       true,
@@ -625,13 +635,14 @@ async function viaWorkersAIStream(
   options?: InferOptions,
 ): Promise<InferenceStream> {
   providerScope({ scope, destination: "cloud" });
+  const model = lastResort(target);
   const served = {
     provider: "workers-ai",
-    model: WORKERS_AI_FALLBACK_MODEL,
+    model,
     requestedProvider: target.provider,
     requestedModel: target.model,
-    licenseClass: resolveLicenseClass("workers-ai", WORKERS_AI_FALLBACK_MODEL),
-    substituted: true,
+    licenseClass: resolveLicenseClass("workers-ai", model),
+    substituted: !target.exact,
   };
   const input = {
     messages,
@@ -642,7 +653,7 @@ async function viaWorkersAIStream(
     ...(options?.tool_choice !== undefined ? { tool_choice: options.tool_choice } : {}),
   };
   const fb = (await withTimeout(
-    env.AI.run(WORKERS_AI_FALLBACK_MODEL as never, input as never) as Promise<
+    env.AI.run(model as never, input as never) as Promise<
       ReadableStream<Uint8Array> | WorkersAiOutput
     >,
     WORKERS_AI_TIMEOUT_MS,

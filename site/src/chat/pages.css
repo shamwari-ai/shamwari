@@ -1,4 +1,4 @@
-/* What the Profile and Settings pages add to Mzizi's own look. It travels with src/chat/pages.ts, not the first load. */
+/* What the pages (Projects, Tasks, Artifacts, Plugins, Profile, Settings) add to Mzizi's own look: one place for all of them. It travels with src/chat/pages.ts, not the first load. */
 .page-stack {
   display: flex;
   flex-direction: column;
@@ -17,8 +17,36 @@
   min-height: var(--ctl);
   cursor: pointer;
 }
-#devices > * + * { border-top: 1px solid var(--border); }
-[data-panel='profile'] h1:focus, [data-panel='settings'] h1:focus { outline: none; }
+/* Rows drawn by the script sit one level down in their card, so they carry Mzizi's line between rows themselves. */
+:is(#devices, .page-rows) > * + * { border-top: var(--hairline); }
+.page-empty { padding: var(--inset-floor); color: var(--quiet); }
+.page-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* The top of a page: its name, a line about it, and the one thing to do there. */
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--inset-floor);
+  padding: var(--gap-floor) var(--inset-floor);
+}
+.page-head > div { flex: 1 1 12rem; min-width: 0; }
+.page-head h1 { font-family: var(--serif); font-size: var(--fs-h2); font-weight: 700; line-height: 1.25; }
+.page-head p { margin-block-start: var(--gap-floor); color: var(--quiet); }
+/* Inside one project, task or skill, that thing's own name is the heading a person sees. */
+[data-inside] .page-head { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+/* Tabs that do not fit (the largest text on a small phone) go to a second line, where Mzizi's would scroll out of sight. */
+[data-slot='profile-tab-list'] { flex-wrap: wrap; }
+/* No tabs: no bar. */
+[data-slot='profile-tab-list']:not(:has(a)) { display: none; }
+.page-groups { display: flex; flex-direction: column; gap: var(--fs-h4); margin-block-start: var(--gap-floor); }
+.page-groups > .btn { align-self: flex-start; }
+.page-actions { display: flex; flex-wrap: wrap; gap: var(--space-control-gap); }
+.page-search { position: relative; display: block; }
+.page-search > svg { position: absolute; inset-block: 0; inset-inline-start: var(--inset-floor); margin-block: auto; color: var(--quiet); pointer-events: none; }
+.page-search > input { inline-size: 100%; padding-inline-start: calc(var(--inset-floor) + var(--mark)); }
+.page-stack > input { inline-size: 100%; }
+[data-panel] h1:focus { outline: none; }
 /* Mzizi's profile parts draw icons at 17 and 21px; here they take the app's one icon scale (chat.css). The photo's stand-in fills
    its circle, so it is left alone. */
-:is(#settings-page, #profile-page) svg[data-slot='icon']:not([data-slot='profile-photo'] > svg) { inline-size: var(--icon); block-size: var(--icon); }
+main > [data-panel] svg[data-slot='icon']:not([data-slot='profile-photo'] > svg) { inline-size: var(--icon); block-size: var(--icon); }

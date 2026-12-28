@@ -31,6 +31,7 @@ import type { Env } from './types';
 
 export const METRIC_ROUTES = [
   '/health',
+  '/ready',
   '/v1/models',
   '/v1/usage',
   '/v1/ground/context',

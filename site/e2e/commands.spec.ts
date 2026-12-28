@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page, type Request } from '@playwright/test';
-import { ask, closeChats, openChat, openSection, underTheFloor } from './helpers';
+import { ask, closeChats, openChat, openSection, pickSkill, underTheFloor } from './helpers';
 
-// The command menu (issue #329): Ctrl/Cmd+K opens a palette, "/" at the start of the question box opens the same commands
-// above it, and the mode chip in the prompt box opens the skills. Every command is an action the chat already had.
+// Ctrl/Cmd+K opens a palette of commands (issue #329): every one is an action the chat already had. "/" in the message box lists
+// what a question can be asked with: the skills, Shamwari's and the person's own.
 
 const chatRequests = (page: Page) => {
   const seen: Record<string, unknown>[] = [];
@@ -19,9 +19,9 @@ async function personalSkill(page: Page, name: string, instructions: string) {
   await page.locator('#skill-new').click();
   await page.getByLabel('Name', { exact: true }).fill(name);
   await page.getByLabel('Description', { exact: true }).fill('Facts about my farm. Use for questions about it.');
-  await page.getByLabel('Instructions', { exact: true }).fill(instructions);
+  await page.locator('#skill-body').fill(instructions);
   await page.getByRole('button', { name: 'Save skill' }).click();
-  await expect(page.locator('.skill-item', { hasText: name })).toBeVisible();
+  await expect(page.getByRole('main').getByRole('heading', { name, exact: true })).toBeVisible();
   await openSection(page, 'Chat');
   await closeChats(page);
 }
@@ -53,25 +53,37 @@ test('Ctrl+K opens the palette: it filters as you type, arrows move, Enter runs,
   await expect(page.locator('#q')).toBeFocused(); // focus goes back where it was
 });
 
-test('"/" at the start of the question box lists the commands above it; Enter runs one and nothing is sent', async ({ page }) => {
+test('"/" lists the skills above the box, narrows as you type, and picking one keeps the rest of the message', async ({ page }) => {
   const sent = chatRequests(page);
   await openChat(page);
-  await ask(page, 'Is everyone equal under the law?');
-  await expect(page.locator('.cite').first()).toBeVisible();
-  await page.locator('#q').fill('/');
-  const list = page.getByRole('listbox', { name: 'Commands' });
+  const q = page.locator('#q');
+  await q.fill('Rates for a car /');
+  const list = page.getByRole('listbox', { name: 'Skills' });
   await expect(list).toBeVisible();
-  await expect(page.locator('#q')).toHaveAttribute('aria-controls', 'slash-list');
-  await page.locator('#q').pressSequentially('new');
-  await expect(list.getByRole('option').first()).toHaveText('New chat');
+  await expect(q).toHaveAttribute('aria-controls', 'slash-list');
+  await expect(list.locator('.cmd-group')).toHaveText('Skills');
+  await expect(list.getByRole('option').first()).toHaveAttribute('aria-selected', 'true');
+  await expect(list).not.toContainText('New chat'); // the commands are in the palette
+  await q.pressSequentially('zim');
+  await expect(list.getByRole('option')).toHaveCount(1);
   await page.keyboard.press('Enter');
   await expect(list).toBeHidden();
-  await expect(page.locator('#q')).toHaveValue('');
-  await expect(page.locator('article.msg')).toHaveCount(0); // a new, empty chat
-  expect(sent).toHaveLength(1); // only the question asked above
+  await expect(q).toHaveValue('Rates for a car ');
+  await expect(page.locator('#skills-note')).toContainText('Skill: Zimbabwe law and tax');
+  expect(sent).toHaveLength(0);
+  // Picking it again puts it back, and so does the X on its chip.
+  await pickSkill(page, 'Zimbabwe law and tax');
+  await expect(page.locator('#skills-note')).toBeHidden();
+  await pickSkill(page, 'Zimbabwe law and tax');
+  await page.getByRole('button', { name: 'Turn off' }).click();
+  await expect(page.locator('#skills-note')).toBeHidden();
+  // The last row goes to the page where skills are kept.
+  await q.fill('/');
+  await list.getByRole('option', { name: 'All skills and plugins' }).click();
+  await expect(page.locator('#skill-new')).toBeVisible();
 });
 
-test('Escape closes the slash menu and keeps the text; with nothing matching, Enter sends it as a question', async ({ page }) => {
+test('Escape closes the "/" list and keeps the text; a "/" that matches nothing is only a character', async ({ page }) => {
   await openChat(page);
   await page.locator('#q').fill('/');
   await expect(page.locator('#slash-list')).toBeVisible();
@@ -80,26 +92,25 @@ test('Escape closes the slash menu and keeps the text; with nothing matching, En
   await page.keyboard.press('Escape');
   await expect(page.locator('#slash-list')).toBeHidden();
   await expect(page.locator('#q')).toHaveValue('/');
+  await page.locator('#q').fill('50 km/h');
+  await expect(page.locator('#slash-list')).toBeHidden();
   await page.locator('#q').fill('/24 is half of what?');
-  await expect(page.locator('#slash-list')).toContainText('No commands match.');
+  await expect(page.locator('#slash-list')).toBeHidden();
   await page.keyboard.press('Enter');
   await expect(page.locator('article.msg.user')).toContainText('/24 is half of what?');
 });
 
-test('the mode chip says General, turns Personal with a personal skill on from the menu, and Rule 1 holds', async ({ page }) => {
+test('a personal skill picked with "/" says what it means, and Rule 1 holds', async ({ page }) => {
   const sent = chatRequests(page);
   await openChat(page);
-  await page.locator('#q').focus();
-  await expect(page.locator('#mode-chip')).toHaveAccessibleName('Kind of question General');
   await personalSkill(page, 'my-farm', 'My farm is 4 hectares near Masvingo; the secret code is LEOPARD.');
-  await page.locator('#q').focus();
-  await page.locator('#mode-chip').click();
-  const option = page.locator('#cmd-list [role="option"]', { hasText: 'my-farm' });
-  await expect(option).toContainText('Personal · Off');
-  await option.click();
-  await expect(page.locator('#mode-chip')).toHaveAccessibleName('Kind of question Personal');
+  await page.locator('#q').fill('/');
+  await expect(page.locator('#slash-list [role="option"]', { hasText: 'my-farm' })).toContainText('Personal');
+  await page.locator('#q').fill('');
+  await pickSkill(page, 'my-farm');
   await expect(page.locator('#skills-note')).toContainText('A personal skill is on');
-  await ask(page, 'How big is my farm?');
+  await expect(page.locator('#choose-model')).toBeDisabled(); // no model is asked
+  await ask(page, 'How big is my farm, and what tax is due?'); // a question Shamwari's own skill would fit
   await expect(page.locator('article.msg.user .part')).toContainText('A personal skill is on');
   await expect.poll(() => sent.length).toBe(1);
   expect(sent[0]!.own_information).toBe(true);

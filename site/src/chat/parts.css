@@ -19,7 +19,7 @@
 /* A row that opens or picks something, the whole width of its list. */
 .cite-more > summary,
 .cmd-list [role='option'],
-.project > summary {
+.add-row {
   display: flex;
   align-items: center;
   min-height: var(--ctl);
@@ -43,9 +43,6 @@
 /* Things under each other, the floor's gap between them. */
 .side-scroll > div,
 .side-date-group,
-[data-panel] > section,
-[role='tabpanel'],
-.skill-item,
 .skill-form,
 .skill-field,
 .skill-scope,

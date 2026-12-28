@@ -24,7 +24,6 @@ import {
 import { contextFor, memoryChars, newId, openSwitchableStore, titleOf, type Artifact, type Project, type StoredMessage, type Thread } from './store';
 import { LANGUAGES, isLanguage, loadStrings } from './strings';
 import type { Language, AskErrorKind, Scope } from './types';
-import { tasksForProject } from './task';
 import { setBusy } from './busy';
 import { showMenuBeside } from './place-menu';
 import { applyTheme } from './theme';
@@ -329,42 +328,34 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     }
   };
 
-  // ---- skills on in this chat (chat/skills.ts; the Skills tab is chat/skills-ui.ts, loaded with the Plugins section) ----
-  let skillsUi: { refresh(): void } | null = null;
-  /** The quiet line above the question box: which skills are on here, and what a personal one means for the answer. */
-  /** The mode chip in the prompt box says what kind of question this chat asks; it never chooses one (see GENERAL). */
+  // ---- skills on in this chat (chat/skills.ts; the Skills page is chat/skills-ui.ts) ----
   let personalOn = false;
-  const syncMode = () => {
-    const s = strings();
-    const mode = offlineMode ? 'offline' : personalOn ? 'personal' : 'general';
-    document.documentElement.dataset.mode = mode;
-    $('#mode-text').textContent = mode === 'offline' ? s.offlineMode : mode === 'personal' ? s.skillPersonal : s.skillGeneral;
-    $('#selected-model').textContent = thread.model?.label ?? s.modelAutomatic;
-    // The personal-scope path never invokes a hosted model.
-    for (const id of ['#choose-model', '#plus-model']) $<HTMLButtonElement>(id).disabled = personalOn;
-
+  const SKILLS_WAIT_MS = 1500;
+  const syncModel = () => {
+    $('#selected-model').textContent = thread.model?.label ?? strings().modelAutomatic;
+    $<HTMLButtonElement>('#choose-model').disabled = personalOn; // the personal-scope path never invokes a hosted model
   };
+  /** The chip at the top of the box: the skills picked with "/" in this chat, and what a personal one means for the answer. */
   const syncSkills = () => {
-    skillsUi?.refresh();
     const note = $('#skills-note');
     const th = thread;
     const ids = th.skills ?? [];
     if (!ids.length) {
       note.hidden = true;
       personalOn = false;
-      syncMode();
+      syncModel();
       return;
     }
     void import('./skills')
-      .then((k) => k.skillsForAsk(store, ids))
-      .catch(() => ({ skills: [] as string[], ownInformation: true }))
+      .then(async (k) => ({ ...(await k.skillsForAsk(store, ids)), names: await k.titlesFor(store, ids) }))
+      .catch(() => ({ skills: [] as string[], ownInformation: true, names: [] as string[] }))
       .then((on) => {
         if (th !== thread) return; // another chat is open now
         const s = strings();
         note.hidden = !on.ownInformation && !on.skills.length;
         personalOn = on.ownInformation;
-        syncMode();
-        $('#skills-note-text').textContent = on.ownInformation ? s.skillsOnPersonal : s.skillsOn.replace('{n}', String(on.skills.length));
+        syncModel();
+        $('#skills-note-text').textContent = on.ownInformation ? s.skillsOnPersonal : s.skillsUsed.replace('{names}', on.names.join(', '));
       });
   };
   const setSkillsOn = async (ids: string[]) => {
@@ -401,7 +392,8 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
 
   /** Close the chats drawer (a popover below 64rem) and the account menu: after an action they must not stay over the page. */
   const closeDrawer = () => (document.getElementById('chat-sidebar') as (HTMLElement & { hidePopover?: () => void }) | null)?.hidePopover?.();
-  // The Profile and Settings pages, their look and their markup come in one lazy part (pages.ts), fetched once the chat is up.
+  // Every page but the chat (Projects, Artifacts, Settings, ...), their look and their markup come in one lazy part (pages.ts), fetched
+  // once the chat is up.
   let pagesCode: Promise<typeof import('./pages') | null> | null = null;
   const loadPages = () =>
     (pagesCode ??= import('./pages').catch(() => {
@@ -421,8 +413,27 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     setLanguage: (next: Language) => void setLanguage(next),
     deleteHistory: () => deleteHistory(),
     signOut: (alsoDelete: boolean) => signOut(alsoDelete),
+    chats: async () => (await listThreads()).filter((t) => t.messages.length),
+    whenOf: (at: number) => whenOf(at),
+    openChat: (id: string) => void openThread(id),
+    newChatIn: (projectId: string) => {
+      $('#new-chat').click();
+      thread.projectId = projectId;
+      syncChatTools();
+    },
+    saveProject: async (p: Project) => {
+      await saveProject(p);
+      await renderHistory();
+    },
+    deleteProject: (p: Project) => deleteProject(p),
+    showArtifact: (a: Artifact) => showArtifact(a),
+    onInChat: () => thread.skills ?? [],
+    setOnInChat: (ids: string[]) => setSkillsOn(ids),
+    say: (text: string) => void ($('#toast').textContent = text),
+    newId,
+    go: (section: 'projects' | 'plugins', item?: string) => showSection(section, true, item),
   };
-  const showPage = async (name: 'profile' | 'settings', page?: string) => {
+  const showPage = async (name: Exclude<Section, 'chat'>, page?: string) => {
     const failed = document.querySelector<HTMLElement>(`#${name}-page > [data-page-failed]`);
     if (failed) {
       failed.hidden = true;
@@ -438,6 +449,8 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   };
   /** What a page shows has changed: the language, offline mode, who is signed in. */
   const syncPages = () => void pagesCode?.then((p) => p?.sync());
+  /** A chat, project or saved answer has changed. */
+  const refreshPages = () => void pagesCode?.then((p) => p?.refresh());
   /** Another person, or nobody: the name on the card goes at once. */
   const forgetProfile = () => void pagesCode?.then((p) => p?.forget());
   // The badge in the top bar (shown only while offline mode is on) opens the page with the switch.
@@ -512,13 +525,11 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
 
   // ---- the drawer's sections: Chat, Projects, Artifacts, Plugins ------------------------------------------
   type Section = 'chat' | 'projects' | 'tasks' | 'artifacts' | 'plugins' | 'profile' | 'settings';
-  let pluginsLoaded = false;
-  /** `item` is a task's id, or one page of Profile or Settings. */
+  /** `item` is one page inside a section: a project's or a task's id, `privacy` in Settings. */
   const showSection = (name: Section, updateHistory = true, item?: string) => {
-    const own = name === 'profile' || name === 'settings';
-    if (updateHistory && (name !== 'chat' || /^#(?:projects|artifacts|plugins|(?:tasks|profile|settings)(?:\/.*)?)$/.test(location.hash))) {
+    if (updateHistory && (name !== 'chat' || /^#(?:projects|artifacts|plugins|tasks|profile|settings)(?:\/|$)/.test(location.hash))) {
       const url = new URL(location.href);
-      url.hash = name === 'chat' ? '' : item && name === 'tasks' ? 'tasks/' + encodeURIComponent(item) : item && own ? `${name}/${item}` : name;
+      url.hash = name === 'chat' ? '' : item ? `${name}/${item}` : name;
       if (url.href !== location.href) history.pushState(null, '', url);
     }
     document.querySelectorAll<HTMLElement>('main#main > [data-panel]').forEach((p) => (p.hidden = p.dataset.panel !== name));
@@ -535,46 +546,15 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       closeDrawer();
       document.getElementById(name + '-heading')?.focus({ preventScroll: true });
     }
-    if (own) void showPage(name, item);
-    if (name === 'tasks') void renderTasks(item);
-    if (name === 'plugins' && !pluginsLoaded) {
-      pluginsLoaded = true;
-      // Loaded on first use: the chat's first load does not carry the tabs or the skill builder.
-      void Promise.all([import('./plugins'), import('./skills-ui')])
-        .then(([p, k]) => {
-          p.initPlugins(document);
-          skillsUi = k.initSkills(document, {
-            store,
-            strings,
-            onInChat: () => thread.skills ?? [],
-            setOnInChat: setSkillsOn,
-            say: (text) => ($('#toast').textContent = text),
-            newId,
-          });
-        })
-        .catch(() => (pluginsLoaded = false));
-    }
+    if (name !== 'chat') void showPage(name, item);
   };
-  document.querySelectorAll<HTMLElement>('[data-section]').forEach((b) => b.addEventListener('click', () => {
-    if (b.dataset.section === 'artifacts') artifactProject = undefined;
-    showSection(b.dataset.section as Section);
-    if (b.dataset.section === 'artifacts') void renderHistory();
-  }));
+  document.querySelectorAll<HTMLElement>('[data-section]').forEach((b) => b.addEventListener('click', () => showSection(b.dataset.section as Section)));
   const syncWorkspaceLocation = () => {
-    const [name, id] = location.hash.slice(1).split('/', 2);
-    if (name === 'profile' || name === 'settings') {
-      showSection(name, false, id);
-      return;
-    }
-    if (name === 'tasks') {
-      let taskId: string | undefined;
-      try { taskId = id ? decodeURIComponent(id) : undefined; } catch { /* invalid link */ }
-      showSection('tasks', false, taskId);
-      return;
-    }
-    if ((name === 'projects' || name === 'artifacts' || name === 'plugins') &&
-        document.querySelector('[data-section="' + name + '"]')) {
-      showSection(name, false);
+    const [name, ...rest] = location.hash.slice(1).split('/');
+    let item = rest.join('/');
+    try { item = decodeURIComponent(item); } catch { /* a broken link opens the section's first page */ }
+    if (name && name !== 'chat' && document.querySelector('main#main > [data-panel="' + CSS.escape(name) + '"]')) {
+      showSection(name as Section, false, item);
     } else if (document.querySelector('main#main > [data-panel]:not([hidden])')) {
       showSection('chat', false);
     }
@@ -587,13 +567,11 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   mobileNav?.querySelectorAll<HTMLAnchorElement>('a[data-slot="bottom-nav-item"]').forEach((link) => {
     const name = link.hash.slice(1) as keyof typeof mobileLabels;
     link.querySelector('[data-slot="bottom-nav-label"]')?.setAttribute('data-i18n', mobileLabels[name]);
-    if (name !== 'chat') link.setAttribute('aria-controls', name);
+    if (name !== 'chat') link.setAttribute('aria-controls', `${name}-page`);
     link.addEventListener('click', (event) => {
       event.preventDefault();
       input.blur();
-      if (name === 'artifacts') artifactProject = undefined;
       showSection(name);
-      if (name === 'artifacts') void renderHistory();
       closeDrawer();
     });
   });
@@ -773,7 +751,6 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   };
 
   let projectsNow: Project[] = [];
-  let artifactProject: string | undefined;
 
   const renderHistory = async () => {
     const s = strings();
@@ -781,21 +758,16 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     const everyChat = (await listThreads()).filter((t) => t.messages.length);
     const all = filterText ? everyChat.filter((t) => (t.title || '').toLowerCase().includes(filterText)) : everyChat;
     projectsNow = await store.projects().catch(() => [] as Project[]);
-    const artifacts = await store.artifacts().catch(() => [] as Artifact[]);
     if (gen !== store.generation) return; // a switch happened while this was reading: the next render is the right one
 
     // Pinned: pinned projects, then pinned chats that are not already inside a project.
     const pinnedProjects = projectsNow.filter((p) => p.pinned);
     const pinnedChats = all.filter((t) => t.pinned);
     $('#pinned-list').replaceChildren(
-      ...pinnedProjects.map((p) => projectItem(p, everyChat, s)),
+      ...pinnedProjects.map((p) => projectItem(p, everyChat)),
       ...pinnedChats.map(threadButton),
     );
     $('#side-pinned').hidden = pinnedProjects.length + pinnedChats.length === 0;
-
-    // Projects (the pinned ones are listed again here: Pinned is a shortcut, not a move).
-    const projectQuery = $<HTMLInputElement>('#projects-search').value.trim().toLocaleLowerCase();
-    $('#project-list').replaceChildren(...projectsNow.filter((p) => p.name.toLocaleLowerCase().includes(projectQuery)).map((p) => projectItem(p, everyChat, s)));
 
     // Loose chats: not pinned, not in a project. The one on screen is among them, marked as the current one.
     const loose = all.filter((t) => !t.pinned && !t.projectId);
@@ -808,57 +780,23 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     $('#chats-empty').hidden = !none || unavailable;
     $('#chats-empty').textContent = filterText && none ? s.noMatches : s.chatsEmpty;
 
-    const query = $<HTMLInputElement>('#artifact-search').value.trim().toLocaleLowerCase();
-    const matches = artifacts.filter((a) => {
-      const project = a.projectId ?? everyChat.find((t) => t.id === a.threadId)?.projectId;
-      return (!artifactProject || project === artifactProject) &&
-        (!query || `${a.title} ${a.text}`.toLocaleLowerCase().includes(query));
-    });
-    $('#artifact-project').textContent = projectsNow.find((p) => p.id === artifactProject)?.name ?? '';
-    $('#artifact-project').hidden = !artifactProject;
-    $('#artifact-list').replaceChildren(
-      ...matches.map((a) => {
-        const b = h('button', { type: 'button', class: 'btn link' }, a.title || '…');
-        b.addEventListener('click', () => showArtifact(a));
-        return h('li', {}, b);
-      }),
-    );
-    $('#side-artifacts').hidden = matches.length === 0;
-    $('#artifacts-empty').hidden = matches.length > 0;
-    $('#artifacts-empty').textContent = query ? s.noMatches : s.artifactsEmpty;
-
+    refreshPages();
     syncChatTools();
   };
 
-  /** One project: its chats, and the two things a person does to a project (pin it, delete it). */
-  const projectItem = (p: Project, all: Thread[], s: ReturnType<typeof strings>): HTMLElement => {
-    const inside = all.filter((t) => t.projectId === p.id);
-    const pin = h('button', { type: 'button', class: 'btn', 'aria-pressed': String(!!p.pinned) }, p.pinned ? s.unpinProject : s.pinProject);
-    pin.addEventListener('click', async () => {
-      p.pinned = !p.pinned;
-      await saveProject(p);
-      void renderHistory();
-    });
-    const del = h('button', { type: 'button', class: 'btn danger' }, s.deleteProject);
-    del.addEventListener('click', async () => {
-      if (!confirm(s.deleteProjectConfirm)) return;
-      // Its chats are kept: they go back to being loose chats.
-      for (const t of inside) {
-        delete t.projectId;
-        await save(t);
-      }
-      await store.removeProject(p.id).catch(() => undefined);
-      void renderHistory();
-    });
-    const projectArtifacts = h('button', { type: 'button', class: 'btn' }, s.artifacts);
-    projectArtifacts.addEventListener('click', () => {
-      artifactProject = p.id;
-      $<HTMLInputElement>('#artifact-search').value = '';
-      showSection('artifacts');
-      void renderHistory();
-    });
-    const summary = h('summary', {}, `${p.name} (${inside.length})`);
-    return h('li', {}, h('details', { class: 'project' }, summary, h('ul', { class: 'side-list' }, ...inside.map(threadButton)), h('div', { class: 'row' }, projectArtifacts, pin, del)));
+  /** A pinned project in the side menu: a way to its page. */
+  const projectItem = (p: Project, all: Thread[]): HTMLElement =>
+    h('li', {}, h('a', { class: 'btn link side-row chat-row', href: `#projects/${p.id}` }, h('span', { class: 'chat-row-title' }, p.name), h('span', { class: 'chat-row-when' }, String(all.filter((t) => t.projectId === p.id).length))));
+  /** Its chats are kept: they go back to being loose chats. */
+  const deleteProject = async (p: Project): Promise<boolean> => {
+    if (!confirm(strings().deleteProjectConfirm)) return false;
+    for (const t of (await listThreads()).filter((x) => x.projectId === p.id)) {
+      delete t.projectId;
+      await save(t);
+    }
+    await store.removeProject(p.id).catch(() => undefined);
+    await renderHistory();
+    return true;
   };
 
   /** The open chat's tools: pin, project, delete. Only a chat with a question in it has any. */
@@ -891,80 +829,14 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     $('#chat-tools').hidePopover?.();
     await deleteThread(thread);
   });
-  const projectForm = $<HTMLFormElement>('#project-form');
-  const newProjectButton = $('#new-project');
-  newProjectButton.addEventListener('click', () => {
-    projectForm.hidden = !projectForm.hidden;
-    newProjectButton.setAttribute('aria-expanded', String(!projectForm.hidden));
-    if (!projectForm.hidden) $<HTMLInputElement>('#project-name').focus();
-  });
-  projectForm.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const field = $<HTMLInputElement>('#project-name');
-    const name = field.value.trim().replace(/\s+/g, ' ').slice(0, 60);
-    if (!name) return;
-    await saveProject({ id: newId(), name, updatedAt: Date.now() });
-    field.value = '';
-    projectForm.hidden = true;
-    newProjectButton.setAttribute('aria-expanded', 'false');
-    void renderHistory();
-  });
-
   // ---- artifacts: an answer kept apart from its chat ------------------------------------------------
   const dialog = $<HTMLDialogElement>('#artifact-view');
-  let taskRequest = 0;
   const taskHref = (id: string) => '#tasks/' + encodeURIComponent(id);
-  const renderTasks = async (id?: string) => {
-    const request = ++taskRequest;
-    const generation = store.generation;
-    $('#task-list').replaceChildren();
-    $('#task-detail').hidden = true;
-    $('#task-artifacts').replaceChildren();
-    $('#task-title').textContent = '';
-    $('#task-status').textContent = '';
-    $('#tasks-empty').hidden = true;
-    try {
-      const [records, artifacts] = await Promise.all([store.tasks(), store.artifacts()]);
-      if (request !== taskRequest || generation !== store.generation || $('#tasks').hidden) return;
-      const tasks = tasksForProject(records);
-      $('#task-list').replaceChildren(...tasks.map((t) => h('li', {}, h('a', { href: taskHref(t.id), class: 'btn link' }, t.title))));
-      const task = tasks.find((t) => t.id === id);
-      if (task) {
-        $('#task-title').textContent = task.title;
-        $('#task-status').textContent = task.status.replaceAll('_', ' ');
-        $('#task-artifacts').replaceChildren(...artifacts.filter((a) => a.taskId === task.id).map((a) => {
-          const button = h('button', { type: 'button', class: 'btn link' }, a.title);
-          button.addEventListener('click', () => showArtifact(a));
-          return h('li', {}, button);
-        }));
-        $('#task-detail').hidden = false;
-        $('#task-title').focus();
-      } else {
-        $('#tasks-empty').textContent = id ? 'Task unavailable on this device.' : 'No tasks yet.';
-        $('#tasks-empty').hidden = tasks.length > 0 && !id;
-      }
-    } catch {
-      if (request !== taskRequest || generation !== store.generation || $('#tasks').hidden) return;
-      $('#tasks-empty').textContent = strings().storageFailed;
-      $('#tasks-empty').hidden = false;
-    }
-  };
-  $('#projects-search').addEventListener('input', () => void renderHistory());
-  const filterPlugins = () => {
-    const query = $<HTMLInputElement>('#plugins-search').value.trim().toLocaleLowerCase();
-    document.querySelectorAll<HTMLElement>('#plugins :is(.skill-item, .plugin-item, .mcp-item)').forEach((item) => {
-      item.hidden = Boolean(query) && !(item.textContent ?? '').toLocaleLowerCase().includes(query);
-    });
-  };
-  $('#plugins-search').addEventListener('input', filterPlugins);
-  new MutationObserver(filterPlugins).observe($('#plugins'), { childList: true, subtree: true });
-
   let shown: Artifact | null = null;
   let shownGeneration = -1;
   const version = $<HTMLSelectElement>('#artifact-version');
   const editor = $<HTMLTextAreaElement>('#artifact-edit');
   const expand = $('#artifact-expand');
-  $('#artifact-search').addEventListener('input', () => void renderHistory());
   const resetArtifact = () => {
     shown = null;
     editor.value = '';
@@ -1121,6 +993,11 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     try {
       // A question that was stopped is on its way again, under a fresh key: the gateway may still be working on the first try.
       const key = m.hint === 'stopped' ? `${m.id}.${Date.now().toString(36)}` : m.id;
+      // The model it was asked with is gone: it goes with the chat's choice as it is now, which the person was asked to change.
+      if (m.error?.kind === 'model_unavailable') {
+        if (th.model) m.model = th.model.id;
+        else delete m.model;
+      }
       delete m.error;
       delete m.hint;
       m.status = 'sent';
@@ -1356,20 +1233,35 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     try {
       void loadMarkdown();
       const m: StoredMessage = { id: newId(), role: 'user', text: clean, at: Date.now(), scope: GENERAL, status: 'sent' };
-      // The skills on in this chat go with the question, and with every retry of it. A personal one makes it personal scope;
-      // if the skills cannot be read it is personal too (chat/skills.ts: it fails closed).
-      if (thread.skills?.length) {
-        const ids = thread.skills;
-        const on = await import('./skills').then((k) => k.skillsForAsk(store, ids)).catch(() => ({ skills: [] as string[], ownInformation: true }));
-        if (on.skills.length && !on.ownInformation) m.skills = on.skills;
-        if (on.ownInformation) m.ownInformation = true;
-      }
-      if (!m.ownInformation && thread.model) m.model = thread.model.id;
-      // Files and voice notes are written to this device with the question and go no further: only `clean` is ever sent.
+      // The box is free at once: what is typed while the skills are chosen is the next question.
+      input.value = '';
+      autosize();
       const added = attach.take();
+      // The skills picked with "/" go with the question, and with every retry of it, and Shamwari adds its own that fit. A
+      // personal one makes it personal scope; if the picked ones cannot be read it is personal too (chat/skills.ts: it fails closed).
+      const chat = thread; // the chat it was asked in: another one may be opened while the skills load
+      const picked = chat.skills ?? [];
+      const asked = [clean, ...chat.messages.filter((x) => x.role === 'user' && !x.ownInformation).map((x) => x.text).reverse()];
+      // On a slow first visit a question with nothing picked does not wait for the skills to load.
+      const slowly = picked.length ? [] : [new Promise<never>((_ok, no) => setTimeout(no, SKILLS_WAIT_MS))];
+      const kit = Promise.race([import('./skills'), ...slowly]);
+      const on = await kit
+        .then(async (k) => {
+          const of = await k.skillsForAsk(store, picked);
+          const skills = of.ownInformation ? [] : [...new Set([...of.skills, ...k.fitting(asked)])].slice(0, k.SKILLS_ON_MAX);
+          return { ...of, skills, names: await k.titlesFor(store, skills) };
+        })
+        .catch(() => ({ skills: [] as string[], ownInformation: picked.length > 0, names: [] as string[] }));
+      if (on.ownInformation) m.ownInformation = true;
+      else if (on.skills.length) {
+        m.skills = on.skills;
+        m.skillNames = on.names;
+      }
+      if (!m.ownInformation && chat.model) m.model = chat.model.id;
+      // Files and voice notes are written to this device with the question and go no further: only `clean` is ever sent.
       if (added.length) {
         try {
-          for (const f of added) await store.putFile({ id: f.id, kind: f.kind, name: f.name, type: f.type, size: f.size, blob: f.blob, threadId: thread.id, at: m.at });
+          for (const f of added) await store.putFile({ id: f.id, kind: f.kind, name: f.name, type: f.type, size: f.size, blob: f.blob, threadId: chat.id, at: m.at });
           m.attachments = added.map(({ id, kind, name, type, size }) => ({ id, kind, name, type, size }));
         } catch {
           // All or none: a half-saved set would leave files that no message shows.
@@ -1377,30 +1269,32 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
           $('#toast').textContent = strings().storageFailed;
         }
       }
-      if (!thread.messages.length) thread.title = titleOf(clean);
-      thread.messages.push(m);
+      if (!chat.messages.length) chat.title = titleOf(clean);
+      chat.messages.push(m);
       syncEmpty();
-      input.value = '';
-      autosize();
       if (offlineMode) {
         // Offline mode: written to this device and kept there. Not queued, not retried, never sent unless the person
         // turns the mode off and chooses "Send now".
         m.status = 'local';
-        await save(thread);
-        mount(m);
-        scrollLatest();
+        await save(chat);
+        if (chat === thread) {
+          mount(m);
+          scrollLatest();
+        }
       } else if (!navigator.onLine) {
         // Offline: do not even try. Save it, say so, send it when the network is back.
         m.status = 'queued';
         // Stored first, shown second: "waiting to send" must only appear once the
         // question is actually on the device, or a quick reload could lose it.
-        await save(thread);
-        mount(m);
-        scrollLatest();
+        await save(chat);
+        if (chat === thread) {
+          mount(m);
+          scrollLatest();
+        }
         scheduleRetry();
       } else {
-        scrollLatest();
-        await deliver(thread, m);
+        if (chat === thread) scrollLatest();
+        await deliver(chat, m);
       }
     } finally {
       setBusy('ask', false);
@@ -1548,7 +1442,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       e.preventDefault();
       button.removeEventListener('click', loadThenRepeat, true);
       const { initAttach } = await import('./attach');
-      attachImpl ??= initAttach(document, { strings, say: (text) => ($('#toast').textContent = text), newId });
+      attachImpl ??= initAttach(document, { strings, say: (text) => ($('#toast').textContent = text), newId, pick: () => void loadCommands().then((c) => c.startSlash(commandHost)) });
       button.click(); // the tap that loaded it is now handled by it
     };
     button.addEventListener('click', loadThenRepeat, true);
@@ -1558,7 +1452,6 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     if (personalOn || !auth.signedIn()) return;
     const held = thread;
     const started = epoch;
-    $('#plus-menu').hidePopover();
     try {
       if (held !== thread || started !== epoch || !auth.signedIn()) return;
       await chooseModel({
@@ -1567,7 +1460,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
           if (held !== thread || started !== epoch || !auth.signedIn()) return;
           if (selection) held.model = selection;
           else delete held.model;
-          syncMode();
+          syncModel();
           if (held.messages.length) void save(held);
         },
       });
@@ -1575,7 +1468,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       $('#toast').textContent = strings().modelUnavailable;
     }
   };
-  for (const id of ['#choose-model', '#plus-model']) $(id).addEventListener('click', () => void openModelPicker());
+  $('#choose-model').addEventListener('click', () => void openModelPicker());
   const autosize = () => {
     setBusy('draft', input.value.trim() !== ''); // text in the question box is not reloaded away by a release
     form.toggleAttribute('data-draft', input.value.length > 0);
@@ -1687,8 +1580,6 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     clearTimeout(retryTimer);
     if (dialog.open) dialog.close();
     resetArtifact();
-    artifactProject = undefined;
-    $<HTMLInputElement>('#artifact-search').value = '';
     await store.switchTo(key, store.key === null);
     live.clear();
     const all = await listThreads();
@@ -1714,8 +1605,6 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     rememberUser(null);
     if (dialog.open) dialog.close();
     resetArtifact();
-    artifactProject = undefined;
-    $<HTMLInputElement>('#artifact-search').value = '';
     await store.switchTo(null);
     live.clear();
     void renderHistory();
@@ -1817,7 +1706,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   });
 
   // The X on a status chip hides that chip until its state changes again (going offline once more shows it again).
-  document.querySelectorAll<HTMLButtonElement>('.chip-x').forEach((b) => b.addEventListener('click', () => (b.closest<HTMLElement>('.status-chip')!.hidden = true)));
+  document.querySelectorAll<HTMLButtonElement>('.chip-x:not(#skills-off)').forEach((b) => b.addEventListener('click', () => (b.closest<HTMLElement>('.status-chip')!.hidden = true)));
 
   const online = () => {
     $('#offline').hidden = navigator.onLine;
@@ -1839,7 +1728,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     $('#offline-mode-note').hidden = !offlineMode;
     $('#offline-badge').hidden = !offlineMode; // the top bar says so only while it is on
     document.documentElement.toggleAttribute('data-offline-mode', offlineMode);
-    syncMode();
+    syncModel();
     syncPages();
   };
   function toggleOfflineMode() {
@@ -1887,7 +1776,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     }
   });
 
-  // ---- the command menu (chat/commands.ts, loaded on first use): Ctrl/Cmd+K, the top bar's button, the mode chip and "/" ----
+  // ---- the command menu (chat/commands.ts, loaded on first use): Ctrl/Cmd+K, the top bar's button, and "/" for skills ----
   const commandHost = {
     strings,
     thread: () => thread,
@@ -1913,7 +1802,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   };
   let commands: typeof import('./commands') | null = null;
   const loadCommands = async () => (commands ??= await import('./commands'));
-  const palette = (only?: 'skills') => void loadCommands().then((c) => c.openPalette(commandHost, only));
+  const palette = () => void loadCommands().then((c) => c.openPalette(commandHost));
   document.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k' && document.documentElement.dataset.view === 'app') {
       e.preventDefault();
@@ -1921,11 +1810,16 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     }
   });
   $('#open-palette').addEventListener('click', () => palette());
-  $('#mode-chip').addEventListener('click', () => palette('skills'));
+  $('#skills-off').addEventListener('click', () => {
+    void setSkillsOn([]);
+    input.focus();
+  });
   if (/Mac|iPhone|iPad/.test(navigator.platform)) $('#open-palette .kbd').textContent = '⌘K';
   input.addEventListener('input', () => {
-    if (input.value.startsWith('/') || commands) void loadCommands().then((c) => c.onSlashInput(commandHost));
+    if (input.value.includes('/') || commands) void loadCommands().then((c) => c.onSlashInput(commandHost));
   });
+  // Ready before the question is sent, so choosing its skills never holds it up.
+  input.addEventListener('focus', () => void import('./skills').catch(() => undefined), { once: true });
 
   // ---- go ------------------------------------------------------------------
   syncOfflineMode();

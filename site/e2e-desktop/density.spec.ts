@@ -141,7 +141,7 @@ test('Mzizi identity: buttons, badges, chips and inputs are pills; nav rows keep
       return { r: parseFloat(c.borderTopLeftRadius), h: el.getBoundingClientRect().height };
     });
   // "Buttons are always pill-shaped, and so are inputs, avatars and badges" (docs.mzizi.dev, foundations/tokens#radii).
-  for (const sel of ['#new-chat .bar-action', '.btn.chip', '#mode-chip', '.side-chip', '#side-toggle']) {
+  for (const sel of ['#new-chat .bar-action', '.btn.chip', '#choose-model', '.side-chip', '#side-toggle']) {
     const { r, h } = await radius(sel);
     expect(r, `${sel} is a pill`).toBeGreaterThanOrEqual(h / 2 - 0.5);
   }
