@@ -16,7 +16,5 @@
     "traces": { "enabled": true, "head_sampling_rate": 0.1, "persist": true },
   },
   // Reads only, and no keys: each service is another Worker on this account.
-  "services": [
-    { "binding": "WEATHER_API", "service": "mukoko-weather-api" },
-  ],
+  "services": [{ "binding": "WEATHER_API", "service": "mukoko-weather-api" }],
 }
