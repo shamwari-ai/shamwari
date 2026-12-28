@@ -428,44 +428,58 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       if (!at || at === document.body || !at.checkVisibility()) document.getElementById('q')?.focus();
     }, 0); // after the browser has put focus back where it was
   });
-  /**
-   * The drawer is a popover below 64rem, laid over the page with a dim backdrop (CSS; the page does not move). While it is
-   * open, html[data-drawer] is set and the page frame is inert so nothing behind the drawer can be reached by keyboard or screen reader, the opening button says it is expanded, and
-   * focus goes into the drawer and comes back to that button when it closes.
-   */
+  /** The reveal drawer keeps the same top toggle reachable; the remaining page controls are inert. */
   const drawer = document.getElementById('chat-sidebar') as HTMLElement | null;
   const drawerToggle = document.querySelector<HTMLElement>('[data-slot="app-topbar"] > button[popovertarget]');
   const pageFrame = document.querySelector<HTMLElement>('[data-slot="app-main"]');
+  const pageControls = [...(pageFrame?.children ?? [])].flatMap((el) =>
+    el.matches('[data-slot="app-topbar"]') ? [...el.children].filter((child) => child !== drawerToggle) : [el],
+  ).filter((el): el is HTMLElement => el instanceof HTMLElement);
   drawerToggle?.setAttribute('aria-expanded', 'false');
-  // `beforetoggle` runs synchronously inside show/hidePopover(), so a caller that closes the drawer and then focuses the
-  // question box (New chat) finds the page already reachable again. `toggle` runs after, for focus.
   drawer?.addEventListener('beforetoggle', (e) => {
     const open = (e as Event & { newState?: string }).newState === 'open';
-    if (open) document.documentElement.setAttribute('data-drawer', 'open');
-    else document.documentElement.removeAttribute('data-drawer');
+    document.documentElement.toggleAttribute('data-drawer', open);
+    if (open) document.documentElement.dataset.drawer = 'open';
     drawerToggle?.setAttribute('aria-expanded', String(open));
-    if (pageFrame) pageFrame.inert = open;
+    drawerToggle?.setAttribute('aria-label', open ? strings().closeChats : strings().openChats);
+    for (const el of pageControls) el.inert = open;
   });
-  // From 64rem the drawer is a permanent column, not a popover: if the screen grows while it is open (a tablet turned
-  // sideways), close it so the page is not left inert.
   window.matchMedia('(min-width: 64rem)').addEventListener('change', (e) => {
-    if (e.matches && drawer?.matches(':popover-open')) (drawer as HTMLElement & { hidePopover(): void }).hidePopover();
+    if (e.matches && drawer?.matches(':popover-open')) drawer.hidePopover();
   });
   drawer?.addEventListener('toggle', (e) => {
     if ((e as Event & { newState?: string }).newState === 'open') {
-      drawer.querySelector<HTMLElement>('button[popovertargetaction="hide"]')?.focus();
+      drawer.querySelector<HTMLElement>('#side-search')?.focus();
     } else if (!document.activeElement || document.activeElement === document.body || drawer.contains(document.activeElement)) {
-      // Back to the button that opened it, unless the person already moved on to something else.
       drawerToggle?.focus();
     }
   });
 
-  /** Mzizi's AppShell names its menu and close buttons in English; name them in the chosen language. */
+  // Swipe the exposed page left to dismiss. Vertical scrolling and gestures
+  // that start inside the sidebar (including the chat list) are not dismissal.
+  let swipe: { pointer: number; x: number; y: number } | null = null;
+  pageFrame?.addEventListener('pointerdown', (e) => {
+    if (drawer?.matches(':popover-open') && e.isPrimary && e.pointerType === 'touch' && !(e.target instanceof Node && drawerToggle?.contains(e.target))) {
+      swipe = { pointer: e.pointerId, x: e.clientX, y: e.clientY };
+      pageFrame.setPointerCapture(e.pointerId);
+    }
+  });
+  pageFrame?.addEventListener('pointercancel', () => { swipe = null; });
+  pageFrame?.addEventListener('pointerup', (e) => {
+    if (!swipe || e.pointerId !== swipe.pointer) return;
+    const dx = swipe.x - e.clientX;
+    const dy = Math.abs(swipe.y - e.clientY);
+    swipe = null;
+    if (dx >= 40 && dx > dy * 1.5) closeDrawer();
+  });
+  pageFrame?.addEventListener('click', (e) => {
+    if (drawer?.matches(':popover-open') && !(e.target instanceof Node && drawerToggle?.contains(e.target))) closeDrawer();
+  });
+
   const labelShell = () => {
     const s = strings();
-    document.querySelector('[data-slot="app-topbar"] > button[popovertarget]')?.setAttribute('aria-label', s.openChats);
-    document.querySelector('[data-slot="app-sidebar"] button[popovertargetaction="hide"]')?.setAttribute('aria-label', s.closeChats);
-    document.querySelector('[data-slot="app-sidebar"]')?.setAttribute('aria-label', s.yourChats);
+    drawerToggle?.setAttribute('aria-label', drawer?.matches(':popover-open') ? s.closeChats : s.openChats);
+    drawer?.setAttribute('aria-label', s.yourChats);
   };
 
   // ---- the drawer: pinned, projects, chats, artifacts ------------------------------------------------

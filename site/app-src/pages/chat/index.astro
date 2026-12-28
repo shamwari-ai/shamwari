@@ -53,16 +53,15 @@ const showSkills = skillsEnabled(import.meta.env.PUBLIC_CHAT_SKILLS);
   <MineralStrip />
   <a class="skip" href="#q" data-i18n="skipToQuestion">Skip to the question box</a>
   <div data-slot="app-shell" id="chat">
-  {/* The session list. Below 64rem a popover laid over the page (Escape and a tap outside close it); from 64rem a column
+  {/* The session list. Below 64rem a reveal drawer behind the translated page; from 64rem a column
       that the top bar's panel button hides and shows. */}
   <aside id="chat-sidebar" popover aria-label={en.yourChats} data-slot="app-sidebar">
     <div class="side-head" data-slot="sidebar-head">
       <a href="/chat/" class="brand" aria-label="shamwari"><img src="/apple-touch-icon.png" alt="" width="20" height="20" /><span class="wordmark">shamwari</span></a>
+      <button type="button" id="side-search" class="icon-btn" aria-expanded="false" aria-controls="side-filter-wrap" aria-label={en.searchChats} data-i18n-attr="aria-label:searchChats"><Icon name="search" class="i" /></button>
     </div>
     <div class="chats" data-slot="sidebar-body">
-      <ul class="side-list side-actions">
-        <li><button type="button" id="side-new" class="side-row"><Icon name="plus" class="side-icon" /><span data-i18n="newChat">{en.newChat}</span></button></li>
-        <li><button type="button" id="side-search" class="side-row" aria-expanded="false" aria-controls="side-filter-wrap"><Icon name="search" class="side-icon" /><span data-i18n="searchChats">{en.searchChats}</span></button></li>
+      <ul class="side-list side-actions" aria-label={en.searchChats}>
         <li id="side-filter-wrap" hidden>
           <label class="sr-only" for="side-filter" data-i18n="searchChats">{en.searchChats}</label>
           <input id="side-filter" type="search" class="side-filter" autocomplete="off" data-i18n-attr="placeholder:searchChats" placeholder={en.searchChats} />
@@ -74,7 +73,7 @@ const showSkills = skillsEnabled(import.meta.env.PUBLIC_CHAT_SKILLS);
           <li><button type="button" class="side-row" data-section="projects"><Icon name="layers" class="side-icon" /><span data-i18n="projects">{en.projects}</span></button></li>
           <li><span class="side-row side-disabled" aria-disabled="true"><Icon name="workflow" class="side-icon" /><span data-i18n="navFactory">{en.navFactory}</span><span class="side-chip" data-i18n="comingSoon">{en.comingSoon}</span></span></li>
           <li><button type="button" class="side-row" data-section="tasks"><Icon name="list" class="side-icon" /><span>Tasks</span></button></li>
-          <li><button type="button" class="side-row" data-section="artifacts"><Icon name="clipboard" class="side-icon" /><span data-i18n="artifacts">{en.artifacts}</span></button></li>
+          <li><button type="button" class="side-row" data-section="artifacts"><Icon name="package" class="side-icon" /><span data-i18n="artifacts">{en.artifacts}</span></button></li>
           {showSkills
             ? (<li><button type="button" class="side-row" data-section="plugins"><Icon name="grid" class="side-icon" /><span data-i18n="navPlugins">{en.navPlugins}</span></button></li>)
             : (<li><span class="side-row side-disabled" aria-disabled="true"><Icon name="grid" class="side-icon" /><span data-i18n="navPlugins">{en.navPlugins}</span><span class="side-chip" data-i18n="comingSoon">{en.comingSoon}</span></span></li>)}
@@ -101,21 +100,19 @@ const showSkills = skillsEnabled(import.meta.env.PUBLIC_CHAT_SKILLS);
           <p id="chats-empty" class="side-empty" data-i18n="chatsEmpty">{en.chatsEmpty}</p>
         </div>
       </div>
+    </div>
       {/* The account row: it opens Settings (language, offline mode, delete history, install, the disclaimer, the API, the version). */}
       <div class="side-foot">
         <nav class="side-nav" aria-label={en.settings} data-i18n-attr="aria-label:settings">
           <button type="button" id="open-settings" class="side-row side-account" aria-haspopup="dialog"><span class="avatar" aria-hidden="true"><Icon name="user" class="side-icon" /></span><span data-i18n="settings">{en.settings}</span><Icon name="chevrons-up-down" class="side-icon side-gear" /></button>
         </nav>
+        <button type="button" id="side-new" class="side-row"><Icon name="plus" class="side-icon" /><span data-i18n="newChat">{en.newChat}</span></button>
       </div>
-    </div>
-    <div class="side-close-foot">
-      <button type="button" class="icon-btn side-close" popovertarget="chat-sidebar" popovertargetaction="hide" aria-label={en.closeChats} data-i18n-attr="aria-label:closeChats"><Icon name="close" class="i" /></button>
-    </div>
   </aside>
 
   <div data-slot="app-main">
     <header class="topbar" data-slot="app-topbar">
-      <button type="button" class="icon-btn menu-btn" popovertarget="chat-sidebar" aria-label={en.openChats} data-i18n-attr="aria-label:openChats"><Icon name="panel-left" class="i" /></button>
+      <button type="button" class="icon-btn menu-btn" popovertarget="chat-sidebar" aria-controls="chat-sidebar" aria-label={en.openChats}><Icon name="panel-left" class="i" /></button>
       <button type="button" id="side-toggle" class="icon-btn side-toggle" aria-pressed="false" aria-controls="chat-sidebar" aria-label={en.collapseChats} data-i18n-attr="aria-label:collapseChats"><Icon name="panel-left" class="i" /></button>
       <a href="/chat/" class="brand" aria-label="shamwari"><img src="/apple-touch-icon.png" alt="" width="20" height="20" /><span class="wordmark">shamwari</span></a>
       {/* The chat's title (the page's one heading) and a quiet subtitle; the whole block is one button that opens the chat's menu. */}

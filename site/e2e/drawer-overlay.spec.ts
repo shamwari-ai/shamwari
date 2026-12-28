@@ -3,7 +3,7 @@ import { openChat } from './helpers';
 
 // Below 64rem the drawer reveals behind the page, shifting it right by its width. The dimmed remainder is inert and light-dismiss still works.
 
-const toggle = (page: Page) => page.getByRole('button', { name: /open chats/i });
+const toggle = (page: Page) => page.locator('.menu-btn');
 const pageX = (page: Page) => page.locator('[data-slot="app-main"]').evaluate((el) => el.getBoundingClientRect().x);
 const drawerLeft = (page: Page) => page.locator('#chat-sidebar').evaluate((el) => Math.round(el.getBoundingClientRect().left));
 
@@ -18,18 +18,16 @@ for (const width of [320, 390, 768]) {
     await toggle(page).click();
     await expect(page.locator('html')).toHaveAttribute('data-drawer', 'open');
     await slidIn(page);
-    await expect.poll(async () => Math.round(await pageX(page)), { message: 'the page moves right by 60%' }).toBe(Math.round(width * 0.6));
+    await expect.poll(async () => Math.round(await pageX(page)), { message: 'the page moves right by 85%' }).toBe(Math.round(Math.min(width * 0.85, width - 59)));
     const w = await page.locator('#chat-sidebar').evaluate((el) => el.getBoundingClientRect().width);
-    expect(w).toBeCloseTo(width * 0.6, 0);
-    await expect(page.locator('[data-slot="app-main"]')).toHaveJSProperty('inert', true);
-    await expect(page.locator('#chat-sidebar button[popovertargetaction="hide"]')).toBeFocused();
+    expect(w).toBeCloseTo(Math.min(width * 0.85, width - 59), 0);
+    await expect(page.locator('#main')).toHaveJSProperty('inert', true);
+    await expect(page.locator('#side-search')).toBeFocused();
     // The backdrop dims the page: the colour is a translucent black.
     await expect
       .poll(() => page.locator('#chat-sidebar').evaluate((el) => getComputedStyle(el, '::backdrop').backgroundColor))
       .toMatch(/ 0\.[1-9]\d*\)$/); // Mzizi's dim: the foreground colour, translucent
-    // Nothing of the page is under the drawer's edge as a cut-off control: every point right of the drawer hits the backdrop, not the page.
-    const hit = await page.evaluate((x) => document.elementFromPoint(x, 300)?.closest('[data-slot="app-main"]') !== null, w + 10);
-    expect(hit, 'a tap beside the drawer does not land on the page').toBe(false);
+    await expect(toggle(page)).toHaveAccessibleName('Close chats');
   });
 }
 
@@ -39,7 +37,7 @@ test('Escape closes it: the page is reachable again, and focus returns to the bu
   await slidIn(page);
   await page.keyboard.press('Escape');
   await expect(page.locator('html')).not.toHaveAttribute('data-drawer', 'open');
-  await expect(page.locator('[data-slot="app-main"]')).toHaveJSProperty('inert', false);
+  await expect(page.locator('#main')).toHaveJSProperty('inert', false);
   await expect(toggle(page)).toBeFocused();
   await expect(toggle(page)).toHaveAttribute('aria-expanded', 'false');
 });
@@ -48,7 +46,7 @@ test('the close button closes it, and so does a tap on the dim part of the page'
   await openChat(page);
   await toggle(page).click();
   await slidIn(page);
-  await page.locator('#chat-sidebar').getByRole('button', { name: /close chats/i }).click();
+  await toggle(page).click();
   await expect(page.locator('html')).not.toHaveAttribute('data-drawer', 'open');
 
   await toggle(page).click();
@@ -67,7 +65,7 @@ test('while it is open the page behind cannot be reached: nothing in it takes fo
   await slidIn(page);
   for (let i = 0; i < 25; i++) {
     await page.keyboard.press('Tab');
-    const inPage = await page.evaluate(() => !!document.activeElement?.closest('[data-slot="app-main"]'));
+    const inPage = await page.evaluate(() => !!document.activeElement?.closest('[data-slot="app-main"]') && !document.activeElement?.matches('.menu-btn'));
     expect(inPage, `Tab ${i + 1} stayed inside the drawer`).toBe(false);
   }
 });
@@ -78,7 +76,7 @@ test('with reduced motion the drawer and its backdrop appear at once', async ({ 
   await toggle(page).click();
   await expect(page.locator('html')).toHaveAttribute('data-drawer', 'open');
   expect(await drawerLeft(page)).toBe(0); // no wait for a slide
-  expect(await pageX(page)).toBeCloseTo(page.viewportSize()!.width * 0.6, 0);
+  expect(await pageX(page)).toBeCloseTo(Math.min(page.viewportSize()!.width * 0.85, page.viewportSize()!.width - 59), 0);
 });
 
 test('turning the screen wide while the drawer is open does not leave the page inert', async ({ page }) => {
@@ -87,7 +85,20 @@ test('turning the screen wide while the drawer is open does not leave the page i
   await slidIn(page);
   await page.setViewportSize({ width: 1100, height: 700 });
   await expect(page.locator('html')).not.toHaveAttribute('data-drawer', 'open');
-  await expect(page.locator('[data-slot="app-main"]')).toHaveJSProperty('inert', false);
+  await expect(page.locator('#main')).toHaveJSProperty('inert', false);
   await page.locator('#q').fill('still reachable');
   await expect(page.locator('#q')).toHaveValue('still reachable');
+});
+
+test('a horizontal touch swipe on the exposed page dismisses the drawer', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await openChat(page);
+  await toggle(page).click();
+  await slidIn(page);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 370, y: 330 }] });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 300, y: 330 }] });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await expect(page.locator('html')).not.toHaveAttribute('data-drawer', 'open');
+  await expect.poll(() => pageX(page)).toBe(0);
 });

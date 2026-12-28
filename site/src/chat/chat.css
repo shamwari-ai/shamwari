@@ -32,8 +32,8 @@
   --box: var(--radius-lg);
   /* 20px, not the 14px floor: at the floor the words sat against the glass on a phone (owner, 2026-11-23). */
   --page-inset: max(1.25rem, env(safe-area-inset-left), env(safe-area-inset-right));
-  /* Expanded drawer reveals 60% of a phone, or one quarter of a laptop. */
-  --side-w: 60vw;
+  /* Expanded drawer reveals 85% of a phone, or one quarter of a laptop. */
+  --side-w: min(85vw, calc(100vw - var(--ctl) - var(--inset-floor)));
   --rail-w: 5rem; /* the sidebar collapsed to icons: 52px of room between the 14px page insets, enough for a 49px control */
   --col: 46rem;
 }
@@ -347,7 +347,7 @@ html[data-view='pending'] dialog {
   background: var(--background);
   color: var(--foreground);
   flex-direction: column;
-  overflow: hidden;
+  overflow: hidden auto;
   font-size: var(--fs-body);
 }
 [data-slot='app-sidebar']:popover-open {
@@ -364,7 +364,13 @@ html[data-view='pending'] dialog {
   }
   [data-slot='app-shell']:has([data-slot='app-sidebar']:popover-open) [data-slot='app-main'] {
     transform: translateX(var(--side-w));
+    touch-action: pan-y;
   }
+  /* The same toggle remains reachable on the exposed edge, including 320px. */
+  html[data-drawer] .topbar { padding-inline-start: 0; }
+  html[data-drawer] .menu-btn { flex: none; }
+  [data-slot='app-sidebar']::backdrop { pointer-events: none; }
+  html[data-drawer] [data-slot='app-main'] { cursor: pointer; }
   [data-slot='app-sidebar'] {
     clip-path: inset(0 100% 0 0);
     transform: translate(calc(-1 * var(--inset-floor)), var(--gap-floor));
@@ -410,7 +416,6 @@ html[data-view='pending'] dialog {
     width: var(--side-w);
   }
   .menu-btn,
-  .side-close-foot,
   [data-slot='app-topbar'] .brand {
     display: none;
   }
@@ -442,11 +447,13 @@ html[data-view='pending'] dialog {
   font-weight: 600;
   letter-spacing: 0.02em;
 }
-/* The list's one scroller: actions, sections, the chats and the account row scroll together, so on a short phone Settings
-   is always reachable; on a tall screen the chats fill the space and the account row sits at the bottom. */
+/* Keep profile and new-chat controls anchored below the independent list scroller. */
 .chats {
-  flex: 1 1 0;
-  min-height: 0;
+  flex: 1 0 auto;
+  /* Room for three rows. When large text or a short phone leaves less than that between the head and the pinned foot,
+     the whole drawer scrolls instead of squeezing the list out of reach. */
+  height: 0;
+  min-height: calc(3 * var(--ctl) + 3 * var(--gap-floor));
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -456,6 +463,7 @@ html[data-view='pending'] dialog {
   overscroll-behavior: contain;
   scroll-padding-block-start: var(--gap-floor);
 }
+.side-actions:not(:has(li:not([hidden]))) { display: none; }
 .side-list {
   display: flex;
   flex-direction: column;
@@ -475,6 +483,11 @@ html[data-view='pending'] dialog {
 }
 .side-foot {
   flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-floor);
+  margin-block-start: var(--gap-floor);
+  padding-inline: var(--inset-floor);
   padding-block: var(--gap-floor) max(var(--gap-floor), env(safe-area-inset-bottom));
   border-top: 1px solid var(--line);
 }
@@ -909,7 +922,7 @@ main:focus,
   max-width: min(85%, 36rem);
   padding: var(--inset-floor);
   border-radius: var(--radius-lg);
-  background: var(--tint);
+  background: color-mix(in oklab, var(--primary) 15%, var(--background));
 }
 .msg.user .text {
   line-height: var(--leading-floor);
@@ -1900,6 +1913,7 @@ html[data-offline-mode] #mode-chip {
   }
   html:is([data-side='closed'], [data-artifact-panel]) .side-head {
     justify-content: center;
+    flex-direction: column;
     padding-inline: 0;
   }
   html:is([data-side='closed'], [data-artifact-panel]) .chats {
@@ -1972,7 +1986,15 @@ html[data-offline-mode] #mode-chip {
 }
 #update-note[data-state='closed'] { display: none; }
 #update-note [data-slot='update-prompt-body'] { color: var(--quiet); }
-#update-note button { min-height: var(--ctl); }
+#update-note button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  min-height: var(--ctl);
+  padding: var(--gap-floor) var(--inset-floor);
+}
+#update-note [data-slot='update-prompt-actions'] { gap: var(--gap-floor); }
 #update-note [data-slot='update-prompt-update']:enabled,
 #update-note #update-now:enabled {
   background: var(--primary);
@@ -1988,21 +2010,44 @@ html[data-offline-mode] #mode-chip {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
-[data-slot='mzizi-bottom-nav'], .side-close-foot { display: none; }
+[data-slot='mzizi-bottom-nav'] { display: none; }
 @media (max-width: 63.999rem) {
   .side-head, .chats { padding-inline: var(--inset-floor); }
   .side-row { overflow-wrap: anywhere; }
   .side-row > span { min-width: 0; }
   .side-row.side-disabled { flex-wrap: wrap; }
   .side-disabled .side-chip { margin-inline-start: 0; }
-  .side-close-foot {
-    display: flex;
-    flex: none;
-    margin-block-start: var(--gap-floor);
-    padding: var(--gap-floor) var(--inset-floor) max(var(--gap-floor), env(safe-area-inset-bottom));
-    border-top: 1px solid var(--line);
+  .side-foot {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
   }
-  .side-foot { padding-block-end: var(--gap-floor); }
+  .side-foot .side-account {
+    inline-size: var(--ctl);
+    justify-content: center;
+    padding: 0;
+  }
+  .side-foot .side-account .avatar { inline-size: var(--ctl); block-size: var(--ctl); }
+  .side-foot .side-account > span:not(.avatar) {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .side-foot .side-gear { display: none; }
+  .side-foot #side-new {
+    inline-size: auto;
+    justify-content: center;
+    padding-inline: var(--inset-floor);
+    border-radius: var(--radius-full);
+    color: var(--background);
+    background: var(--foreground);
+    font-weight: 600;
+  }
+  .side-foot #side-new:hover { background: var(--quiet); }
+  .side-primary .side-row:not(.side-disabled), .chat-row { color: var(--foreground); }
   [data-slot='mzizi-bottom-nav'][data-look='shell'] {
     position: relative;
     inset: auto;

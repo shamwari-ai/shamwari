@@ -6,6 +6,8 @@ test('mobile dock opens real sections, compacts at rest and expands for a draft'
   const nav = page.locator('[data-slot="mzizi-bottom-nav"]');
   const q = page.locator('#q');
   await expect(nav).toBeVisible();
+  await expect(nav.getByRole('link', { name: 'Artifacts' }).locator('[data-icon]')).toHaveAttribute('data-icon', 'package');
+  await expect(page.locator('.side-primary [data-section="artifacts"] [data-icon]')).toHaveAttribute('data-icon', 'package');
   await expect(page.locator('#mode-chip')).toBeHidden();
   const compact = await page.locator('#composer').boundingBox();
   await nav.getByRole('link', { name: 'Projects' }).click();

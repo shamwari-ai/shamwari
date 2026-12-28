@@ -150,7 +150,7 @@ test('focusing a control never scrolls the shell off its place', async ({ page }
   expect(moved).toBe(0);
 });
 
-test('the drawer: its column scrolls (sections, list and foot together), the foot is reachable at the end, and the end does not scroll the page behind', async ({ page }) => {
+test('the drawer: its column scrolls while the footer stays reachable, and the end does not scroll the page behind', async ({ page }) => {
   await openChat(page);
   await openChats(page);
   // Forty chats, written straight into the list: this is a layout test, not a storage test.
@@ -180,9 +180,11 @@ test('the drawer: its column scrolls (sections, list and foot together), the foo
   const reach = await page.evaluate(() => {
     const col = document.querySelector('.chats')!.getBoundingClientRect();
     const last = document.querySelector('.side-foot')!.getBoundingClientRect();
-    return { colBottom: col.bottom, footBottom: last.bottom };
+    const side = document.querySelector('#chat-sidebar')!.getBoundingClientRect();
+    return { colBottom: col.bottom, footTop: last.top, footBottom: last.bottom, sideBottom: side.bottom };
   });
-  expect(reach.footBottom).toBeLessThanOrEqual(reach.colBottom + 1);
+  expect(reach.footTop).toBeGreaterThanOrEqual(reach.colBottom - 1);
+  expect(reach.footBottom).toBeLessThanOrEqual(reach.sideBottom + 1);
   // At the end of the list, more wheel does not reach the page behind the drawer.
   await page.mouse.wheel(0, 4000);
   await page.waitForTimeout(300);
