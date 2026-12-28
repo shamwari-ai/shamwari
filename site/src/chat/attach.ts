@@ -29,6 +29,8 @@ interface Options {
   /** A short message for the person (the page's status line). */
   say: (text: string) => void;
   newId: () => string;
+  /** The Plugins row of the sheet: open the "/" list. */
+  pick: () => void;
   /** The pending list changed (the composer may need to resize). */
   changed?: () => void;
 }
@@ -112,20 +114,35 @@ export function initAttach(root: Document, o: Options): Attach {
     return true;
   };
 
-  // ---- the "+" menu: Upload a file. (Skills are turned on in the Skills tab; a shortcut here is a follow-up.)
+  // ---- "Add context": a sheet from the bottom of a phone, a menu over the box anywhere wider.
+  const phone = matchMedia('(max-width: 39.999rem)');
   plus.addEventListener('click', () => {
     if (menu.matches(':popover-open')) return;
-    showMenuBeside(menu, $('#composer'), 'above');
+    if (phone.matches) {
+      menu.style.left = menu.style.top = ''; // the stylesheet places it
+      menu.showPopover();
+      menu.focus(); // the sheet itself, so no row looks chosen already
+    } else {
+      showMenuBeside(menu, $('#composer'), 'above');
+      $('#plus-upload').focus();
+    }
     plus.setAttribute('aria-expanded', 'true');
-    $('#plus-upload').focus();
   });
   window.visualViewport?.addEventListener('resize', () => { if (menu.matches(':popover-open')) menu.hidePopover(); });
   menu.addEventListener('toggle', (e) => {
     if ((e as Event & { newState?: string }).newState === 'closed') plus.setAttribute('aria-expanded', 'false');
   });
+  $('#plus-close').addEventListener('click', () => {
+    menu.hidePopover();
+    plus.focus();
+  });
   $('#plus-upload').addEventListener('click', () => {
     menu.hidePopover();
     fileInput.click();
+  });
+  $('#plus-pick').addEventListener('click', () => {
+    menu.hidePopover();
+    o.pick();
   });
   fileInput.addEventListener('change', () => {
     for (const f of [...(fileInput.files ?? [])]) {

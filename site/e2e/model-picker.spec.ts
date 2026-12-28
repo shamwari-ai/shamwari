@@ -56,11 +56,12 @@ test('the model picker does not request anything in offline mode', async ({ page
   await expect(page.locator('#model-dialog')).toBeHidden();
 });
 
-test('the model picker is reachable in the compact composer Add menu', async ({ page }) => {
+test('the model picker is in the message box on the narrowest phone, once something is being written', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
   await page.route('**/v1/models', (r) => r.fulfill({ json: catalog, headers: cors }));
   await openChat(page);
   await expect(page.locator('#choose-model')).toBeHidden();
-  await page.locator('#plus').click();
-  await page.getByRole('button', { name: 'Choose model' }).click();
+  await page.locator('#q').focus();
+  await page.locator('#choose-model').click();
   await expect(page.locator('#model-dialog').getByRole('button', { name: /Example Chat/ })).toBeVisible();
 });

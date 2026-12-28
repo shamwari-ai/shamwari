@@ -319,3 +319,13 @@ export async function underTheFloor(page: Page, opts: { minHit?: number; minBody
     return out;
   }, { minHit, minBody });
 }
+
+/** Pick a skill (or put it back) for the open chat: "/" in the message box, then its row. */
+export async function pickSkill(page: Page, name: string) {
+  const q = page.locator('#q');
+  await q.focus();
+  await q.press('End');
+  await q.pressSequentially((await q.inputValue()) ? ' /' : '/');
+  await page.locator('#slash-list [role="option"]', { hasText: name }).click();
+  await expect(page.locator('#slash-list')).toBeHidden();
+}

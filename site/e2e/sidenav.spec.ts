@@ -65,9 +65,9 @@ test('Plugins opens on Skills; Plugins and MCP say there is nothing; the scripts
   const tabs = page.getByRole('tab');
   await expect(tabs).toHaveText(['Skills', 'Plugins', 'MCP']);
   await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
-  await expect(page.locator('.skill-item', { hasText: 'zimbabwe-law-and-tax' })).toBeVisible();
-  await expect(page.locator('.skill-item', { hasText: 'shona-ndebele-drafting' })).toBeVisible();
-  await expect(page.locator('.skill-item', { hasText: 'shamwari-api-and-opencode' })).toBeVisible();
+  await expect(page.locator('.skill-item', { hasText: 'Zimbabwe law and tax' })).toBeVisible();
+  await expect(page.locator('.skill-item', { hasText: 'Shona and Ndebele drafting' })).toBeVisible();
+  await expect(page.locator('.skill-item', { hasText: 'Shamwari API and OpenCode' })).toBeVisible();
   await expect(page.locator('.skill-item .side-chip').first()).toHaveText('From Shamwari');
   await expect(page.getByText('A plugin or an MCP server would be run by someone else')).toBeVisible();
   // Arrow keys move between tabs (one tab in the tab order), and Plugins and MCP say honestly there is nothing.

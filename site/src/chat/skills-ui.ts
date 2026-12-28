@@ -2,7 +2,8 @@
  * The Skills tab: the person's Agent Skills (agentskills.io), a builder to write one, and import and export of SKILL.md
  * files. Loaded the first time the Plugins section is opened, with plugins.ts, so the chat's first load does not carry it.
  *
- * Everything here stays on this device (chat/store.ts, `skills`). Turning a skill on is per chat. What a question then
+ * Everything here stays on this device (chat/store.ts, `skills`). A skill is used from the message box, not from here: Shamwari
+ * picks its own when they fit, and "/" picks any (chat/commands.ts). What a question then
  * sends is decided in chat/skills.ts: a personal-scope skill never leaves the device (Rule 1, AGENTS.md).
  *
  * The form is checked live against the specification (chat/skill.ts): each field says what is wrong with it under it,
@@ -10,17 +11,14 @@
  */
 import { h } from './render';
 import { BODY_MAX, DESCRIPTION_MAX, NAME_MAX, normaliseName, parseSkillMd, validateSkill, writeSkillMd, type SkillFields, type SkillProblem } from './skill';
-import { SKILLS_ON_MAX, allSkills } from './skills';
+import { allSkills, titleOf } from './skills';
 import type { SkillRecord, Store } from './store';
 import type { Strings } from './strings';
-
-/** How many skills can be on in one chat (the gateway takes at most three: gateway/src/skills.ts). */
-export { SKILLS_ON_MAX };
 
 export interface SkillsHost {
   store: Pick<Store, 'skills' | 'putSkill' | 'removeSkill'>;
   strings: () => Strings;
-  /** The skills on in the open chat. */
+  /** The skills picked in the open chat: one that is deleted here is no longer picked there. */
   onInChat: () => readonly string[];
   setOnInChat: (ids: string[]) => Promise<void>;
   say: (text: string) => void;
@@ -75,6 +73,7 @@ export function initSkills(root: Document, host: SkillsHost): { refresh(): void 
   const touched = new Set<string>();
 
   // ---- the static parts: the list, the two actions, the form -------------------------------------------------------
+  const how = h('p', { class: 'settings-hint' });
   const empty = h('p', { class: 'side-empty', id: 'skills-empty' });
   const list = h('ul', { class: 'side-list skill-list', id: 'skill-list' });
   const fileError = h('p', { class: 'small bad', id: 'skill-file-error', role: 'alert', hidden: true });
@@ -128,11 +127,12 @@ export function initSkills(root: Document, host: SkillsHost): { refresh(): void 
     scopeSet,
     h('div', { class: 'row' }, save, cancel),
   );
-  panel.replaceChildren(empty, list, fileError, h('div', { class: 'row skill-actions' }, newBtn, importBtn), fileInput, form);
+  panel.replaceChildren(how, empty, list, fileError, h('div', { class: 'row skill-actions' }, newBtn, importBtn), fileInput, form);
 
   // ---- words ---------------------------------------------------------------------------------------------------------
   const words = () => {
     const t = s();
+    how.textContent = t.skillsHow;
     empty.textContent = t.skillsEmpty;
     newBtn.textContent = t.newSkill;
     importBtn.textContent = t.importSkill;
@@ -259,7 +259,7 @@ export function initSkills(root: Document, host: SkillsHost): { refresh(): void 
     form.hidden = true;
     newBtn.setAttribute('aria-expanded', 'false');
     await draw();
-    (list.querySelector<HTMLElement>(`[data-skill="${CSS.escape(record.id)}"] [role="switch"]`) ?? newBtn).focus();
+    (list.querySelector<HTMLElement>(`[data-skill="${CSS.escape(record.id)}"] button`) ?? newBtn).focus();
   });
 
   // ---- import and export ---------------------------------------------------------------------------------------------
@@ -301,24 +301,12 @@ export function initSkills(root: Document, host: SkillsHost): { refresh(): void 
     const t = s();
     const p = parseSkillMd(r.skillMd);
     const fields = p.ok ? p.skill : (p.partial ?? {});
-    const label = fields.name || '…';
-    const on = host.onInChat().includes(r.id);
+    const label = titleOf(r);
     const kind = r.scope === 'personal' ? t.skillPersonal : r.source === 'platform' ? t.skillFromShamwari : t.skillGeneral;
-    const toggle = h('button', { type: 'button', role: 'switch', class: 'btn skill-switch', 'aria-checked': String(on), 'aria-label': `${t.skillOn}: ${label}` }, t.skillOn);
-    toggle.addEventListener('click', async () => {
-      const ids = host.onInChat().filter((id) => records.some((x) => x.id === id));
-      const next = ids.includes(r.id) ? ids.filter((id) => id !== r.id) : [...ids, r.id];
-      if (next.length > SKILLS_ON_MAX) {
-        host.say(fill(t.skillsMax, { max: SKILLS_ON_MAX }));
-        return;
-      }
-      await host.setOnInChat(next);
-      toggle.setAttribute('aria-checked', String(next.includes(r.id)));
-    });
     const exportBtn = h('button', { type: 'button', class: 'btn', 'aria-label': `${t.exportSkill}: ${label}` }, t.exportSkill);
     exportBtn.addEventListener('click', () => exportSkill(r));
-    const actions = h('div', { class: 'row' }, toggle, exportBtn);
-    // Shamwari's own skills are read-only: they can be turned on and exported, not changed or deleted here.
+    const actions = h('div', { class: 'row' }, exportBtn);
+    // Shamwari's own skills are read-only: they can be exported, not changed or deleted here.
     if (r.source !== 'platform') {
       const edit = h('button', { type: 'button', class: 'btn', 'aria-label': `${t.editSkill}: ${label}` }, t.editSkill);
       edit.addEventListener('click', () => {

@@ -33,8 +33,10 @@ export interface StoredMessage {
   why?: Pick<AskError, 'reasons' | 'requestId'>;
   /** Files and voice notes the person added. Kept on this device only: never sent anywhere (the bytes are in `files`). */
   attachments?: AttachmentMeta[];
-  /** Platform-scope skills that were on when this was asked (their ids): sent with it, and with every retry of it. */
+  /** Platform-scope skills this was asked with (their ids), picked by the person or by Shamwari: sent with it, and with every retry of it. */
   skills?: string[];
+  /** Their names as shown under the question. Never sent. */
+  skillNames?: string[];
   /**
    * A personal-scope skill was on when this was asked (or the skills could not be read). The question is then sent as the
    * person's own information (`own_information`): the gateway answers it from cited sources only, with no model, and no

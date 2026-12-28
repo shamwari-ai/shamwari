@@ -19,7 +19,8 @@
 /* A row that opens or picks something, the whole width of its list. */
 .cite-more > summary,
 .cmd-list [role='option'],
-.project > summary {
+.project > summary,
+.add-row {
   display: flex;
   align-items: center;
   min-height: var(--ctl);
