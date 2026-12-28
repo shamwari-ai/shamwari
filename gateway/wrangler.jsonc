@@ -54,6 +54,31 @@
     { "binding": "AUTH_CACHE", "id": "aef87f10881e4ba99f68045026ce18b1" },
   ],
 
+  // First-party MCP Workers, verified on this account 2026-12-26 (src/mcp.ts).
+  // Absent in local dev: the gateway falls back to the public HTTPS URL.
+  // Weather (weather.mukoko.com) and Docs (docs.shamwari.ai, Mintlify) have no
+  // Worker of ours to bind, so they stay HTTPS-only.
+  "services": [
+    { "binding": "KWELI_MCP", "service": "kweli-mcp" },
+    { "binding": "NEWS_MCP", "service": "mukoko-news-gateway" },
+    { "binding": "EVENTS_MCP", "service": "mukoko-events-mcp" },
+    { "binding": "MZIZI_MCP", "service": "mzizi-mcp" },
+    { "binding": "GITHUB_MCP", "service": "shamwari-github-mcp" },
+    // The Servers API: plans and usage records, called as this gateway and with no key (props name the caller).
+    {
+      "binding": "SERVERS_API",
+      "service": "nyuchi-servers-api-edge",
+      "props": { "caller": "shamwari-gateway" },
+    },
+  ],
+
+  // Each caller's MCP budget: 30 calls a minute (MCP_RATE_LIMIT in src/mcp.ts). A binding, not a key. KV cannot count
+  // this: it loses counts under a burst. The count is per Cloudflare location and approximate, which is enough to
+  // stop one caller flooding a first-party server through the gateway.
+  "ratelimits": [
+    { "name": "MCP_LIMITER", "namespace_id": "457001", "simple": { "limit": 30, "period": 60 } },
+  ],
+
   // STOPGAP (2026-11-12): SHAMWARI_AI_TOKEN (stored 2026-10-22) is rejected by the AI Gateway (401 on every
   // request in production; no live Cloudflare token matches it), so this binds the existing, correctly
   // scoped NYUCHI_AI_GATEWAY_TOKEN (AI Gateway Run + Workers AI Read, an account token that works for the
@@ -78,14 +103,6 @@
   // Three small completions a week. If that cost ever matters, the fallback
   // paths are not being relied on enough to be worth keeping.
   "triggers": { "crons": ["0 6 * * 1"] },
-
-  "services": [
-    {
-      "binding": "SERVERS_API",
-      "service": "nyuchi-servers-api-edge",
-      "props": { "caller": "shamwari-gateway" },
-    },
-  ],
 
   "queues": {
     "producers": [{ "binding": "SINK", "queue": "shamwari-sink" }],

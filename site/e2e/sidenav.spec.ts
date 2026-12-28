@@ -49,7 +49,7 @@ test('each section opens its own list, aria-current follows, and the other lists
   await expect(page.locator('main > [data-panel]:not([hidden])')).toHaveCount(0);
 });
 
-test('Plugins opens on Skills; Plugins and MCP say there is nothing; the scripts load only then and nothing is sent', async ({ page }) => {
+test('Plugins opens on Skills; Plugins and MCP list the official servers; the scripts load only then and nothing is sent', async ({ page }) => {
   const scripts: string[] = [];
   page.on('request', (r) => {
     if (r.url().endsWith('.js')) scripts.push(r.url());
@@ -69,15 +69,30 @@ test('Plugins opens on Skills; Plugins and MCP say there is nothing; the scripts
   await expect(page.locator('.skill-item', { hasText: 'Shona and Ndebele drafting' })).toBeVisible();
   await expect(page.locator('.skill-item', { hasText: 'Shamwari API and OpenCode' })).toBeVisible();
   await expect(page.locator('.skill-item .side-chip').first()).toHaveText('From Shamwari');
-  await expect(page.getByText('A plugin or an MCP server would be run by someone else')).toBeVisible();
-  // Arrow keys move between tabs (one tab in the tab order), and Plugins and MCP say honestly there is nothing.
+  await expect(page.getByText('Shamwari chat sends nothing to them today')).toBeVisible();
+  // Arrow keys move between tabs (one tab in the tab order). Plugins lists the official catalog with toggles.
   await tabs.first().focus();
   await page.keyboard.press('ArrowRight');
   await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByText('No plugins yet.')).toBeVisible();
   await page.keyboard.press('End');
   await expect(tabs.nth(2)).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByText('No MCP servers are connected.')).toBeVisible();
+  await tabs.nth(1).click();
+  await expect(page.locator('#plugin-list .plugin-item')).toHaveCount(7);
+  await expect(page.locator('#plugin-list').getByText('Kweli', { exact: true })).toBeVisible();
+  await expect(page.locator('#plugin-list').getByText('Mukoko Weather', { exact: true })).toBeVisible();
+  await expect(page.locator('#plugin-list [data-plugin="events"] .plugin-status')).toHaveText('Needs Mukoko sign-in.');
+  const news = page.locator('#plugin-list .plugin-switch[data-plugin="news"]');
+  await expect(news).toHaveAttribute('aria-checked', 'true');
+  await news.click();
+  await expect(news).toHaveAttribute('aria-checked', 'false');
+  await tabs.nth(2).click();
+  await expect(tabs.nth(2)).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('#mcp-list .plugin-item')).toHaveCount(7);
+  await expect(page.locator('#mcp-list').getByText('https://kweli.mukoko.com/mcp')).toBeVisible();
+  await expect(page.locator('#mcp-list').getByRole('button', { name: 'Copy Cursor config' }).first()).toBeVisible();
+  await expect(page.locator('#mcp-list').getByRole('button', { name: 'Copy Claude Code command' }).first()).toBeVisible();
+  await expect(page.locator('#mcp-list').getByRole('button', { name: 'Copy OpenCode config' }).first()).toBeVisible();
+  await expect(page.locator('#mcp-list .plugin-switch[data-plugin="news"]')).toHaveAttribute('aria-checked', 'false');
   // No network request is made by opening any of it.
   const requests: string[] = [];
   page.on('request', (r) => requests.push(r.url()));

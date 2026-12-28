@@ -60,6 +60,7 @@ import { countedTokens, countUsage, estimateTokens, exceeded, hasAllowance, read
 import { planOf, RECHECK_MS } from './plan';
 
 export { PersonUsage } from './allowance';
+import { handleMcpCall, handleMcpList } from './mcp';
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body, null, 2), {
@@ -520,6 +521,13 @@ const worker = {
         console.error('usage counter failed', String(e));
         return json({ error: 'usage_unavailable' }, 503, { 'Retry-After': '5' });
       }
+    }
+    // First-party MCP catalog and dispatch (src/mcp.ts). Authenticated, rate
+    // limited, read-only for public and free sessions.
+    if (url.pathname === '/v1/mcp' && (req.method === 'GET' || req.method === 'POST')) {
+      const authed = await authenticate(req, env);
+      if (!authed.ok) return authFailure(authed);
+      return req.method === 'GET' ? handleMcpList(req, env, authed.auth) : handleMcpCall(req, env, authed.auth);
     }
     if (url.pathname === '/v1/ground/context' && req.method === 'POST') {
       return groundContext(req, env, ctx);

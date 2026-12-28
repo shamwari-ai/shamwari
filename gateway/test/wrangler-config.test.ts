@@ -2,6 +2,7 @@
 // vars. These fail on the mistakes that would silently break or weaken sign-in at deploy time.
 import { describe, expect, it } from 'vitest';
 import raw from '../wrangler.jsonc?raw';
+import { MCP_RATE_LIMIT, MCP_RATE_WINDOW_SEC } from '../src/mcp';
 
 // jsonc: drop // line comments (none of our values contain "//" outside a URL's "://"), trailing commas.
 const config = JSON.parse(
@@ -16,6 +17,7 @@ const config = JSON.parse(
   analytics_engine_datasets?: { binding: string; dataset: string }[];
   services?: { binding: string; service: string; props?: Record<string, unknown> }[];
   ai_search?: { binding: string; instance_name: string }[];
+  ratelimits?: { name: string; namespace_id: string; simple: { limit: number; period: number } }[];
 };
 
 describe('wrangler.jsonc production vars', () => {
@@ -64,6 +66,25 @@ describe('wrangler.jsonc production vars', () => {
   it('leaves AI Search off and unbound until the public-docs instance exists', () => {
     expect(config.vars.AI_SEARCH).toBe('off');
     expect(config.ai_search ?? []).toEqual([]);
+  });
+
+  it('binds only the verified first-party MCP Workers, and never D1', () => {
+    expect((config.services ?? []).filter((s) => s.binding.endsWith('_MCP'))).toEqual([
+      { binding: 'KWELI_MCP', service: 'kweli-mcp' },
+      { binding: 'NEWS_MCP', service: 'mukoko-news-gateway' },
+      { binding: 'EVENTS_MCP', service: 'mukoko-events-mcp' },
+      { binding: 'MZIZI_MCP', service: 'mzizi-mcp' },
+      { binding: 'GITHUB_MCP', service: 'shamwari-github-mcp' },
+    ]);
+    expect(JSON.stringify(config)).not.toMatch(/d1_databases|"d1"/i);
+  });
+
+  it('has one services list: a second one in the file would silently replace the first', () => {
+    expect(raw.match(/^\s*"services"\s*:/gm)?.length).toBe(1);
+  });
+
+  it('counts MCP calls with the Rate Limiting binding, at the limit the code names', () => {
+    expect(config.ratelimits).toEqual([{ name: 'MCP_LIMITER', namespace_id: '457001', simple: { limit: MCP_RATE_LIMIT, period: MCP_RATE_WINDOW_SEC } }]);
   });
 });
 
