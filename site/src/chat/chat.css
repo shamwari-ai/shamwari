@@ -1468,6 +1468,7 @@ summary > .cite-title {
 }
 .composer-gap {
   flex: 1 1 0;
+  margin-inline: calc(var(--gap-floor) * -0.5); /* a spacer, so it does not take a gap of its own on both sides */
 }
 .bar-icon,
 .send-round,
@@ -2037,13 +2038,27 @@ html[data-offline-mode] #mode-chip {
   [data-slot='mzizi-bottom-nav']::before { display: none; }
   /* Honor the shared Bundu accessibility floor until the shell's caption and spacing exception is reconciled upstream. */
   [data-slot='bottom-nav-group'] { gap: var(--gap-floor); }
-  [data-slot='bottom-nav-label'] { font-size: var(--meta); }
+  /* The label clips what does not fit, so its line must hold the tail of a j, p or g. */
+  [data-slot='bottom-nav-label'] { font-size: var(--meta); line-height: 1.45; }
   .dock { padding-block-end: var(--gap-floor); container-type: inline-size; }
   #thread { min-height: 0; }
   .composer { gap: var(--gap-floor); padding: var(--gap-floor); }
   .composer:focus-within { outline-offset: 0; }
   #q { padding-inline: var(--gap-floor); min-width: 0; }
+  #q::placeholder { white-space: nowrap; }
   .composer-bar { gap: var(--gap-floor); flex-wrap: wrap; }
+  /* One row on a phone, so Send never drops to a line of its own: the names of the two choices give way, the round buttons
+     never do. On the narrowest phones the model leaves the row; it is in the "+" menu. With enlarged text (the widths are in
+     rem) the row still wraps. */
+  @container (min-width: 17rem) {
+  .composer-bar { flex-wrap: nowrap; }
+  .composer-bar > .mode-chip { min-width: 0; }
+  .composer-bar > .mode-chip > span:not(.sr-only) { overflow: hidden; text-overflow: ellipsis; }
+  .composer-bar > :is(.bar-icon, .send-round) { flex: none; }
+  }
+  @container (min-width: 17rem) and (max-width: 20rem) {
+  .composer-bar > .model-chip { display: none; }
+  }
   .mode-chip { border-color: transparent; }
   @container (min-width: 17rem) {
   .composer:not(:focus-within):not([data-draft]):not(:has(.status-chips > :not([hidden]), #attach-list:not([hidden]))) {
