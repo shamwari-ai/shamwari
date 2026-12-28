@@ -3,23 +3,24 @@
   "version": "1.0.0",
   "main": "index.ts",
   "dependencies": {
-    "@react-native-async-storage/async-storage": "2.2.0",
-    "expo": "~58.0.26",
-    "expo-constants": "~58.0.16",
-    "expo-crypto": "~58.0.8",
-    "expo-localization": "~58.0.5",
-    "expo-secure-store": "~58.0.3",
-    "expo-status-bar": "~58.0.5",
-    "expo-updates": "~58.0.22",
-    "expo-web-browser": "~58.1.0",
+    "@react-native-async-storage/async-storage": "2.2.1",
+    "expo": "~59.0.4",
+    "expo-clipboard": "~59.0.1",
+    "expo-constants": "~59.0.1",
+    "expo-crypto": "~59.0.0",
+    "expo-localization": "~59.0.0",
+    "expo-secure-store": "~59.0.1",
+    "expo-status-bar": "~59.0.0",
+    "expo-updates": "~59.0.1",
+    "expo-web-browser": "~59.0.0",
     "react": "19.3.1",
-    "react-native": "0.88.1"
+    "react-native": "0.89.1"
   },
   "devDependencies": {
-    "@types/node": "^26.6.6",
-    "@types/react": "~19.3.0",
+    "@types/node": "^26.6.12",
+    "@types/react": "~19.3.4",
     "typescript": "~6.0.3",
-    "vitest": "^5.1.1"
+    "vitest": "^5.1.2"
   },
   "scripts": {
     "start": "expo start",

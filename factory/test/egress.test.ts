@@ -96,7 +96,7 @@ describe("the gateway: the person's authorisation is set in the Worker", () => {
   });
 });
 
-describe("the allow-list: anything but the gateway and github.com is refused", () => {
+describe("the allow-list: anything but the gateway, github.com and official MCP hosts is refused", () => {
   it("passes github.com through untouched", async () => {
     const { d, sent } = harness();
     const req = new Request(
@@ -143,6 +143,36 @@ describe("the allow-list: anything but the gateway and github.com is refused", (
       expect(sent).toHaveLength(0);
     });
   }
+
+  it("passes official MCP hosts through untouched", async () => {
+    const { d, sent } = harness();
+    for (const url of [
+      "https://docs.shamwari.ai/mcp",
+      "https://github.shamwari.ai/mcp",
+      "https://kweli.mukoko.com/mcp",
+      "https://news.mukoko.com/mcp",
+      "https://weather.mukoko.com/mcp",
+      "https://events.mukoko.com/mcp",
+      "https://mcp.mzizi.dev/mcp",
+    ]) {
+      const req = new Request(url, { method: "POST", body: "{}" });
+      expect((await egress(req, d)).status).toBe(200);
+    }
+    expect(sent).toHaveLength(7);
+    expect(sent[0]!.headers.get("Authorization")).toBeNull();
+  });
+
+  it("refuses look-alike MCP hosts", async () => {
+    const { d, sent } = harness();
+    for (const url of [
+      "https://docs.shamwari.ai.evil.test/mcp",
+      "https://evil.test/mcp?host=docs.shamwari.ai",
+      "http://docs.shamwari.ai/mcp",
+    ]) {
+      expect((await egress(new Request(url, { method: "POST", body: "{}" }), d)).status).toBe(403);
+    }
+    expect(sent).toHaveLength(0);
+  });
 
   it("treats a trailing dot and upper case as the same host", async () => {
     const { d, sent } = harness();

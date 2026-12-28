@@ -11,7 +11,7 @@ const walk = (dir) =>
 const files = walk('dist');
 const pages = files.filter((f) => f.endsWith('.html'));
 const fail = [];
-if (pages.length < 7) fail.push(`expected at least 7 built pages, found ${pages.length}`);
+if (pages.length < 9) fail.push(`expected at least 9 built pages, found ${pages.length}`);
 
 const routes = new Set(pages.map((p) => p.replace(/^dist/, '').replace(/index\.html$/, '')));
 const assets = new Set(files.map((f) => f.replace(/^dist/, '')));
@@ -31,6 +31,7 @@ const PERMITTED = [
 for (const page of pages) {
   const html = readFileSync(page, 'utf8');
   const where = page.replace(/^dist\//, '') || 'index.html';
+  if (!html.includes('data-slot="mineral-strip"')) fail.push(`${where}: missing shared Mzizi mineral strip`);
   const baseVars = [
     ...[...html.matchAll(/:root\s*\{([^}]*)\}/g)].map((m) => m[1]),
     ...css.flatMap((c) => [...c.matchAll(/:root\s*\{([^}]*)\}/g)].map((m) => m[1])),

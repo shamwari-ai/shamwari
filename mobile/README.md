@@ -1,4 +1,4 @@
-# Shamwari mobile (Expo SDK 58)
+# Shamwari mobile (Expo SDK 59)
 
 iOS and Android app for Shamwari (R1 chat), per `docs/tiered-access-design.md`
 and issue #86. ArkTS for HarmonyOS is a separate app and not here.
@@ -16,12 +16,19 @@ Settings and kept in the OS keystore (`expo-secure-store`) as a fallback.
 - **Offline queue + byte budget.** One idempotency key per question, reused on
   retry. Budgets (`src/lib/budget.ts`) are the _assumed_ figures from the design doc.
 - **Cited answers.** Citations render as numbered, tappable (http/https only) sources.
+- **Mzizi tokens.** Colour, spacing and radius come from `src/lib/mzizi-tokens.ts` (vendored from
+  `mzizi-tokens-react-native.ts`). `src/lib/theme.ts` maps those roles and keeps sodalite as the
+  Shamwari brand accent (`#283593` / `#3D5AFE`).
+- **Multi-turn.** Each ask sends a bounded window of earlier answered turns plus the current question (`src/chat/history.ts`).
+- **Answers.** Assistant text is drawn as Markdown with selectable text, and can be copied or shared. An in-flight answer can be stopped.
+- **Skills and plugins.** The `+` button opens Skills and official MCP plugins. A personal-scope skill never leaves the device: the question is sent as `own_information` (Rule 1). Platform skills travel as `{ name, description, instructions }`, at most three.
+- **Bottom chrome.** A floating pill composer sits above a 4-tab pill bar (`Chat`, `Projects`, `Code`, `Artifacts`).
 
 ## Run
 
 ```
 cd mobile && npm ci
-npx expo start          # open in Expo Go (SDK 58) on a phone
+npx expo start          # open in Expo Go (SDK 59) on a phone
 npm run typecheck && npm test
 ```
 

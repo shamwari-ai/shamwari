@@ -56,6 +56,11 @@ describe('client contract', () => {
     expect(JSON.parse(seen!.body).scope).toBe('community'); // sent as declared, never rewritten
     expect(r.ok && r.value.citations[0]).toMatchObject({ title: 'Constitution', url: null });
   });
+  it('does not accept an answer with an unknown scope', async () => {
+    const c = createClient({ baseUrl: 'https://x.test', getKey: () => 'k',
+      fetch: (async () => new Response(JSON.stringify({ ...body, shamwari: { scope: 'unknown' } }))) as unknown as typeof fetch });
+    expect((await c.ask({ messages: [{ role: 'user', content: 'q' }] })).ok).toBe(false);
+  });
   it('refuses personal scope locally: no network call, no downgrade (Rule 1)', async () => {
     let calls = 0;
     const c = createClient({ baseUrl: 'https://x.test', getKey: () => 'k', fetch: (async () => { calls++; return new Response('{}'); }) as unknown as typeof fetch });
@@ -69,5 +74,21 @@ describe('client contract', () => {
     expect(!r409.ok && r409.error.kind).toBe('scope_requires_local_inference');
     const off = await mk((async () => { throw new Error('net'); }) as unknown as typeof fetch).ask({ messages: [] });
     expect(!off.ok && off.error.kind).toBe('offline');
+  });
+  it('honours an already-aborted signal: the ask never leaves the phone', async () => {
+    let calls = 0;
+    const c = createClient({
+      baseUrl: 'https://x.test', getKey: () => 'k',
+      fetch: (async (_u: unknown, init: { signal?: AbortSignal }) => {
+        calls++;
+        if (init.signal?.aborted) throw new Error('aborted');
+        return new Response('{}');
+      }) as unknown as typeof fetch,
+    });
+    const ac = new AbortController();
+    ac.abort();
+    const r = await c.ask({ messages: [{ role: 'user', content: 'q' }] }, { signal: ac.signal });
+    expect(calls).toBe(1); // fetch is entered, then sees the aborted signal and rejects
+    expect(!r.ok && r.error.kind).toBe('offline');
   });
 });

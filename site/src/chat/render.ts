@@ -246,14 +246,14 @@ function renderAttachments(m: StoredMessage, s: Strings, files?: AttachmentActio
         'li',
         { class: 'attach-chip' },
         h('span', { class: 'attach-name' }, a.name),
-        h('span', { class: 'attach-meta' }, `${sizeLabel(a.size)} · ${s.attachKept}`),
+        h('span', { class: 'attach-meta' }, `${sizeLabel(a.size)} · ${s.attachKept} ${s.attachLocalOnly}`),
         files ? open : null,
       );
     }),
   );
 }
 
-export function renderUser(m: StoredMessage, s: Strings, queue?: QueueActions, files?: AttachmentActions): HTMLElement {
+export function renderUser(m: StoredMessage, s: Strings, queue?: QueueActions, files?: AttachmentActions, answered = false): HTMLElement {
   const el = h(
     'article',
     { class: 'msg user', 'data-id': m.id, 'aria-label': s.you },
@@ -263,7 +263,7 @@ export function renderUser(m: StoredMessage, s: Strings, queue?: QueueActions, f
     // The skills it was asked with, as a part line: a personal one means cited sources only, and nothing went to a model.
     m.ownInformation ? h('p', { class: 'part' }, s.skillsOnPersonal) : m.skills?.length ? h('p', { class: 'part' }, s.skillsOn.replace('{n}', String(m.skills.length))) : null,
   );
-  updateUser(el, m, s, queue);
+  updateUser(el, m, s, queue, answered);
   return el;
 }
 
@@ -272,8 +272,17 @@ export function renderUser(m: StoredMessage, s: Strings, queue?: QueueActions, f
  * count as a new addition to the aria-live log and the screen reader would read
  * the person's own question out again, in the middle of the answer.
  */
-export function updateUser(el: HTMLElement, m: StoredMessage, s: Strings, queue?: QueueActions): void {
+export function setMessageReceipt(el: HTMLElement, emoji: string, label: string): void {
+  if (el.querySelector('.message-receipt')?.getAttribute('title') === label) return;
+  el.querySelector('.message-receipt')?.remove();
+  el.append(h('span', { class: 'message-receipt', title: label }, h('span', { 'aria-hidden': 'true' }, emoji), h('span', { class: 'sr-only' }, label)));
+}
+
+export function updateUser(el: HTMLElement, m: StoredMessage, s: Strings, queue?: QueueActions, answered = false): void {
   el.querySelector('.queue-extra')?.remove();
+  el.querySelector('.message-receipt')?.remove();
+  const receipt = answered ? ['✅', s.receiptAnswered] : m.status === 'failed' ? ['⚠️', s.receiptFailed] : m.status === 'queued' ? ['🕒', s.receiptQueued] : m.status === 'local' ? ['📌', s.receiptLocal] : m.status === 'sent' ? ['⏳', s.receiptProcessing] : null;
+  if (receipt) setMessageReceipt(el, receipt[0], receipt[1]);
   el.classList.toggle('queued', m.status === 'queued' || m.status === 'local');
   if (m.status === 'local') {
     // Written in offline mode: kept on this device and not sent, which is the point, so it is said plainly. Only with
@@ -331,6 +340,19 @@ export function renderPending(id: string, s: Strings): HTMLElement {
     clock.textContent = `· ${Math.floor((Date.now() - started) / 1000)}s`;
   }, 1000);
   return el;
+}
+
+/**
+ * Tokens arriving on a stream. Drawn as plain words under the working line, and
+ * not announced token by token: the finished answer is what the live log reads out.
+ */
+export function updatePendingText(pending: HTMLElement, text: string): void {
+  let stream = pending.querySelector<HTMLElement>('.stream');
+  if (!stream) {
+    stream = h('p', { class: 'text stream', 'aria-live': 'off' });
+    pending.append(stream);
+  }
+  stream.textContent = text;
 }
 
 const RETRYABLE: AskErrorKind[] = ['offline', 'unavailable', 'busy', 'rate_limited', 'unknown'];

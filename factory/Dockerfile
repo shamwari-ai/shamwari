@@ -12,7 +12,8 @@
 #  - Base images by digest. Dependabot (docker) proposes digest updates.
 #
 # Nothing personal and no credential is ever added to this image or to the
-# container's environment (src/opencode.ts, test/opencode.test.ts).
+# container's environment (src/opencode.ts, test/opencode.test.ts). Platform
+# skills under /opt/shamwari/skills are public SKILL.md files, not account data.
 FROM docker.io/cloudflare/sandbox:1.0.3@sha256:fc1740c3cba26461f0ab1771287c84018ab2cca43a70ebb823087c85d780aaec AS sandbox-tools
 
 FROM docker.io/library/node:26-trixie-slim@sha256:e6bedef217677b276c591795e169840edd9096dbf13f29df8ef8d1856b8820bc
@@ -26,6 +27,8 @@ RUN npm install --global --ignore-scripts opencode-linux-x64-baseline@1.19.4 \
   && ln -s /usr/local/lib/node_modules/opencode-linux-x64-baseline/bin/opencode /usr/local/bin/opencode
 
 COPY --from=sandbox-tools /usr/local/bin/sandbox-shim /usr/local/bin/sandbox-shim
+COPY skills /opt/shamwari/skills
+RUN chown -R node:node /opt/shamwari/skills
 
 # Run as the image's unprivileged `node` user (uid 1000), not root: OpenCode
 # runs code an agent wrote, so a compromised process must not own the

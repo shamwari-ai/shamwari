@@ -52,11 +52,35 @@ describe("OpenCode's configuration: the gateway is the only model path", () => {
     expect(() => gatewayBaseUrl("http://api.shamwari.ai")).toThrow();
   });
 
-  it("turns off updates, sharing, plugins and MCP", () => {
+  it("turns off updates, sharing and untrusted plugins, and loads official MCP and skills", () => {
     expect(cfg.autoupdate).toBe(false);
     expect(cfg.share).toBe("disabled");
     expect(cfg.plugin).toEqual([]);
-    expect(cfg.mcp).toEqual({});
+    expect(Object.keys(cfg.mcp).sort()).toEqual([
+      "kweli",
+      "mukoko-events",
+      "mukoko-news",
+      "mukoko-weather",
+      "mzizi",
+      "shamwari-docs",
+      "shamwari-github",
+    ]);
+    expect(cfg.mcp["shamwari-docs"]).toEqual({
+      type: "remote",
+      url: "https://docs.shamwari.ai/mcp",
+      enabled: true,
+      oauth: false,
+    });
+    expect(cfg.mcp["shamwari-github"]).toEqual({
+      type: "remote",
+      url: "https://github.shamwari.ai/mcp",
+      enabled: true,
+    });
+    expect(cfg.skills.paths).toEqual([
+      "/opt/shamwari/skills",
+      "/workspace/.opencode/skills",
+      "/workspace/.agents/skills",
+    ]);
   });
 
   it("uses only keys the pinned OpenCode (1.19.4) reads", () => {
@@ -111,7 +135,6 @@ describe("no credentials in the container", () => {
       "OPENCODE_DISABLE_DEFAULT_PLUGINS",
       "OPENCODE_DISABLE_LSP_DOWNLOAD",
       "OPENCODE_DISABLE_PROJECT_CONFIG",
-      "OPENCODE_DISABLE_EXTERNAL_SKILLS",
       "OPENCODE_DISABLE_CLAUDE_CODE",
     ])
       expect(env[k], k).toBe("1");

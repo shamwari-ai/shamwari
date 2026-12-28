@@ -2,6 +2,7 @@ import { developerKey } from './auth';
 import type { Attach } from './attach';
 import { mukokoAuth } from './auth-mukoko';
 import { createClient } from './client';
+import { chooseModel } from './model-picker';
 import { readStoredUser, rememberUser, subjectOf, userKeyOf } from './user';
 import { applyStrings, currentLanguage, hasSavedLanguage, saveLanguage } from './i18n';
 import {
@@ -13,13 +14,16 @@ import {
   renderError,
   renderPending,
   renderUser,
+  updatePendingText,
+  setMessageReceipt,
   updateUser,
   type ErrorActions,
   type QueueActions,
 } from './render';
-import { newId, openSwitchableStore, titleOf, type Artifact, type Project, type StoredMessage, type Thread } from './store';
+import { contextFor, newId, openSwitchableStore, titleOf, type Artifact, type Project, type StoredMessage, type Thread } from './store';
 import { LANGUAGES, isLanguage, loadStrings } from './strings';
-import type { AskErrorKind, ChatMessage, Scope } from './types';
+import type { AskErrorKind, Scope } from './types';
+import { tasksForProject } from './task';
 import { setBusy } from './busy';
 import { applyTheme } from './theme';
 import type { AuthMode } from './auth-mode';
@@ -75,6 +79,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   }
   /** Messages with a request in flight. Replaces one global lock, so asking and the queue never block each other. */
   const inflight = new Set<string>();
+  const stoppers = new Map<string, AbortController>();
   let flushing = false;
   let flushAgain = false;
   let retryMs = RETRY_FIRST_MS;
@@ -108,10 +113,34 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   };
 
   const log = $('#log');
+  const threadEl = $('#thread');
   const input = $<HTMLTextAreaElement>('#q');
   const form = $<HTMLFormElement>('#composer');
   const strings = () => LANGUAGES[lang].strings;
   const nodes = new Map<string, HTMLElement>();
+  const nearLatest = () => threadEl.scrollHeight - threadEl.scrollTop - threadEl.clientHeight <= 64;
+  const scrollLatest = () => {
+    readIntent = false;
+    threadEl.scrollTo({ top: thread.messages.length ? threadEl.scrollHeight : 0, behavior: 'instant' });
+  };
+  let renderedThread: string | undefined;
+  let readIntent = false;
+  let unreadDivider: HTMLElement | null = null;
+  const updateUnread = () => {
+    unreadDivider?.remove();
+    unreadDivider = null;
+    const first = thread.messages.find((m) => thread.unreadReplyIds?.includes(m.id) && nodes.has(m.id));
+    if (!first) return;
+    unreadDivider = h('div', { class: 'unread-divider', role: 'separator', 'aria-label': strings().newMessages }, strings().newMessages);
+    nodes.get(first.id)!.before(unreadDivider);
+  };
+  const restoreFeed = () => {
+    if (document.documentElement.dataset.view !== 'app') return;
+    readIntent = false;
+    if (unreadDivider) unreadDivider.scrollIntoView({ block: 'start', behavior: 'instant' });
+    else scrollLatest();
+  };
+
 
   /**
    * The one place a thread is written. An empty thread is deleted, not skipped,
@@ -126,6 +155,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     try {
       if (th.messages.length) await store.put(th);
       else await store.remove(th.id);
+      if (!store.durable) $('#toast').textContent = strings().storageFailed;
     } catch {
       $('#toast').textContent = strings().storageFailed;
     }
@@ -149,13 +179,19 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     return changed;
   };
 
-  /** Every stored thread, newest first; a failing store reads as empty, never as a crash. */
+  let historyReadFailed = false;
+  /** Every stored thread, newest first; distinguish a failed read from an empty history. */
   const listThreads = async (): Promise<Thread[]> => {
     const gen = store.generation;
-    const stored = await store.list().catch(() => [] as Thread[]);
+    let failed = false;
+    const stored = await store.list().catch(() => {
+      failed = true;
+      return [] as Thread[];
+    });
     // The store was switched (to another person, or to nobody) while this read was out: what it returned belongs to the
     // store it began on, and must reach neither the screen nor the in-memory threads of whoever is there now.
     if (gen !== store.generation) return [];
+    historyReadFailed = failed;
     return stored.map((t) => {
       const known = live.get(t.id);
       if (known) return known;
@@ -239,8 +275,9 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       return;
     }
     const existing = nodes.get(m.id);
-    if (existing) updateUser(existing, m, s, queueActionsFor(m));
-    else place(m.id, renderUser(m, s, queueActionsFor(m), attachmentActions));
+    const answered = thread.messages[thread.messages.indexOf(m) + 1]?.role === 'assistant';
+    if (existing) updateUser(existing, m, s, queueActionsFor(m), answered);
+    else place(m.id, renderUser(m, s, queueActionsFor(m), attachmentActions, answered));
     if (m.error) place(`${m.id}:error`, renderError(m.id, m.error, s, actionsFor(m)), m.id);
   };
 
@@ -270,6 +307,10 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     const mode = offlineMode ? 'offline' : personalOn ? 'personal' : 'general';
     document.documentElement.dataset.mode = mode;
     $('#mode-text').textContent = mode === 'offline' ? s.offlineMode : mode === 'personal' ? s.skillPersonal : s.skillGeneral;
+    $('#selected-model').textContent = thread.model?.label ?? s.modelAutomatic;
+    // The personal-scope path never invokes a hosted model.
+    for (const id of ['#choose-model', '#plus-model']) $<HTMLButtonElement>(id).disabled = personalOn;
+
   };
   const syncSkills = () => {
     skillsUi?.refresh();
@@ -302,19 +343,28 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   };
 
   const rebuild = () => {
+    const changed = renderedThread !== thread.id;
+    const previousTop = threadEl.scrollTop;
+    const wasLatest = nearLatest();
+    renderedThread = thread.id;
+    if (changed) readIntent = false;
     // Off while rebuilding: replacing the whole thread must not be read aloud again.
     log.setAttribute('aria-live', 'off');
     log.replaceChildren();
     nodes.clear();
     thread.messages.forEach(mount);
+    updateUnread();
     log.setAttribute('aria-live', 'polite');
     syncEmpty();
+    if (changed || wasLatest) restoreFeed();
+    else threadEl.scrollTo({ top: previousTop, behavior: 'instant' });
     // Stored answers are drawn formatted by a part loaded on first use. Until it is here they show as plain words, and
     // once it is, the thread is drawn again (with the log not live, so nothing is read out twice).
     if (!markdownReady() && thread.messages.some((x) => x.role === 'assistant' && x.answer)) {
       void loadMarkdown().then(() => markdownReady() && rebuild());
     }
     syncSkills();
+    syncComposer();
   };
 
   /** Close the chats drawer (a popover below 64rem) and the account menu: after an action they must not stay over the page. */
@@ -398,18 +448,33 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     void renderHistory();
     showSection('chat');
     closeDrawer();
-    $('#thread').focus();
+    threadEl.focus({ preventScroll: true });
   };
 
   // ---- the drawer's sections: Chat, Projects, Artifacts, Plugins ------------------------------------------
-  type Section = 'chat' | 'projects' | 'artifacts' | 'plugins';
+  type Section = 'chat' | 'projects' | 'tasks' | 'artifacts' | 'plugins';
   let pluginsLoaded = false;
-  const showSection = (name: Section) => {
-    document.querySelectorAll<HTMLElement>('[data-panel]').forEach((p) => (p.hidden = p.dataset.panel !== name));
+  const showSection = (name: Section, updateHistory = true, taskId?: string) => {
+    if (updateHistory && (name !== 'chat' || /^#(?:projects|artifacts|plugins|tasks(?:\/.*)?)$/.test(location.hash))) {
+      const url = new URL(location.href);
+      url.hash = name === 'chat' ? '' : taskId && name === 'tasks' ? 'tasks/' + encodeURIComponent(taskId) : name;
+      if (url.href !== location.href) history.pushState(null, '', url);
+    }
+    document.querySelectorAll<HTMLElement>('main#main > [data-panel]').forEach((p) => (p.hidden = p.dataset.panel !== name));
     document.querySelectorAll<HTMLElement>('[data-section]').forEach((b) => {
       if (b.dataset.section === name) b.setAttribute('aria-current', 'page');
       else b.removeAttribute('aria-current');
     });
+    document.querySelectorAll<HTMLAnchorElement>('[data-slot="bottom-nav-item"]').forEach((link) => {
+      const current = link.hash === '#' + name;
+      if (current) link.setAttribute('aria-current', 'page');
+      else link.removeAttribute('aria-current');
+    });
+    if (name !== 'chat') {
+      closeDrawer();
+      document.getElementById(name + '-heading')?.focus({ preventScroll: true });
+    }
+    if (name === 'tasks') void renderTasks(taskId);
     if (name === 'plugins' && !pluginsLoaded) {
       pluginsLoaded = true;
       // Loaded on first use: the chat's first load does not carry the tabs or the skill builder.
@@ -428,7 +493,46 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
         .catch(() => (pluginsLoaded = false));
     }
   };
-  document.querySelectorAll<HTMLElement>('[data-section]').forEach((b) => b.addEventListener('click', () => showSection(b.dataset.section as Section)));
+  document.querySelectorAll<HTMLElement>('[data-section]').forEach((b) => b.addEventListener('click', () => {
+    if (b.dataset.section === 'artifacts') artifactProject = undefined;
+    showSection(b.dataset.section as Section);
+    if (b.dataset.section === 'artifacts') void renderHistory();
+  }));
+  const syncWorkspaceLocation = () => {
+    const [name, id] = location.hash.slice(1).split('/', 2);
+    if (name === 'tasks') {
+      let taskId: string | undefined;
+      try { taskId = id ? decodeURIComponent(id) : undefined; } catch { /* invalid link */ }
+      showSection('tasks', false, taskId);
+      return;
+    }
+    if ((name === 'projects' || name === 'artifacts' || name === 'plugins') &&
+        document.querySelector('[data-section="' + name + '"]')) {
+      showSection(name, false);
+    } else if (document.querySelector('main#main > [data-panel]:not([hidden])')) {
+      showSection('chat', false);
+    }
+  };
+  window.addEventListener('hashchange', syncWorkspaceLocation);
+  window.addEventListener('popstate', syncWorkspaceLocation);
+  const mobileNav = document.querySelector<HTMLElement>('[data-slot="mzizi-bottom-nav"]');
+  mobileNav?.setAttribute('data-i18n-attr', 'aria-label:sections');
+  const mobileLabels = { chat: 'navChat', projects: 'projects', artifacts: 'artifacts', plugins: 'navPlugins', settings: 'settings' };
+  mobileNav?.querySelectorAll<HTMLAnchorElement>('a[data-slot="bottom-nav-item"]').forEach((link) => {
+    const name = link.hash.slice(1).replace('settings-dialog', 'settings') as keyof typeof mobileLabels;
+    link.querySelector('[data-slot="bottom-nav-label"]')?.setAttribute('data-i18n', mobileLabels[name]);
+    if (name !== 'chat' && name !== 'settings') link.setAttribute('aria-controls', name);
+    link.addEventListener('click', (event) => {
+      event.preventDefault();
+      input.blur();
+      if (name === 'settings') { $('#open-settings').click(); return; }
+      if (name === 'artifacts') artifactProject = undefined;
+      showSection(name);
+      if (name === 'artifacts') void renderHistory();
+      closeDrawer();
+    });
+  });
+
 
   /** The muted time at the right of a history row: the hour today, the weekday this week, else the day and month. */
   const whenOf = (at: number): string => {
@@ -612,6 +716,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   };
 
   let projectsNow: Project[] = [];
+  let artifactProject: string | undefined;
 
   const renderHistory = async () => {
     const s = strings();
@@ -632,25 +737,38 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     $('#side-pinned').hidden = pinnedProjects.length + pinnedChats.length === 0;
 
     // Projects (the pinned ones are listed again here: Pinned is a shortcut, not a move).
-    $('#project-list').replaceChildren(...projectsNow.map((p) => projectItem(p, everyChat, s)));
+    const projectQuery = $<HTMLInputElement>('#projects-search').value.trim().toLocaleLowerCase();
+    $('#project-list').replaceChildren(...projectsNow.filter((p) => p.name.toLocaleLowerCase().includes(projectQuery)).map((p) => projectItem(p, everyChat, s)));
 
     // Loose chats: not pinned, not in a project. The one on screen is among them, marked as the current one.
     const loose = all.filter((t) => !t.pinned && !t.projectId);
     $('#history-list').replaceChildren(...groupedChats(loose, s));
     $('#side-chats').hidden = loose.length === 0;
     const none = loose.length + pinnedProjects.length + pinnedChats.length === 0;
-    $('#chats-empty').hidden = !none;
+    const unavailable = !store.durable || historyReadFailed || store.adoptionPending;
+    $('#history-unavailable').hidden = !unavailable;
+    $('#history-unavailable').textContent = s.historyUnavailable;
+    $('#chats-empty').hidden = !none || unavailable;
     $('#chats-empty').textContent = filterText && none ? s.noMatches : s.chatsEmpty;
 
+    const query = $<HTMLInputElement>('#artifact-search').value.trim().toLocaleLowerCase();
+    const matches = artifacts.filter((a) => {
+      const project = a.projectId ?? everyChat.find((t) => t.id === a.threadId)?.projectId;
+      return (!artifactProject || project === artifactProject) &&
+        (!query || `${a.title} ${a.text}`.toLocaleLowerCase().includes(query));
+    });
+    $('#artifact-project').textContent = projectsNow.find((p) => p.id === artifactProject)?.name ?? '';
+    $('#artifact-project').hidden = !artifactProject;
     $('#artifact-list').replaceChildren(
-      ...artifacts.map((a) => {
+      ...matches.map((a) => {
         const b = h('button', { type: 'button', class: 'btn link' }, a.title || '…');
         b.addEventListener('click', () => showArtifact(a));
         return h('li', {}, b);
       }),
     );
-    $('#side-artifacts').hidden = artifacts.length === 0;
-    $('#artifacts-empty').hidden = artifacts.length > 0;
+    $('#side-artifacts').hidden = matches.length === 0;
+    $('#artifacts-empty').hidden = matches.length > 0;
+    $('#artifacts-empty').textContent = query ? s.noMatches : s.artifactsEmpty;
 
     syncChatTools();
   };
@@ -675,8 +793,15 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       await store.removeProject(p.id).catch(() => undefined);
       void renderHistory();
     });
+    const projectArtifacts = h('button', { type: 'button', class: 'btn' }, s.artifacts);
+    projectArtifacts.addEventListener('click', () => {
+      artifactProject = p.id;
+      $<HTMLInputElement>('#artifact-search').value = '';
+      showSection('artifacts');
+      void renderHistory();
+    });
     const summary = h('summary', {}, `${p.name} (${inside.length})`);
-    return h('li', {}, h('details', { class: 'project' }, summary, h('ul', { class: 'side-list' }, ...inside.map(threadButton)), h('div', { class: 'row' }, pin, del)));
+    return h('li', {}, h('details', { class: 'project' }, summary, h('ul', { class: 'side-list' }, ...inside.map(threadButton)), h('div', { class: 'row' }, projectArtifacts, pin, del)));
   };
 
   /** The open chat's tools: pin, project, delete. Only a chat with a question in it has any. */
@@ -730,17 +855,131 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
 
   // ---- artifacts: an answer kept apart from its chat ------------------------------------------------
   const dialog = $<HTMLDialogElement>('#artifact-view');
+  let taskRequest = 0;
+  const taskHref = (id: string) => '#tasks/' + encodeURIComponent(id);
+  const renderTasks = async (id?: string) => {
+    const request = ++taskRequest;
+    const generation = store.generation;
+    $('#task-list').replaceChildren();
+    $('#task-detail').hidden = true;
+    $('#task-artifacts').replaceChildren();
+    $('#task-title').textContent = '';
+    $('#task-status').textContent = '';
+    $('#tasks-empty').hidden = true;
+    try {
+      const [records, artifacts] = await Promise.all([store.tasks(), store.artifacts()]);
+      if (request !== taskRequest || generation !== store.generation || $('#tasks').hidden) return;
+      const tasks = tasksForProject(records);
+      $('#task-list').replaceChildren(...tasks.map((t) => h('li', {}, h('a', { href: taskHref(t.id), class: 'btn link' }, t.title))));
+      const task = tasks.find((t) => t.id === id);
+      if (task) {
+        $('#task-title').textContent = task.title;
+        $('#task-status').textContent = task.status.replaceAll('_', ' ');
+        $('#task-artifacts').replaceChildren(...artifacts.filter((a) => a.taskId === task.id).map((a) => {
+          const button = h('button', { type: 'button', class: 'btn link' }, a.title);
+          button.addEventListener('click', () => showArtifact(a));
+          return h('li', {}, button);
+        }));
+        $('#task-detail').hidden = false;
+        $('#task-title').focus();
+      } else {
+        $('#tasks-empty').textContent = id ? 'Task unavailable on this device.' : 'No tasks yet.';
+        $('#tasks-empty').hidden = tasks.length > 0 && !id;
+      }
+    } catch {
+      if (request !== taskRequest || generation !== store.generation || $('#tasks').hidden) return;
+      $('#tasks-empty').textContent = strings().storageFailed;
+      $('#tasks-empty').hidden = false;
+    }
+  };
+  $('#projects-search').addEventListener('input', () => void renderHistory());
+  const filterPlugins = () => {
+    const query = $<HTMLInputElement>('#plugins-search').value.trim().toLocaleLowerCase();
+    document.querySelectorAll<HTMLElement>('#plugins :is(.skill-item, .plugin-item, .mcp-item)').forEach((item) => {
+      item.hidden = Boolean(query) && !(item.textContent ?? '').toLocaleLowerCase().includes(query);
+    });
+  };
+  $('#plugins-search').addEventListener('input', filterPlugins);
+  new MutationObserver(filterPlugins).observe($('#plugins'), { childList: true, subtree: true });
+
   let shown: Artifact | null = null;
+  let shownGeneration = -1;
+  const version = $<HTMLSelectElement>('#artifact-version');
+  const editor = $<HTMLTextAreaElement>('#artifact-edit');
+  const expand = $('#artifact-expand');
+  $('#artifact-search').addEventListener('input', () => void renderHistory());
+  const resetArtifact = () => {
+    shown = null;
+    editor.value = '';
+    $('#artifact-text').textContent = '';
+    $('#artifact-title-view').textContent = '';
+    $('#artifact-task').textContent = '';
+    $('#artifact-cites').replaceChildren();
+    document.documentElement.removeAttribute('data-artifact-panel');
+    delete dialog.dataset.expanded;
+    expand.setAttribute('aria-pressed', 'false');
+  };
+  dialog.addEventListener('close', () => { if (!dialog.open) resetArtifact(); });
+  expand.addEventListener('click', () => {
+    const expanded = !dialog.hasAttribute('data-expanded');
+    dialog.toggleAttribute('data-expanded', expanded);
+    if (!dialog.matches(':modal')) document.documentElement.dataset.artifactPanel = expanded ? 'wide' : 'normal';
+    expand.setAttribute('aria-pressed', String(expanded));
+  });
+  const renderArtifactVersion = () => {
+    if (!shown) return;
+    const record = [shown, ...(shown.versions ?? [])][Number(version.value)] ?? shown;
+    $('#artifact-text').textContent = plainText(record.text);
+    $('#artifact-cites').replaceChildren(...record.citations.map((c) => h('li', {}, c.heading ? `${c.title} — ${c.heading}` : c.title)));
+  };
+  version.addEventListener('change', renderArtifactVersion);
+  $('#artifact-save-version').addEventListener('click', async () => {
+    const a = shown;
+    const text = editor.value.trim();
+    if (!a || shownGeneration !== store.generation || !text || text === a.text) return;
+    const next = { ...a, text, citations: [], savedAt: Date.now(), versions: [{ text: a.text, citations: a.citations, savedAt: a.savedAt }, ...(a.versions ?? [])] };
+    const gen = store.generation;
+    try {
+      await store.putArtifact(next);
+      if (gen === store.generation && shown === a) showArtifact(next);
+      void renderHistory();
+    } catch { $('#toast').textContent = strings().storageFailed; }
+  });
   const showArtifact = (a: Artifact) => {
     shown = a;
+    shownGeneration = store.generation;
     $('#artifact-title-view').textContent = a.title;
-    $('#artifact-text').textContent = plainText(a.text); // saved before plain text was kept: shown plain too
-    $('#artifact-cites').replaceChildren(
-      ...a.citations.map((c) => h('li', {}, c.heading ? `${c.title} — ${c.heading}` : c.title)),
-    );
+    const count = (a.versions?.length ?? 0) + 1;
+    version.replaceChildren(...Array.from({ length: count }, (_, i) => h('option', { value: String(i) }, String(count - i))));
+    version.value = '0';
+    editor.value = a.text;
+    renderArtifactVersion();
+    $('#artifact-task').hidden = true;
+    if (a.taskId) {
+      void store.tasks().then((tasks) => {
+        if (shown !== a || shownGeneration !== store.generation) return;
+        const origin = tasks.find((t) => t.id === a.taskId);
+        if (!origin) return;
+        const note = $('#artifact-task');
+        const link = h('a', { href: taskHref(origin.id), class: 'btn link' }, origin.title);
+        link.addEventListener('click', (event) => {
+          event.preventDefault();
+          dialog.close();
+          resetArtifact();
+          showSection('tasks', true, origin.id);
+        });
+        note.replaceChildren(link);
+        note.hidden = false;
+      }).catch(() => undefined);
+    }
     $('#artifact-open').hidden = !live.has(a.threadId);
     closeDrawer();
-    dialog.showModal();
+    if (!dialog.open) {
+      if (matchMedia('(min-width: 64rem)').matches) {
+        document.documentElement.dataset.artifactPanel = 'normal';
+        dialog.show();
+      } else dialog.showModal();
+    }
   };
   $('#artifact-close').addEventListener('click', () => dialog.close());
   $('#artifact-open').addEventListener('click', () => {
@@ -757,14 +996,19 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     if (!m.answer) return;
     const q = thread.messages[thread.messages.indexOf(m) - 1];
     try {
-      await store.putArtifact({
+      const gen = store.generation;
+      const artifact: Artifact = {
         id: newId(),
         threadId: thread.id,
+        projectId: thread.projectId,
         title: titleOf(q?.text || m.answer.text),
         text: plainText(m.answer.text),
         citations: m.answer.citations,
         savedAt: Date.now(),
-      });
+      };
+      await store.putArtifact(artifact);
+      if (gen !== store.generation) return;
+      if (matchMedia('(min-width: 64rem)').matches) showArtifact(artifact);
       $('#toast').textContent = strings().answerSaved;
     } catch {
       $('#toast').textContent = strings().storageFailed;
@@ -774,26 +1018,11 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
 
   const syncBusy = () => {
     log.setAttribute('aria-busy', String(inflight.size > 0));
+    syncComposer();
     setBusy('send', inflight.size > 0); // a release reloads the page only when nothing is on its way
   };
 
   // ---- asking --------------------------------------------------------------
-  const contextFor = (th: Thread, target: StoredMessage): ChatMessage[] => {
-    const out: ChatMessage[] = [];
-    // A question asked with a personal skill on is personal scope, and so is its answer: neither travels as context with a
-    // question that is not (Rule 1). With one that is, nothing goes to a model anyway.
-    let personal = false;
-    for (const m of th.messages) {
-      if (m === target) break;
-      if (m.role === 'user') personal = !!m.ownInformation && !target.ownInformation;
-      if (personal) continue;
-      if (m.role === 'assistant') out.push({ role: 'assistant', content: m.text });
-      else if (!m.error && m.status !== 'queued' && m.status !== 'local') out.push({ role: 'user', content: m.text });
-    }
-    out.push({ role: 'user', content: target.text });
-    return out.slice(-(saveData() ? CONTEXT_SAVER : CONTEXT));
-  };
-
   /**
    * Send one question and record what came back. Works on any thread, because a
    * question queued offline is delivered even if the person has since started a
@@ -823,9 +1052,15 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     const startedIn = epoch;
     inflight.add(m.id);
     syncBusy();
+    // Load the formatter while the answer is on its way, so the first tokens
+    // can be drawn formatted and a fresh thread does not wait on the fetch
+    // after the answer has already arrived (shamwari#423).
+    void loadMarkdown();
     let pending: HTMLElement | null = null;
     let slow: ReturnType<typeof setTimeout> | undefined;
     const stopper = new AbortController();
+    stoppers.set(m.id, stopper);
+    syncComposer();
     try {
       // A question that was stopped is on its way again, under a fresh key: the gateway may still be working on the first try.
       const key = m.hint === 'stopped' ? `${m.id}.${Date.now().toString(36)}` : m.id;
@@ -841,12 +1076,13 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       const held = [nodes.get(m.id), nodes.get(`${m.id}:error`)].some((n) => n?.contains(document.activeElement));
       await save(th);
       if (shown()) {
+        const follow = nearLatest() || held;
         mount(m);
         nodes.get(`${m.id}:error`)?.remove();
         nodes.delete(`${m.id}:error`);
         const s = strings();
         pending = place(`${m.id}:pending`, renderPending(m.id, s), m.id);
-        pending.scrollIntoView({ block: 'end' });
+        if (follow) pending.scrollIntoView({ block: 'end', behavior: 'instant' });
         if (held) {
           pending.tabIndex = -1;
           pending.focus({ preventScroll: true });
@@ -869,8 +1105,19 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
           : {};
       let res: Awaited<ReturnType<typeof client.ask>> = withSkills
         ? await client.ask(
-            { messages: contextFor(th, m), scope: m.scope === 'community' ? 'community' : GENERAL, ...withSkills },
-            { idempotencyKey: key, signal: stopper.signal },
+            { messages: contextFor(th.messages, m, saveData() ? CONTEXT_SAVER : CONTEXT), scope: m.scope === 'community' ? 'community' : GENERAL, ...(!m.ownInformation && m.model ? { model: m.model } : {}), ...withSkills },
+            {
+              idempotencyKey: key,
+              signal: stopper.signal,
+              onProgress: (text) => {
+                if (shown() && pending) {
+                  updatePendingText(pending, text);
+                  const question = nodes.get(m.id);
+                  // A streamed response is evidence that something came back; a sent request alone is not.
+                  if (text && question) setMessageReceipt(question, '👀', strings().receiptStarted);
+                }
+              },
+            },
           )
         : { ok: false, error: { kind: 'offline', status: null, retryAfterSec: null, upgradeUrl: null } };
       // No credential could be obtained (the renewal failed on the network, say) for
@@ -879,6 +1126,8 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       if (!res.ok && res.error.kind === 'unauthorized' && res.error.status === null && auth.signedIn()) {
         res = { ok: false, error: { ...res.error, kind: 'offline' } };
       }
+      // Capture the viewport before removing the pending bubble or inserting a reply.
+      const followReply = shown() && (nearLatest() || !readIntent) && th.messages.at(-1) === m && document.visibilityState === 'visible';
       pending?.remove();
       nodes.delete(`${m.id}:pending`);
       // The answer is drawn formatted, by a part loaded on first use (markdown.ts): have it before the answer is added to
@@ -913,13 +1162,19 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
         // Right after its own question, which is not the end of the thread if
         // later questions were written while this one waited.
         th.messages.splice(th.messages.indexOf(m) + 1, 0, reply);
+        const follow = followReply && shown() && document.visibilityState === 'visible';
+        if (!follow) (th.unreadReplyIds ??= []).push(reply.id);
         delete m.attempts;
         delete m.hint;
         delete m.why;
         if (shown()) {
           mount(m);
           place(reply.id, renderAnswer(reply, res.value, strings(), lang, () => void saveAnswer(reply)), m.id);
-          nodes.get(reply.id)!.scrollIntoView({ block: 'start' });
+          updateUnread();
+          if (follow) {
+            readIntent = false;
+            nodes.get(reply.id)!.scrollIntoView({ block: 'start', behavior: 'instant' });
+          }
         }
         retryMs = RETRY_FIRST_MS;
       } else if (TRANSIENT.includes(res.error.kind)) {
@@ -963,6 +1218,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     } finally {
       clearTimeout(slow);
       inflight.delete(m.id);
+      stoppers.delete(m.id);
       syncBusy();
     }
   }
@@ -1025,6 +1281,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     // would otherwise make the page look idle for a moment before the question is marked as on its way.
     setBusy('ask', true);
     try {
+      void loadMarkdown();
       const m: StoredMessage = { id: newId(), role: 'user', text: clean, at: Date.now(), scope: GENERAL, status: 'sent' };
       // The skills on in this chat go with the question, and with every retry of it. A personal one makes it personal scope;
       // if the skills cannot be read it is personal too (chat/skills.ts: it fails closed).
@@ -1034,6 +1291,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
         if (on.skills.length && !on.ownInformation) m.skills = on.skills;
         if (on.ownInformation) m.ownInformation = true;
       }
+      if (!m.ownInformation && thread.model) m.model = thread.model.id;
       // Files and voice notes are written to this device with the question and go no further: only `clean` is ever sent.
       const added = attach.take();
       if (added.length) {
@@ -1057,6 +1315,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
         m.status = 'local';
         await save(thread);
         mount(m);
+        scrollLatest();
       } else if (!navigator.onLine) {
         // Offline: do not even try. Save it, say so, send it when the network is back.
         m.status = 'queued';
@@ -1064,8 +1323,10 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
         // question is actually on the device, or a quick reload could lose it.
         await save(thread);
         mount(m);
+        scrollLatest();
         scheduleRetry();
       } else {
+        scrollLatest();
         await deliver(thread, m);
       }
     } finally {
@@ -1086,7 +1347,9 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   const setView = (view: 'app' | 'signin' | 'pending') => {
     // A modal left open (a saved answer) would stay modal behind a hidden chat and come back stale.
     if (view !== 'app') document.querySelectorAll<HTMLDialogElement>('dialog[open]').forEach((d) => d.close());
+    const previousView = document.documentElement.dataset.view;
     document.documentElement.dataset.view = view;
+    if (view === 'app' && previousView !== 'app') restoreFeed();
     // 'pending' is neither screen: the first answer from the session is awaited, so a person who has a session never sees
     // the sign-in flash and one who has none never sees the chat.
     authPanel.hidden = view !== 'signin';
@@ -1199,6 +1462,17 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
 
   // ---- controls ------------------------------------------------------------
   const sendBtn = $<HTMLButtonElement>('#send');
+  const stopBtn = $<HTMLButtonElement>('#stop-current');
+  const currentStop = () => [...thread.messages].reverse().map((m) => stoppers.get(m.id)).find((c) => c && !c.signal.aborted);
+  function syncComposer() {
+    const stop = !input.value.trim() && !!currentStop();
+    sendBtn.hidden = stop;
+    stopBtn.hidden = !stop;
+  }
+  stopBtn.addEventListener('click', () => {
+    currentStop()?.abort();
+    syncComposer();
+  });
   // Attachments load on first use (a tap on "+" or the microphone): most questions never need the code, and the first load stays small.
   let attachImpl: Attach | null = null;
   const attach = {
@@ -1220,12 +1494,72 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     };
     button.addEventListener('click', loadThenRepeat, true);
   }
+  // The catalog is private and may change: no fetch on startup or in offline mode, and no shared account cache.
+  const openModelPicker = async () => {
+    if (personalOn || !auth.signedIn()) return;
+    const held = thread;
+    const started = epoch;
+    $('#plus-menu').hidePopover();
+    try {
+      if (held !== thread || started !== epoch || !auth.signedIn()) return;
+      await chooseModel({
+        client, strings, selected: held.model, offline: offlineMode || !navigator.onLine,
+        choose(selection) {
+          if (held !== thread || started !== epoch || !auth.signedIn()) return;
+          if (selection) held.model = selection;
+          else delete held.model;
+          syncMode();
+          if (held.messages.length) void save(held);
+        },
+      });
+    } catch {
+      $('#toast').textContent = strings().modelUnavailable;
+    }
+  };
+  for (const id of ['#choose-model', '#plus-model']) $(id).addEventListener('click', () => void openModelPicker());
   const autosize = () => {
     setBusy('draft', input.value.trim() !== ''); // text in the question box is not reloaded away by a release
+    form.toggleAttribute('data-draft', input.value.length > 0);
+    syncComposer();
     sendBtn.disabled = input.value.trim() === ''; // the round send button is muted until there is something to send
     input.style.height = 'auto';
     input.style.height = `${Math.min(input.scrollHeight, 128)}px`;
   };
+  // iOS Safari's keyboard can shrink and pan the visual viewport without resizing the layout viewport.
+  // Keep the pinned shell inside the visible area, without disabling pinch zoom.
+  const viewport = window.visualViewport;
+  if (viewport) {
+    const root = document.documentElement;
+    const updateViewport = () => {
+      if (!matchMedia('(max-width: 63.999rem)').matches || viewport.scale !== 1) {
+        root.style.removeProperty('--chat-viewport-height');
+        root.style.removeProperty('--chat-viewport-top');
+        delete root.dataset.keyboard;
+        return;
+      }
+      const follow = nearLatest();
+      root.style.setProperty('--chat-viewport-height', `${viewport.height}px`);
+      root.style.setProperty('--chat-viewport-top', `${viewport.offsetTop}px`);
+      root.toggleAttribute('data-keyboard', window.innerHeight - viewport.height > 120);
+      if (follow) scrollLatest();
+    };
+    viewport.addEventListener('resize', updateViewport);
+    viewport.addEventListener('scroll', updateViewport);
+    window.addEventListener('resize', updateViewport);
+    updateViewport();
+  }
+  // On a touch device, moving focus off the input on pointerdown can dismiss
+  // the keyboard and move the dock before the subsequent click lands.
+  document.addEventListener('pointerdown', (e) => {
+    if (!(e.target instanceof Element)) return;
+    // Focusing a compact mobile composer control can expand the bar before click and move its target.
+    // Add and recording manage their own state; keyboard focus still expands the composer.
+    if (matchMedia('(max-width: 63.999rem)').matches && e.target.closest('#plus, #mic')) {
+      e.preventDefault();
+      return;
+    }
+    if (e.pointerType === 'touch' && document.activeElement === input && e.target.closest('#composer button, #empty [data-example]')) e.preventDefault();
+  });
   input.addEventListener('input', autosize);
   input.addEventListener('keydown', (e) => {
     if (commands?.onSlashKey(commandHost, e)) return; // the "/" menu has Up, Down, Enter and Escape while it is open
@@ -1292,6 +1626,10 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     if (store.key === key) return;
     epoch += 1; // nothing in flight may write into the other store
     clearTimeout(retryTimer);
+    if (dialog.open) dialog.close();
+    resetArtifact();
+    artifactProject = undefined;
+    $<HTMLInputElement>('#artifact-search').value = '';
     await store.switchTo(key, store.key === null);
     live.clear();
     const all = await listThreads();
@@ -1314,6 +1652,10 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     rebuild();
     showSection('chat');
     rememberUser(null);
+    if (dialog.open) dialog.close();
+    resetArtifact();
+    artifactProject = undefined;
+    $<HTMLInputElement>('#artifact-search').value = '';
     await store.switchTo(null);
     live.clear();
     void renderHistory();
@@ -1389,15 +1731,38 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
 
   // A round button above the composer takes the messages back to the end while they are scrolled up.
   const jump = $<HTMLButtonElement>('#jump-latest');
-  const threadEl = $('#thread');
   const syncJump = () => {
-    jump.hidden = threadEl.scrollHeight - threadEl.scrollTop - threadEl.clientHeight <= 64;
+    jump.hidden = !thread.messages.length || nearLatest();
   };
-  threadEl.addEventListener('scroll', syncJump, { passive: true });
+  const intendRead = () => { readIntent = true; };
+  threadEl.addEventListener('wheel', intendRead, { passive: true });
+  threadEl.addEventListener('touchmove', intendRead, { passive: true });
+  threadEl.addEventListener('pointerdown', intendRead);
+  threadEl.addEventListener('keydown', intendRead);
+  threadEl.addEventListener('scroll', () => {
+    if (readIntent && thread.unreadReplyIds?.length && document.visibilityState === 'visible') {
+      const bottom = threadEl.getBoundingClientRect().bottom;
+      const remaining = thread.unreadReplyIds.filter((id) => {
+        const node = nodes.get(id);
+        return !node || node.getBoundingClientRect().bottom > bottom;
+      });
+      if (remaining.length !== thread.unreadReplyIds.length) {
+        thread.unreadReplyIds = remaining;
+        updateUnread();
+        void store.put(thread).catch(() => { $('#toast').textContent = strings().storageFailed; });
+      }
+    }
+    syncJump();
+  }, { passive: true });
   new MutationObserver(syncJump).observe(log, { childList: true, subtree: true });
   addEventListener('resize', syncJump);
   jump.addEventListener('click', () => {
-    threadEl.scrollTo({ top: threadEl.scrollHeight });
+    scrollLatest();
+    if (thread.unreadReplyIds?.length) {
+      delete thread.unreadReplyIds;
+      updateUnread();
+      void store.put(thread).catch(() => { $('#toast').textContent = strings().storageFailed; });
+    }
     threadEl.focus({ preventScroll: true }); // the button is about to hide: keep keyboard focus in the page
   });
 
@@ -1484,6 +1849,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     offlineMode: () => offlineMode,
     openSection: (name: Section) => {
       showSection(name);
+      if (name !== 'chat') return;
       if (!matchMedia('(min-width: 64rem)').matches) (drawer as HTMLElement & { showPopover(): void } | null)?.showPopover();
       else if (document.documentElement.dataset.side === 'closed') sideToggle.click();
     },
@@ -1518,6 +1884,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   rebuild();
   online();
   syncAuth();
+  syncWorkspaceLocation();
   void renderHistory();
   // Before the first renewal answers: the chat only for a device that holds (or held) a session, else the sign-in screen.
   setView(auth.signedIn() ? 'app' : auth.kind === 'mukoko' ? 'pending' : 'signin');

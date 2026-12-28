@@ -6,7 +6,9 @@
  * nothing under 14px, 14px inset, 7px gaps, 1.5 leading, a 49px hit region on touch (controls drawn at 32px only with a
  * mouse from 64rem). No web fonts and no Tailwind: the shell has to paint on 2G. Dark follows the device; data-theme wins.
  */
+@layer chat-defaults, mzizi-shell;
 @import './tokens.css';
+@import '@bundu/ui/styles/pattern/mzizi-shell.css' layer(mzizi-shell);
 
 :root {
   --sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', Arial, sans-serif;
@@ -30,8 +32,8 @@
   --box: var(--radius-lg);
   /* 20px, not the 14px floor: at the floor the words sat against the glass on a phone (owner, 2026-11-23). */
   --page-inset: max(1.25rem, env(safe-area-inset-left), env(safe-area-inset-right));
-  /* One sidebar width, as the slide-over on a phone and as the column from 64rem, so crossing 64rem does not jump. */
-  --side-w: 17.5rem;
+  /* Expanded drawer reveals 60% of a phone, or one quarter of a laptop. */
+  --side-w: 60vw;
   --rail-w: 5rem; /* the sidebar collapsed to icons: 52px of room between the 14px page insets, enough for a 49px control */
   --col: 46rem;
 }
@@ -87,8 +89,21 @@ ol {
   cursor: pointer;
   text-align: inherit;
 }
-a {
-  color: inherit;
+@layer chat-defaults {
+  a { color: inherit; }
+  /* Mzizi Icon: one global rule for text glyphs, including those cloned into
+     dynamic content. The shared shell's navigation roles win in its layer.
+     Control-only glyphs follow the shared shell's 24px navigation scale. */
+  [data-slot='icon'] {
+    inline-size: 1em;
+    block-size: 1em;
+    flex-shrink: 0;
+    color: inherit;
+  }
+  :is(.icon-btn, .bar-icon, .bar-action, .send-round, .row-more, .jump-latest) > [data-slot='icon'] {
+    inline-size: min(1.5rem, 32px);
+    block-size: min(1.5rem, 32px);
+  }
 }
 kbd,
 code,
@@ -133,18 +148,6 @@ svg {
   border-radius: var(--radius-sm);
   background: var(--card);
 }
-[data-slot='icon'] {
-  width: 1em;
-  height: 1em;
-}
-.i {
-  width: 18px;
-  height: 18px;
-}
-.side-icon {
-  width: 16px;
-  height: 16px;
-}
 .down {
   transform: rotate(90deg);
 }
@@ -161,7 +164,7 @@ svg {
   padding: 0 var(--inset-floor);
   border: 1px solid var(--line);
   border-radius: var(--radius-full);
-  background: transparent;
+  background: var(--container);
   color: var(--foreground);
   font-size: var(--fs-small);
   line-height: 1.3;
@@ -169,7 +172,7 @@ svg {
   white-space: normal;
 }
 :where(.btn):hover {
-  background: var(--fill);
+  background: var(--overlay);
 }
 .btn.primary {
   border-color: transparent;
@@ -181,10 +184,12 @@ svg {
 }
 .btn.link {
   border-color: transparent;
+  background: transparent;
   padding-inline: var(--gap-floor);
   color: var(--quiet);
 }
 .btn.link:hover {
+  background: var(--container);
   color: var(--foreground);
 }
 /* The suggested prompts and the first-run languages are Mzizi's pills; nothing else is. */
@@ -300,7 +305,8 @@ html.app body {
    session list scroll. Pinch zoom stays on. */
 html.app body {
   position: fixed;
-  inset: 0;
+  inset: var(--chat-viewport-top, 0px) 0 auto;
+  height: var(--chat-viewport-height, 100dvh);
   width: 100%;
   max-width: 100%;
 }
@@ -308,14 +314,14 @@ html.app body {
   display: flex;
   width: 100%;
   max-width: 100%;
-  height: 100dvh;
+  height: var(--chat-viewport-height, 100dvh);
   overflow: hidden;
   overflow: clip;
 }
 [data-slot='app-main'] {
   flex: 1 1 0;
   min-width: 0;
-  height: 100dvh;
+  height: var(--chat-viewport-height, 100dvh);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -330,9 +336,9 @@ html[data-view='pending'] dialog {
 
 [data-slot='app-sidebar'] {
   position: fixed;
-  inset: 0 auto 0 0;
-  width: min(var(--side-w), 86vw);
-  height: 100dvh;
+  inset: var(--chat-viewport-top, 0px) auto auto 0;
+  width: var(--side-w);
+  height: var(--chat-viewport-height, 100dvh);
   max-height: none;
   margin: 0;
   padding: 0;
@@ -342,7 +348,7 @@ html[data-view='pending'] dialog {
   color: var(--foreground);
   flex-direction: column;
   overflow: hidden;
-  font-size: var(--fs-small);
+  font-size: var(--fs-body);
 }
 [data-slot='app-sidebar']:popover-open {
   display: flex;
@@ -351,27 +357,42 @@ html[data-view='pending'] dialog {
   background: var(--scrim);
 }
 @media (max-width: 63.999rem) {
+  /* Keep the native popover for focus, Escape and light-dismiss. Reveal it
+     in sync with the page's movement rather than covering the page. */
+  [data-slot='app-main'] {
+    transform: translateX(0);
+  }
+  [data-slot='app-shell']:has([data-slot='app-sidebar']:popover-open) [data-slot='app-main'] {
+    transform: translateX(var(--side-w));
+  }
   [data-slot='app-sidebar'] {
-    transform: translateX(-100%);
+    clip-path: inset(0 100% 0 0);
+    transform: translate(calc(-1 * var(--inset-floor)), var(--gap-floor));
+    opacity: 0;
   }
   [data-slot='app-sidebar']:popover-open {
+    clip-path: inset(0);
     transform: none;
+    opacity: 1;
   }
-  .side-toggle {
-    display: none;
-  }
+  .side-toggle { display: none; }
   @media (prefers-reduced-motion: no-preference) {
+    [data-slot='app-main'] { transition: transform 200ms ease; }
     [data-slot='app-sidebar'],
     [data-slot='app-sidebar']::backdrop {
       transition:
         transform 200ms ease,
+        opacity 200ms ease,
+        clip-path 200ms ease,
         background-color 200ms ease,
         display 200ms allow-discrete,
         overlay 200ms allow-discrete;
     }
     @starting-style {
       [data-slot='app-sidebar']:popover-open {
-        transform: translateX(-100%);
+        clip-path: inset(0 100% 0 0);
+        transform: translate(calc(-1 * var(--inset-floor)), calc(-1 * var(--gap-floor)));
+        opacity: 0;
       }
       [data-slot='app-sidebar']:popover-open::backdrop {
         background-color: transparent;
@@ -380,6 +401,7 @@ html[data-view='pending'] dialog {
   }
 }
 @media (min-width: 64rem) {
+  :root { --side-w: 25vw; }
   [data-slot='app-sidebar'] {
     position: relative;
     inset: auto;
@@ -388,7 +410,7 @@ html[data-view='pending'] dialog {
     width: var(--side-w);
   }
   .menu-btn,
-  .side-close,
+  .side-close-foot,
   [data-slot='app-topbar'] .brand {
     display: none;
   }
@@ -469,7 +491,7 @@ html[data-view='pending'] dialog {
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--quiet);
-  font-size: var(--fs-small);
+  font-size: var(--fs-body);
   font-weight: 400;
   line-height: 1.3;
   text-decoration: none;
@@ -482,8 +504,9 @@ html[data-view='pending'] dialog {
   color: var(--foreground);
 }
 .side-row[aria-current] {
-  background: var(--fill-on);
+  background: var(--fill);
   color: var(--foreground);
+  font-weight: 500;
 }
 .side-disabled,
 .side-disabled:hover {
@@ -498,7 +521,8 @@ html[data-view='pending'] dialog {
   border-radius: var(--radius-full);
   font-family: var(--mono);
   font-size: var(--fs-small);
-  white-space: nowrap;
+  white-space: normal;
+  text-align: end;
 }
 .side-filter {
   inline-size: 100%;
@@ -516,6 +540,7 @@ html[data-view='pending'] dialog {
   cursor: default;
 }
 summary.chats-title {
+  font-size: var(--fs-body);
   cursor: pointer;
   border-radius: var(--radius-sm);
 }
@@ -524,8 +549,6 @@ summary.chats-title::-webkit-details-marker {
 }
 /* Mzizi's chevron, not a text triangle: down when the group is open, right when it is folded. */
 .chats-chev {
-  inline-size: 1rem;
-  block-size: 1rem;
   margin-inline-start: auto;
   flex: none;
 }
@@ -632,7 +655,7 @@ details:not([open]) > summary .chats-chev {
   padding-inline: var(--gap-floor);
   border-radius: var(--radius-full);
   color: var(--quiet);
-  font-size: var(--fs-small);
+  font-size: var(--fs-body);
 }
 .side-tabs [aria-selected='true'] {
   background: var(--fill-on);
@@ -838,6 +861,26 @@ main:focus,
   margin-block-start: var(--inset-floor);
 }
 
+/* Unread boundary and receipt use the same semantic tokens as the shell. */
+.unread-divider {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-floor);
+  color: var(--foreground);
+  font-size: var(--fs-small);
+}
+.unread-divider::before,
+.unread-divider::after {
+  content: '';
+  flex: 1;
+  border-block-start: 1px solid currentColor;
+}
+.message-receipt {
+  align-self: flex-end;
+  font-size: var(--fs-small);
+  line-height: 1;
+}
+
 /* Messages: no bubbles around the answer, no cards. */
 #log {
   display: flex;
@@ -875,12 +918,6 @@ main:focus,
 .msg.pending .text {
   font-size: var(--fs-small);
   color: var(--quiet);
-}
-/* Mzizi's glyphs in the answers (render.ts `glyph`): drawn at the size of the words beside them, in their colour. */
-.gl {
-  inline-size: 1rem;
-  block-size: 1rem;
-  flex: none;
 }
 /* The working line: the sparkle turns in the brand colour in front of what Shamwari is doing, then the seconds so far. */
 .run {
@@ -1413,11 +1450,40 @@ summary > .cite-title {
   background: var(--fill);
   color: var(--foreground);
 }
-html[data-mode='personal'] .mode-chip,
-html[data-offline-mode] .mode-chip {
+html[data-mode='personal'] #mode-chip,
+html[data-offline-mode] #mode-chip {
   border-color: currentColor;
   color: var(--foreground);
 }
+.model-chip {
+  max-inline-size: min(12rem, 48%);
+  gap: var(--gap-floor);
+  font-family: var(--sans);
+}
+.model-chip > span:not(.sr-only) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.model-chip > .i {
+  flex: none;
+  inline-size: 1em;
+  block-size: 1em;
+  color: currentColor;
+}
+.model-head { justify-content: space-between; }
+.model-options { display: grid; gap: var(--gap-floor); }
+.model-options > .btn {
+  justify-content: space-between;
+  text-align: start;
+  border-radius: var(--box);
+  white-space: normal;
+}
+.model-options > .btn[aria-pressed='true'] {
+  background: var(--fill-on);
+  color: var(--foreground);
+}
+.model-provider { color: var(--quiet); text-align: end; overflow-wrap: anywhere; }
+.model-options > .btn > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .send-round {
   display: inline-flex;
   align-items: center;
@@ -1810,28 +1876,28 @@ html[data-offline-mode] .mode-chip {
   flex: none;
 }
 @media (min-width: 64rem) {
-  html[data-side='closed'] [data-slot='app-sidebar'] {
+  html:is([data-side='closed'], [data-artifact-panel]) [data-slot='app-sidebar'] {
     width: var(--rail-w);
   }
-  html[data-side='closed'] .side-head {
+  html:is([data-side='closed'], [data-artifact-panel]) .side-head {
     justify-content: center;
     padding-inline: 0;
   }
-  html[data-side='closed'] .chats {
+  html:is([data-side='closed'], [data-artifact-panel]) .chats {
     align-items: center;
   }
-  html[data-side='closed'] .side-list,
-  html[data-side='closed'] .side-primary .side-list {
+  html:is([data-side='closed'], [data-artifact-panel]) .side-list,
+  html:is([data-side='closed'], [data-artifact-panel]) .side-primary .side-list {
     align-items: center;
   }
-  html[data-side='closed'] .side-row {
+  html:is([data-side='closed'], [data-artifact-panel]) .side-row {
     position: relative;
     justify-content: center;
     inline-size: var(--ctl);
     padding: 0;
   }
   /* Drawn away, still in the page: each button keeps its accessible name. */
-  html[data-side='closed'] :is(.side-head .wordmark, .side-row > span:not(.avatar), .side-gear, .side-scroll, #side-filter-wrap, .chats-title) {
+  html:is([data-side='closed'], [data-artifact-panel]) :is(.side-head .wordmark, .side-row > span:not(.avatar), .side-gear, .side-scroll, #side-filter-wrap, .chats-title) {
     position: absolute;
     inline-size: 1px;
     block-size: 1px;
@@ -1840,7 +1906,7 @@ html[data-offline-mode] .mode-chip {
     clip-path: inset(50%);
     white-space: nowrap;
   }
-  html[data-side='closed'] .side-scroll {
+  html:is([data-side='closed'], [data-artifact-panel]) .side-scroll {
     display: none;
   }
 }
@@ -1866,65 +1932,160 @@ html[data-offline-mode] .mode-chip {
   background: var(--popover);
 }
 
-/* The reading area sits on Mzizi's surface-muted step (a warm off-white in light, near-black in dark), so the sidebar panel,
-   the page and the prompt box read as three layers rather than one flat colour. The prompt box is a card raised off it. */
+/* The shared shell uses the base surface; reserve raised surfaces for panels. */
 [data-slot='app-main'] {
-  background: var(--surface-muted);
+  background: var(--background);
 }
 .composer {
   box-shadow: 0 1px 2px color-mix(in oklab, var(--foreground) 6%, transparent), 0 4px 16px color-mix(in oklab, var(--foreground) 6%, transparent);
 }
 
-/* The status chip's close: Mzizi's own X, at the chip's small size. */
-.chip-x .chip-x-i {
-  inline-size: 0.875rem;
-  block-size: 0.875rem;
+/* Shared Mzizi shell components. Only their positioning changes in a chat: both
+   stand in normal flow so they never cover the message composer or the thread. */
+[data-slot='app-shell']:has([data-slot='mzizi-bottom-nav']) [data-slot='app-main'] { padding-bottom: 0; }
+#update-note {
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  max-inline-size: var(--col);
+  width: 100%;
+  margin: 0 auto var(--gap-floor);
 }
-
-/* "A new version is available", as Mzizi's toast: a card with the 14px corner, a border, a large shadow and small body
-   text, at the bottom (above the prompt box), centred on a phone and at the right from 40rem. It stays until answered. */
-.update-toast {
-  position: absolute;
-  inset-inline: var(--page-inset);
-  bottom: calc(100% + var(--gap-floor));
-  z-index: 5;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--gap-floor) var(--inset-floor);
-  max-inline-size: 24rem;
-  margin-inline: auto;
-  padding: 0.75rem 1rem;
-  border: 1px solid var(--border);
+#update-note[data-state='closed'] { display: none; }
+#update-note [data-slot='update-prompt-body'] { color: var(--quiet); }
+#update-note button { min-height: var(--ctl); }
+#update-note [data-slot='update-prompt-update']:enabled,
+#update-note #update-now:enabled {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  border-color: transparent;
+  font-weight: 600;
+}
+#update-note #update-now:enabled:hover {
+  background: color-mix(in oklab, var(--primary) 90%, var(--primary-foreground));
+  color: var(--primary-foreground);
+}
+#update-note #update-now:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+[data-slot='mzizi-bottom-nav'], .side-close-foot { display: none; }
+@media (max-width: 63.999rem) {
+  .side-head, .chats { padding-inline: var(--inset-floor); }
+  .side-row { overflow-wrap: anywhere; }
+  .side-row > span { min-width: 0; }
+  .side-row.side-disabled { flex-wrap: wrap; }
+  .side-disabled .side-chip { margin-inline-start: 0; }
+  .side-close-foot {
+    display: flex;
+    flex: none;
+    margin-block-start: var(--gap-floor);
+    padding: var(--gap-floor) var(--inset-floor) max(var(--gap-floor), env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line);
+  }
+  .side-foot { padding-block-end: var(--gap-floor); }
+  [data-slot='mzizi-bottom-nav'][data-look='shell'] {
+    position: relative;
+    inset: auto;
+    z-index: auto;
+    display: flex;
+    flex: none;
+    margin: 0 auto max(1rem, env(safe-area-inset-bottom));
+    inline-size: min(28rem, calc(100% - 2 * var(--page-inset)));
+  }
+  [data-slot='mzizi-bottom-nav']::before { display: none; }
+  /* Honor the shared Bundu accessibility floor until the shell's caption and spacing exception is reconciled upstream. */
+  [data-slot='bottom-nav-group'] { gap: var(--gap-floor); }
+  [data-slot='bottom-nav-label'] { font-size: var(--fs-small); }
+  .dock { padding-block-end: var(--gap-floor); container-type: inline-size; }
+  #thread { min-height: 0; }
+  .composer { gap: var(--gap-floor); padding: var(--gap-floor); }
+  .composer:focus-within { outline-offset: 0; }
+  #q { padding-inline: var(--gap-floor); min-width: 0; }
+  .composer-bar { gap: var(--gap-floor); flex-wrap: wrap; }
+  .mode-chip { font-family: var(--sans); border-color: transparent; }
+  @container (min-width: 17rem) {
+  .composer:not(:focus-within):not([data-draft]):not(:has(.status-chips > :not([hidden]), #attach-list:not([hidden]))) {
+    display: grid;
+    grid-template-columns: var(--ctl) minmax(0, 1fr) auto var(--ctl);
+    align-items: center;
+    border-radius: var(--radius-full);
+  }
+  .composer:not(:focus-within):not([data-draft]):not(:has(.status-chips > :not([hidden]), #attach-list:not([hidden]))) .composer-bar { display: contents; }
+  .composer:not(:focus-within):not([data-draft]):not(:has(.status-chips > :not([hidden]), #attach-list:not([hidden]))) #q { grid-column: 2; grid-row: 1; overflow: hidden; }
+  .composer:not(:focus-within):not([data-draft]):not(:has(.status-chips > :not([hidden]), #attach-list:not([hidden]))) #plus { grid-column: 1; grid-row: 1; }
+  .composer:not(:focus-within):not([data-draft]):not(:has(.status-chips > :not([hidden]), #attach-list:not([hidden]))) #mic { grid-column: 3; grid-row: 1; }
+  .composer:not(:focus-within):not([data-draft]):not(:has(.status-chips > :not([hidden]), #attach-list:not([hidden]))) :is(#send, #stop-current) { grid-column: 4; grid-row: 1; }
+  .composer:not(:focus-within):not([data-draft]):not(:has(.status-chips > :not([hidden]), #attach-list:not([hidden]))) :is(.mode-chip, .composer-gap) { display: none; }
+  }
+  /* Only a real keyboard shrinks the dock; a focus change between controls must
+     never move a button between pointerdown and click. */
+  html[data-keyboard] [data-slot='mzizi-bottom-nav'] { display: none; }
+  html[data-keyboard] .dock { padding-block-end: 4px; }
+  .chat-sub { font-family: var(--sans); }
+}
+.attach-chip {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px var(--gap-floor);
+  padding: var(--gap-floor);
   border-radius: var(--radius-lg);
-  background: var(--card);
-  color: var(--foreground);
-  font-size: var(--fs-small);
-  box-shadow: 0 10px 15px -3px color-mix(in oklab, var(--foreground) 10%, transparent), 0 4px 6px -4px color-mix(in oklab, var(--foreground) 10%, transparent);
 }
-.update-toast[hidden] {
+.attach-name, .attach-meta { grid-column: 1; }
+.attach-name { font-family: var(--sans); font-weight: 600; }
+.attach-open, .attach-remove { grid-column: 2; grid-row: 1 / span 2; }
+
+.stop-glyph { inline-size: 0.85rem; block-size: 0.85rem; border-radius: var(--radius-sm); background: currentColor; }
+
+/* Workspace destinations scroll independently of the drawer. */
+main#main > [data-panel]:not([hidden]) {
+  flex: 1 1 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  inline-size: 100%;
+  max-inline-size: var(--col);
+  margin-inline: auto;
+  padding: var(--inset-floor) var(--page-inset);
+}
+main#main > [data-panel] > * + * {
+  margin-block-start: var(--gap-floor);
+}
+[data-slot='app-main']:has(main#main > [data-panel]:not([hidden])) > [data-slot='mzizi-bottom-nav'] {
+  margin-block-start: var(--gap-floor);
+}
+main:has(> [data-panel]:not([hidden])) > :is(#thread, .dock),
+[data-slot='app-main']:has(main#main > [data-panel]:not([hidden])) .chat-head {
   display: none;
 }
-.update-actions {
-  display: flex;
-  gap: var(--gap-floor);
-  margin-inline-start: auto;
-}
-@media (min-width: 40rem) {
-  .update-toast {
-    inset-inline-start: auto;
-    margin-inline: 0;
+
+#artifacts > label { display: block; }
+#artifact-search, #artifact-edit { inline-size: 100%; }
+#artifact-edit { min-height: 7rem; }
+#artifact-text { overflow-wrap: anywhere; white-space: pre-wrap; }
+#artifact-expand { display: none; }
+@media (min-width: 64rem) {
+  html[data-artifact-panel] { --artifact-panel-width: min(28rem, 38vw); }
+  html[data-artifact-panel='wide'] { --artifact-panel-width: min(48rem, 54vw); }
+  html[data-artifact-panel] [data-slot='app-main'] { margin-inline-end: var(--artifact-panel-width); }
+  #artifact-view[open]:not(:modal) {
+    position: fixed;
+    inset: 0 0 0 auto;
+    inline-size: var(--artifact-panel-width);
+    max-inline-size: none;
+    max-block-size: none;
+    margin: 0;
+    border-radius: 0;
+    overflow-y: auto;
   }
+  #artifact-view:not(:modal) #artifact-expand { display: inline-flex; }
 }
-@media (prefers-reduced-motion: no-preference) {
-  .update-toast:not([hidden]) {
-    animation: rise 0.2s ease-out;
-  }
+
+#projects-search, #plugins-search { inline-size: 100%; }
+#artifact-view:modal {
+  position: fixed;
+  inset: auto 0 0;
+  margin: 0 auto;
+  max-block-size: 68dvh;
 }
-@keyframes rise {
-  from {
-    opacity: 0;
-    translate: 0 0.5rem;
-  }
-}
+#artifact-view:modal[data-expanded] { max-block-size: 94dvh; }
+#artifact-view:modal #artifact-expand { display: inline-flex; }

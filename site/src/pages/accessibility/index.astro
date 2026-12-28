@@ -1,0 +1,20 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import Section from '@bundu/ui/Section.astro';
+import SectionHeader from '@bundu/ui/SectionHeader.astro';
+import { CONTACT_EMAIL } from '../../lib/site';
+---
+<Layout title="Accessibility · Shamwari AI" description="How Shamwari approaches accessibility and how to report a barrier.">
+  <Section space="tight">
+    <SectionHeader as="h1" title="Accessibility" description="Shamwari is designed to be usable by people with different devices, languages and access needs." />
+    <div class="max-w-2xl space-y-5">
+      <h2 class="text-h3 font-semibold">What we check</h2>
+      <p>We use Mzizi's accessibility and spacing rules, support keyboard navigation, and test the chat with larger text, screen-reader semantics, light and dark themes, and reduced motion.</p>
+      <h2 class="text-h3 font-semibold">Known limits</h2>
+      <p>Automated checks do not replace testing with people. Mobile browser and assistive-technology coverage is still developing, and translations need review by people who speak the languages.</p>
+      <h2 class="text-h3 font-semibold">Report a barrier</h2>
+      <p>Tell us which page or feature you could not use, what device and assistive technology you use, and what happened. Please do not include private messages or credentials.</p>
+      <p><a class="underline" href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a></p>
+    </div>
+  </Section>
+</Layout>

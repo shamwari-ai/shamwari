@@ -1,0 +1,18 @@
+{
+  "name": "shamwari",
+  "owner": {
+    "name": "Shamwari",
+    "email": "hello@shamwari.ai",
+    "url": "https://shamwari.ai"
+  },
+  "metadata": {
+    "description": "Official Shamwari plugin marketplace: Agent Skills and the seven first-party MCP servers."
+  },
+  "plugins": [
+    {
+      "name": "shamwari",
+      "source": "./",
+      "description": "Shamwari Agent Skills and the official Kweli, Mukoko, Mzizi, Docs, and GitHub MCP servers."
+    }
+  ]
+}

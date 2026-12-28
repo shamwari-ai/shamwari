@@ -60,7 +60,7 @@ link to a chat that cannot answer yet would say the chat is ready when it is not
   that). The WorkOS application must also allow the sign-in start `https://shamwari.ai/auth/login` and the logout
   return `https://shamwari.ai/`. The old `https://shamwari.ai/lite/callback` and `/lite/` stay registered while the
   old addresses redirect (one release); remove them after.
-- **The shared brand overlay** `site/src/styles/brand-shamwari.css` is imported by both.
+- **The shared brand overlay** is `@bundu/ui/styles/brand-shamwari.css` from the pinned `@bundu/ui` 0.17.0 package. The marketing site imports it in `site/src/styles/global.css`; Shamwari Chat takes the same `--primary`/`--ring` values from that file when `site/scripts/chat-tokens.mjs` generates `site/src/chat/tokens.css`.
 
 ## Switching it on: the order matters
 

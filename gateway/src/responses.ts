@@ -27,12 +27,14 @@
  *
  * WHAT IS REFUSED, AND WHY (never silently dropped)
  * -------------------------------------------------
- * The chat path has no tools, no stored responses, no streaming, no structured output,
+ * The chat path has no tools, no stored responses, no structured output,
  * no caller system prompt (Ground sets it) and no sampling controls. A field asking for
  * one of those is a 400 `invalid_request` naming the `param`, as "Errors" requires,
- * rather than an answer that quietly ignored it.
+ * rather than an answer that quietly ignored it. `stream: true` is forwarded to the
+ * chat path, which answers as SSE; this file turns those chunks into Open Responses events.
  */
 import { authenticate } from './auth';
+import { SSE_DONE, encodeSse, sseDataLines, sseEvent, sseResponse, takeSseEvents } from './sse';
 import type { Env } from './types';
 
 type Chat = (r: Request) => Promise<Response>;
@@ -199,10 +201,8 @@ export function translateRequest(body: unknown): Translated {
   const b = body as Record<string, unknown>;
 
   // --- Fields the chat path cannot honour: refused, never ignored. ---------------
-  // Streaming: the chat path does not stream (gateway/README.md, "Not in this phase"), so
-  // there is no honest event sequence to send ("Streaming", "HTTP Responses").
-  if (b.stream === true) {
-    return fail(unsupported('stream', 'Streaming is not supported on this endpoint yet. Send "stream": false or omit it.'));
+  if (b.stream !== undefined && typeof b.stream !== 'boolean') {
+    return fail(invalid('stream', 'stream must be true or false.'));
   }
   if (b.background === true) return fail(unsupported('background', 'Background responses are not supported.'));
   // "previous_response_id": a server given one MUST load that response. Nothing is stored here.
@@ -285,6 +285,7 @@ export function translateRequest(body: unknown): Translated {
   // turn the caller's "this is personal" into an ordinary Cloud request.
   const chat: Record<string, unknown> = { messages };
   if (given(b.model)) chat.model = b.model;
+  if (b.stream === true) chat.stream = true;
   for (const k of ['scope', 'reach', 'mode'] as const) if (b[k] !== undefined) chat[k] = b[k];
 
   return {
@@ -481,10 +482,233 @@ export async function handleResponses(req: Request, env: Env, chat: Chat): Promi
   }
   if (res.status !== 200) return translateError(res);
 
-  const out = toResponse((await res.json()) as ChatResult, t.echo, createdAt, Math.floor(Date.now() / 1000));
   const replayed = res.headers.get('Idempotent-Replayed');
+  const extra: Record<string, string> = replayed ? { 'Idempotent-Replayed': replayed } : {};
+  const streaming = t.chat.stream === true;
+  const ctype = res.headers.get('Content-Type') ?? '';
+
+  if (streaming && ctype.includes('text/event-stream') && res.body) {
+    return sseResponse(responsesFromChatSse(res.body, t.echo, createdAt), extra);
+  }
+
+  const chatBody = (await res.json()) as ChatResult;
+  const out = toResponse(chatBody, t.echo, createdAt, Math.floor(Date.now() / 1000));
+  if (streaming) return sseResponse(responsesFromCompleted(out), extra);
   return new Response(JSON.stringify(out), {
     status: 200,
-    headers: { 'Content-Type': 'application/json', ...(replayed ? { 'Idempotent-Replayed': replayed } : {}) },
+    headers: { 'Content-Type': 'application/json', ...extra },
+  });
+}
+
+type Echoed = Echo;
+type ResponseResource = ReturnType<typeof toResponse>;
+
+function inProgressResource(echo: Echoed, createdAt: number, id: string, model: string | null): Record<string, unknown> {
+  return {
+    id,
+    object: 'response',
+    created_at: createdAt,
+    completed_at: null,
+    status: 'in_progress',
+    incomplete_details: null,
+    model: model ?? echo.model ?? 'shamwari',
+    previous_response_id: null,
+    instructions: null,
+    output: [],
+    error: null,
+    tools: [],
+    tool_choice: echo.tool_choice,
+    truncation: echo.truncation,
+    parallel_tool_calls: echo.parallel_tool_calls,
+    text: { format: { type: 'text' } },
+    metadata: echo.metadata,
+    store: false,
+    background: false,
+  };
+}
+
+/** A finished ResponseResource as the Open Responses event sequence, then `[DONE]`. */
+export function responsesFromCompleted(out: ResponseResource): string {
+  const item = out.output[0];
+  const text = item?.content[0]?.text ?? '';
+  const msgId = item?.id ?? `msg_${out.id.replace(/^resp_/, '')}`;
+  let n = 0;
+  const ev = (type: string, payload: Record<string, unknown>) => sseEvent(type, { type, sequence_number: n++, ...payload });
+  const terminal = out.status === 'incomplete' ? 'response.incomplete' : 'response.completed';
+  return (
+    ev('response.created', { response: { ...out, status: 'in_progress', output: [], completed_at: null } }) +
+    ev('response.in_progress', { response: { ...out, status: 'in_progress', output: [], completed_at: null } }) +
+    ev('response.output_item.added', {
+      output_index: 0,
+      item: { id: msgId, type: 'message', status: 'in_progress', role: 'assistant', content: [] },
+    }) +
+    ev('response.content_part.added', {
+      item_id: msgId,
+      output_index: 0,
+      content_index: 0,
+      part: { type: 'output_text', text: '', annotations: [], logprobs: [] },
+    }) +
+    (text
+      ? ev('response.output_text.delta', {
+          item_id: msgId,
+          output_index: 0,
+          content_index: 0,
+          delta: text,
+          logprobs: [],
+        })
+      : '') +
+    ev('response.output_text.done', { item_id: msgId, output_index: 0, content_index: 0, text, logprobs: [] }) +
+    ev('response.content_part.done', {
+      item_id: msgId,
+      output_index: 0,
+      content_index: 0,
+      part: { type: 'output_text', text, annotations: [], logprobs: [] },
+    }) +
+    ev('response.output_item.done', { output_index: 0, item }) +
+    ev(terminal, { response: out }) +
+    SSE_DONE
+  );
+}
+
+/**
+ * Translate a chat-completions SSE body into Open Responses events as chunks
+ * arrive. The terminal event carries the full ResponseResource, including
+ * Shamwari's `shamwari` object from the last chat chunk.
+ */
+function responsesFromChatSse(
+  body: ReadableStream<Uint8Array>,
+  echo: Echoed,
+  createdAt: number,
+): ReadableStream<Uint8Array> {
+  return new ReadableStream({
+    async start(controller) {
+      const reader = body.getReader();
+      const dec = new TextDecoder();
+      let buf = '';
+      let seq = 0;
+      let chatId = '';
+      let model = echo.model ?? 'shamwari';
+      let text = '';
+      let finish: string | null = null;
+      let usage: ChatResult['usage'];
+      let shamwari: Record<string, unknown> | undefined;
+      let started = false;
+      const send = (type: string, payload: Record<string, unknown>) => {
+        controller.enqueue(encodeSse(sseEvent(type, { type, sequence_number: seq++, ...payload })));
+      };
+      const ids = () => {
+        const hexId = (chatId || crypto.randomUUID()).replace(/[^0-9a-fA-F]/g, '').toLowerCase() || crypto.randomUUID().replace(/-/g, '');
+        return { respId: `resp_${hexId}`, msgId: `msg_${hexId}` };
+      };
+      const open = () => {
+        if (started) return;
+        started = true;
+        const { respId, msgId } = ids();
+        const stub = inProgressResource(echo, createdAt, respId, model);
+        send('response.created', { response: stub });
+        send('response.in_progress', { response: stub });
+        send('response.output_item.added', {
+          output_index: 0,
+          item: { id: msgId, type: 'message', status: 'in_progress', role: 'assistant', content: [] },
+        });
+        send('response.content_part.added', {
+          item_id: msgId,
+          output_index: 0,
+          content_index: 0,
+          part: { type: 'output_text', text: '', annotations: [], logprobs: [] },
+        });
+      };
+      try {
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) {
+            buf += dec.decode();
+            break;
+          }
+          buf += dec.decode(value, { stream: true });
+          const taken = takeSseEvents(buf);
+          buf = taken.rest;
+          for (const ev of taken.events) {
+            const data = sseDataLines(ev);
+            if (!data || data === '[DONE]') continue;
+            let chunk: {
+              id?: string;
+              model?: string;
+              choices?: { delta?: { content?: string }; finish_reason?: string | null }[];
+              usage?: ChatResult['usage'];
+              shamwari?: Record<string, unknown>;
+              error?: unknown;
+            };
+            try {
+              chunk = JSON.parse(data) as typeof chunk;
+            } catch {
+              continue;
+            }
+            if (chunk.error) {
+              open();
+              send('response.failed', {
+                response: { ...inProgressResource(echo, createdAt, ids().respId, model), status: 'failed', error: chunk.error },
+              });
+              controller.enqueue(encodeSse(SSE_DONE));
+              return;
+            }
+            if (typeof chunk.id === 'string') chatId = chunk.id;
+            if (typeof chunk.model === 'string') model = chunk.model;
+            open();
+            const delta = chunk.choices?.[0]?.delta?.content;
+            if (typeof delta === 'string' && delta) {
+              text += delta;
+              send('response.output_text.delta', {
+                item_id: ids().msgId,
+                output_index: 0,
+                content_index: 0,
+                delta,
+                logprobs: [],
+              });
+            }
+            if (chunk.choices?.[0]?.finish_reason) finish = chunk.choices[0].finish_reason;
+            if (chunk.usage) usage = chunk.usage;
+            if (chunk.shamwari) shamwari = chunk.shamwari;
+          }
+        }
+        open();
+        const { msgId } = ids();
+        const assembled: ChatResult = {
+          id: chatId || crypto.randomUUID(),
+          model,
+          choices: [{ message: { content: text }, finish_reason: finish }],
+          usage,
+          shamwari,
+        };
+        const out = toResponse(assembled, echo, createdAt, Math.floor(Date.now() / 1000));
+        send('response.output_text.done', { item_id: msgId, output_index: 0, content_index: 0, text, logprobs: [] });
+        send('response.content_part.done', {
+          item_id: msgId,
+          output_index: 0,
+          content_index: 0,
+          part: { type: 'output_text', text, annotations: [], logprobs: [] },
+        });
+        send('response.output_item.done', { output_index: 0, item: out.output[0] });
+        send(out.status === 'incomplete' ? 'response.incomplete' : 'response.completed', { response: out });
+        controller.enqueue(encodeSse(SSE_DONE));
+      } catch (e) {
+        console.error('responses: stream translate failed', String(e));
+        send('response.failed', {
+          response: {
+            ...inProgressResource(echo, createdAt, ids().respId, model),
+            status: 'failed',
+            error: { type: 'server_error', code: 'model_error', message: 'The answer stream ended before it finished.' },
+          },
+        });
+        controller.enqueue(encodeSse(SSE_DONE));
+      } finally {
+        try {
+          reader.releaseLock();
+        } catch {
+          /* already released */
+        }
+        controller.close();
+      }
+    },
   });
 }

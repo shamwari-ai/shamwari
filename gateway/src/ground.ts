@@ -2,8 +2,11 @@ import type { Env, GroundChunk, Message } from './types';
 import { core } from './core';
 import { groundSearch, groundStoreConfigured } from './ground-store';
 import { rankOwnSites, searchOwnSites } from './own-sites';
+import { searchPublicDocs } from './ai-search';
 import { providerScope, ScopeRefusal } from './scope';
 import type { ScopeResolution } from './scope';
+import { capEmbeddingText } from './limits';
+import { withTimeout } from './timeout';
 
 // Shamwari's standing instructions to the model (owner review, 2026-11-23). The earlier wording leaked our own
 // vocabulary to people ("no Ground context supplied", even in Shona), opened every answer with that disclaimer
@@ -39,16 +42,35 @@ export interface GroundResult {
   coreNeedsOwnInformation: boolean;
 }
 
+/** Embedding is usually well under a second; a hung Workers AI call must not hold Ground. */
+export const EMBED_TIMEOUT_MS = 4_000;
+
 async function embed(env: Env, text: string, decision: ScopeResolution): Promise<number[]> {
   // The call below is a provider call. Refuse here, at the call, if the decision
   // it was handed is not one a provider may see.
   providerScope(decision);
-  const out = (await env.AI.run(env.EMBEDDING_MODEL as never, { text: [text] } as never)) as {
-    data?: number[][];
-  };
+  const out = (await withTimeout(
+    env.AI.run(env.EMBEDDING_MODEL as never, { text: [capEmbeddingText(text)] } as never) as Promise<{
+      data?: number[][];
+    }>,
+    EMBED_TIMEOUT_MS,
+    'embedding',
+  )) as { data?: number[][] };
   const v = out.data?.[0];
   if (!v) throw new Error('embedding failed');
   return v;
+}
+
+async function embedPassages(env: Env, texts: string[], decision: ScopeResolution): Promise<number[][]> {
+  providerScope(decision);
+  const out = (await withTimeout(
+    env.AI.run(env.EMBEDDING_MODEL as never, { text: texts.map((t) => capEmbeddingText(t)) } as never) as Promise<{
+      data?: number[][];
+    }>,
+    EMBED_TIMEOUT_MS,
+    'embedding',
+  )) as { data?: number[][] };
+  return out.data ?? [];
 }
 
 export async function ground(
@@ -59,6 +81,8 @@ export async function ground(
   language: string | null,
   /** The signed-in person's own WorkOS token, for Ground in Mongo through the Nyuchi API. None for an API key. */
   personToken?: string,
+  /** The caller will answer from Ground alone (extractive mode), so it is worth waiting for. */
+  extractive = false,
 ): Promise<GroundResult> {
   const { scope, destination } = decision;
   const lastUser = [...messages].reverse().find((m) => m.role === 'user');
@@ -94,10 +118,20 @@ export async function ground(
   // Our own sites (own-sites.ts) are read live, in parallel with everything below, under their own short limit.
   // Their search sees the question, so they are asked only where a provider may see it: platform scope, cloud.
   const cloudMaySee = destination === 'cloud' && !decision.withoutOwnInformation;
+  // No model may answer these (Rule 1, extractive mode, Mind's retrieval): Ground is the whole answer.
+  const groundOnly = extractive || decision.withoutOwnInformation || destination === 'mind';
   let ownSites: Promise<GroundChunk[]> = Promise.resolve([]);
   if (env.OWN_SITES === 'on' && cloudMaySee && scope === 'platform') {
     providerScope(decision);
     ownSites = searchOwnSites(lastUser.content);
+  }
+
+  // Public Shamwari/Bundu docs via AI Search, in parallel with own-sites (#428).
+  // Retrieval only: search() returns chunks, never a generated answer. Same
+  // Rule 1 gate as own-sites. Ground stays first and remains the legal source.
+  let publicDocs: Promise<GroundChunk[]> = Promise.resolve([]);
+  if (cloudMaySee && scope === 'platform') {
+    publicDocs = searchPublicDocs(env, lastUser.content, decision);
   }
 
   let embedding: number[] | null = null;
@@ -111,10 +145,15 @@ export async function ground(
     }
   }
 
-  let chunks: GroundChunk[] = [];
-  let unavailable = false;
-  let coreNeeds = false;
-  try {
+  // Ground search and own-site ranking are independent once the question vector
+  // exists: ranking used to wait for Core, then make a second embedding call on
+  // the critical path (#419). Promise.allSettled keeps one failure from dropping
+  // the other: a Ground miss still cites our sites, and a site miss still cites Ground.
+  const searchGround = async (): Promise<{
+    chunks: GroundChunk[];
+    unavailable: boolean;
+    coreNeeds: boolean;
+  }> => {
     // Core runs $rankFusion over the vector and lexical indexes and applies
     // the scope filter. It also logs the miss if there is one.
     const body = {
@@ -133,7 +172,7 @@ export async function ground(
     // Mongo through the Nyuchi API when configured; Core otherwise. Both answer in the same shape and
     // both make the Rule 1 checks again before they read anything (scope.ts is the fast path).
     const res = groundStoreConfigured(env, personToken)
-      ? await groundSearch(env, body, personToken!)
+      ? await groundSearch(env, body, personToken!, groundOnly)
       : await core<{
           chunks: GroundChunk[];
           hit: boolean;
@@ -151,22 +190,43 @@ export async function ground(
       console.error('core answered with a scope other than the one asked for');
       throw new Error('scope mismatch');
     }
-    chunks = res.chunks;
-    coreNeeds = res.needs_own_information === true;
-  } catch (e) {
+    return { chunks: res.chunks, unavailable: false, coreNeeds: res.needs_own_information === true };
+  };
+
+  const rankSites = async (): Promise<GroundChunk[]> =>
+    rankOwnSites(lastUser.content, await ownSites, embedding, (texts) => embedPassages(env, texts, decision));
+
+  const [groundSettled, sitesSettled, docsSettled] = await Promise.allSettled([
+    searchGround(),
+    rankSites(),
+    publicDocs,
+  ]);
+
+  let chunks: GroundChunk[] = [];
+  let unavailable = false;
+  let coreNeeds = false;
+  if (groundSettled.status === 'fulfilled') {
+    chunks = groundSettled.value.chunks;
+    coreNeeds = groundSettled.value.coreNeeds;
+  } else {
     // Ungrounded is degraded, not broken. Answer anyway and say so.
-    console.warn('ground unavailable', String(e));
+    console.warn('ground unavailable', String(groundSettled.reason));
     unavailable = true;
   }
 
-  // Ground first (vetted, held passages), then what our own sites say now, ranked against the question by
-  // meaning with the same embedding model (the same gate applies: ownSites is empty unless the cloud may see it).
-  const fromSites = await rankOwnSites(lastUser.content, await ownSites, embedding, async (texts) => {
-    providerScope(decision);
-    const out = (await env.AI.run(env.EMBEDDING_MODEL as never, { text: texts } as never)) as { data?: number[][] };
-    return out.data ?? [];
-  });
-  chunks = [...chunks, ...fromSites];
+  // Ground first (vetted, held passages), then what our own sites say now, then
+  // public docs from AI Search. Duplicate URLs from own-sites are dropped.
+  const fromSites = sitesSettled.status === 'fulfilled' ? sitesSettled.value : [];
+  if (sitesSettled.status === 'rejected') {
+    console.warn('own site ranking unavailable', String(sitesSettled.reason));
+  }
+  const fromDocs = docsSettled.status === 'fulfilled' ? docsSettled.value : [];
+  if (docsSettled.status === 'rejected') {
+    console.warn('public docs search unavailable', String(docsSettled.reason));
+  }
+  const seen = new Set(chunks.map((c) => c.source_url).filter((u): u is string => Boolean(u)));
+  for (const c of fromSites) if (c.source_url) seen.add(c.source_url);
+  chunks = [...chunks, ...fromSites, ...fromDocs.filter((c) => !c.source_url || !seen.has(c.source_url))];
 
   if (chunks.length === 0) {
     return { chunks: [], systemPrompt: BASE, hit: false, unavailable, coreNeedsOwnInformation: coreNeeds };

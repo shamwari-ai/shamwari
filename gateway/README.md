@@ -132,8 +132,9 @@ to serve rather than silently routing everything to one tier. `npm test`
 validates the shipped file, so that failure lands in CI rather than in
 production.
 
-The keyword buckets are `en`, `sn` and `nd`. Ndebele is empty today; that is
-a visible gap rather than a hidden one.
+The keyword buckets are `en`, `sn` and `nd`. Each list is the hard-task words
+that escalate a turn. The Ndebele list is a draft pending native-speaker
+review, like the other Ndebele rules.
 
 ### Listing the models: `GET /v1/models`
 
@@ -150,6 +151,24 @@ The list is derived in `src/models.ts`, not written down: the aliases in
 (`test/models.test.ts`). `created` is left out because an alias has no creation
 date to report. Asking for a model id that is not an alias is not an error: the
 heuristic above picks the tier, as before.
+
+## Metrics and AI Gateway logs
+
+`METRICS` writes one Analytics Engine point per request: route, model, tier,
+status, cache, scope, Ground hit/miss, latency, TTFB and token counts. Prompt
+and answer text never enter a point (`src/metrics.ts`, `docs/analytics-engine.md`).
+A missing binding is a no-op.
+
+Every AI Gateway call sends `cf-aig-collect-log: true` and
+`cf-aig-collect-log-payload: false`, so metadata logs are kept and payloads
+are not stored.
+
+## Public docs AI Search
+
+When `AI_SEARCH` is `on` and a docs instance is bound, `ground()` retrieves
+public Shamwari/Bundu doc chunks with `search()` only (`src/ai-search.ts`,
+`docs/ai-search.md`). Ground remains the legal citation source. The binding
+is optional; default is off.
 
 ## AI Gateway dynamic route
 
@@ -256,9 +275,9 @@ exists when you wire its output:
 | #   | Node           | Type         | Settings                                                              | Wire outputs to                                  |
 | --- | -------------- | ------------ | --------------------------------------------------------------------- | ------------------------------------------------ |
 | 1   | `done`         | End          | —                                                                     | —                                                |
-| 2   | `workers_ai`   | Model        | Workers AI · `@cf/zai-org/glm-5.3` · timeout 15000 · retries 0        | success → `done`, fallback → `done`              |
-| 3   | `economy_glm`  | Model        | Workers AI · `@cf/zai-org/glm-5.3` · timeout 20000 · retries 1        | success → `done`, fallback → `workers_ai`        |
-| 4   | `standard_glm` | Model        | Workers AI · `@cf/zai-org/glm-5.3` · timeout 30000 · retries 1        | success → `done`, fallback → `economy_glm`       |
+| 2   | `workers_ai`   | Model        | Workers AI · `@cf/zai-org/glm-5.3` · timeout 5000 · retries 0         | success → `done`, fallback → `done`              |
+| 3   | `economy_glm`  | Model        | Workers AI · `@cf/zai-org/glm-5.3` · timeout 7000 · retries 0         | success → `done`, fallback → `workers_ai`        |
+| 4   | `standard_glm` | Model        | Workers AI · `@cf/zai-org/glm-5.3` · timeout 10000 · retries 0        | success → `done`, fallback → `economy_glm`       |
 | 5   | `tier_check`   | Conditional  | `metadata.tier` equals `standard`                                     | true → `standard_glm`, false → `economy_glm`     |
 | 6   | `budget_month` | Budget Limit | cost · key `metadata.ownerEntityId` · limit 50 · window 2592000 (30d) | success → `tier_check`, fallback → `economy_glm` |
 
@@ -349,6 +368,17 @@ The AI Gateway route runs a prompt guard (P1: BLOCK). It rejected our system pro
 
 The route's models are reasoning models, so both model calls send `reasoning_effort: "low"`. Without it a normal question can spend the whole token limit thinking and return no text.
 
+## Timeouts, retries, and payload bounds
+
+The chat client gives up at 45 s. The Worker therefore bounds every upstream wait:
+
+- AI Gateway `fetch` uses `AbortSignal.timeout` (`GATEWAY_TIMEOUT_MS`, 24 s). A hung gateway degrades to the Workers AI binding instead of stalling past the client.
+- Streaming uses the same bound only to open the stream (headers and the first content token). Once tokens are flowing the abort is released, so a long SSE answer is not cut off. Non-streaming JSON keeps the signal for the whole body read.
+- Workers AI `env.AI.run` has no abort signal, so the Worker stops waiting after `WORKERS_AI_TIMEOUT_MS` (10 s) and falls through to extractive Ground.
+- `dynamic-route.json` node timeouts are 10 s / 7 s / 5 s with **retries 0**. The previous 30 s×2 + 20 s×2 + 15 s chain could run 115 s. The live dashboard route must be updated to match this file.
+
+Conversation history is windowed in `src/limits.ts` before the scope gate: at most 24 messages and 24 000 characters, oldest turns dropped first, system messages and the latest user turn kept. A latest user turn longer than 8 000 characters is `413 message_too_large`. Embedding input is capped at 2 000 characters; Core still receives the windowed question for lexical search.
+
 ## Verify before deploy
 
 - Provider slugs in `src/router.ts` against the current AI Gateway provider list
@@ -406,6 +436,35 @@ usage event and conversation record the reach, so per-tier cost can be read
 from `usageEvents`. Reach changes nothing about scope: r0 to r2 all hand text to
 a provider, so personal scope is still a 409 on every one of them. The clamped
 tier's `licenseClass` still comes from `router.ts`, never from the policy file.
+
+## Streaming
+
+`"stream": true` on `/v1/chat/completions` returns `Content-Type: text/event-stream`.
+Chunks are OpenAI `chat.completion.chunk` objects as `data: {...}\n\n`, and the
+stream ends with `data: [DONE]\n\n`. The last chunk carries `usage` and the
+same `shamwari` object as the JSON body. Tokens are forwarded from AI Gateway
+(or the Workers AI fallback) as they arrive. Omitting `stream`, or sending
+`false`, is the JSON body this endpoint has always returned. Errors before any
+token is produced stay JSON (401, 409, 429, 503). `/v1/responses` with
+`"stream": true` uses the Open Responses event sequence and the same `[DONE]`.
+
+## Factory / agentic path
+
+Public chat stays grounded: Ground sets the system prompt, a caller system
+turn is dropped, and `tools` / `tool_choice` are refused with 403
+`agentic_scope_required`. The factory path (#429) is the same
+`POST /v1/chat/completions`, opened only when the data-scope gate has already
+chosen `platform` and the caller is authorised:
+
+- `X-Shamwari-Channel: factory` (the Factory Worker stamps this), or
+- an API key whose verify response lists `factory:run` or `agents:build`.
+
+On that path the gateway forwards `tools`, `tool_choice` and `stream`
+(including SSE `tool_calls` deltas), keeps the caller's system prompt rather
+than Ground's, still runs authentication, quota, `resolveScope` and the
+own-information rule first, and stores no conversation document. A question
+that needs the person's own information is still the extractive rung: no
+model, no tools. `/v1/responses` still refuses tools.
 
 ## Idempotent requests and the compact envelope
 
@@ -465,7 +524,7 @@ curl localhost:8787/v1/responses \
 router as on the chat endpoint. `metadata` (at most 16 string pairs) is checked
 and echoed, never stored. `truncation` (`auto` or `disabled`; nothing is
 truncated here), `tool_choice` `auto` or `none` with no tools, `store: false`,
-`stream: false`, `parallel_tool_calls`, `max_tool_calls`, `safety_identifier`
+`stream` (`true` or `false`), `parallel_tool_calls`, `max_tool_calls`, `safety_identifier`
 and `prompt_cache_key` are accepted and echoed. Shamwari's own request fields
 `scope`, `reach` and `mode` are forwarded exactly as on the chat endpoint: an
 explicit `"scope": "personal"` is the same 409.
@@ -488,9 +547,14 @@ response, the same object the chat endpoint returns (`citations`, `scope`,
 meaning. `output_text.annotations` stays empty, because a `url_citation` needs a
 character span and a URL, and Ground citations have no span and not always a URL.
 
+**Streaming.** `"stream": true` is accepted. The response is
+`Content-Type: text/event-stream`: Open Responses events (`response.created`,
+`response.output_text.delta`, `response.completed` or `response.incomplete`)
+and a terminal `data: [DONE]`. Errors before the stream starts stay JSON.
+`"stream": false` or omitting it is the JSON `ResponseResource` as before.
+
 **Refused, never silently dropped** (400, `invalid_request`,
-`code: "unsupported_parameter"` with the `param`): `stream: true` (the chat path
-does not stream; see "Not in this phase"), `background: true`,
+`code: "unsupported_parameter"` with the `param`): `background: true`,
 `previous_response_id` (the spec says a server MUST load it, and nothing is
 stored), `store: true`, `conversation`, any `tools`, a `tool_choice` of
 `required`, a named function or `allowed_tools` (the spec makes each a MUST the
@@ -573,6 +637,6 @@ When premium tier is added, `licenseClass` stays `restricted` in
 
 ## Not in this phase
 
-Streaming (on both `/v1/chat/completions` and `/v1/responses`), semantic caching, premium tier, self-serve billing, Shamwari Mind,
+Semantic caching, premium tier, self-serve billing, Shamwari Mind,
 `code.shamwari.ai` sandboxes. Meter usage now and invoice the first ten
 customers by hand — you want to be talking to them anyway.

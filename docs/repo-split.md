@@ -6,6 +6,17 @@ the active plan — see [Runtime and framework choices](#runtime-and-framework-c
 and [Suggested order](#suggested-order) below. The risk section is the part
 worth re-reading before each extraction, not the repo list.
 
+**Where the org actually is, 2026-12-26.** The four-layer map and the gateway
+action plan live in [`docs/roadmap.md`](./roadmap.md). Working code is still
+in this monorepo. `shamwari-web`, `shamwari-core`, `shamwari-mind`,
+`shamwari-platform` and `shamwari-sandbox` remain scaffolds. `shamwari-gateway`
+is the Rust parity port of `gateway/`; the live edge at `api.shamwari.ai` is
+still `shamwari/gateway`. `shamwari-ai/docs` is the Mintlify source for
+`docs.shamwari.ai`; `docs-site/` in this repo is the stale mirror (#23).
+`shamwari-ai/github-app` is a service repo outside the original split list.
+The tables below are the extraction plan as written; several "not deployed"
+rows have moved since, and the live state is the roadmap.
+
 One thing to be precise about before anything else: **everything here runs
 on Cloudflare Workers, not Deno.** They are separate, competing edge
 runtimes — Workers runs `workerd` via `wrangler`; Deno Deploy is a different

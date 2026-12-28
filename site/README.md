@@ -57,8 +57,7 @@ src/components/StatusPill.astro live / building / planned, on the mineral tokens
 src/components/GateDiagram.astro the scope-gate pipeline diagram
 src/components/DataScopes.astro  where your data goes: the three scopes, one inline SVG
 claims.mjs                       the language rules as functions, with a self-test
-src/styles/global.css           @import tailwindcss + @bundu/ui/styles/globals.css
-src/styles/brand-shamwari.css   --primary/--ring -> sodalite (see below)
+src/styles/global.css           tailwind + @bundu/ui globals + brand-shamwari overlay
 tailwind.config.mjs             @bundu/ui/tailwind-preset, this site's content glob
 ```
 
@@ -68,14 +67,18 @@ Everything else — `Hero`, `Section`, `SectionHeader`, `Container`,
 
 ## The Shamwari brand overlay
 
-`@bundu/ui` ships `brand-{bundu,nyuchi,mukoko}.css` overlays (each just
-repoints `--primary`/`--ring` at that brand's mineral) but not one for
-Shamwari yet. `src/styles/brand-shamwari.css` is the same one-file pattern,
-pointed at `--color-sodalite` — the mineral CLAUDE.md names as Shamwari's.
-It's kept here rather than upstream for now; **worth upstreaming to
-`@bundu/ui` itself** once someone has push access to `nyuchi/packages-ui`, so
-every future Shamwari surface gets it for free instead of re-adding this
-file each time.
+`@bundu/ui` 0.17.0 ships `brand-shamwari.css`, the same one-file overlay
+pattern as the other brands: it repoints `--primary` and `--ring` at
+`--color-sodalite`, the mineral CLAUDE.md names as Shamwari's. The marketing
+site imports that published file after `globals.css` so the overlay wins:
+
+```css
+@import '@bundu/ui/styles/globals.css';
+@import '@bundu/ui/styles/brand-shamwari.css';
+```
+
+Shamwari Chat already reads the same overlay from the package when
+`scripts/chat-tokens.mjs` generates `src/chat/tokens.css`.
 
 ## Why static, and why no client JavaScript
 

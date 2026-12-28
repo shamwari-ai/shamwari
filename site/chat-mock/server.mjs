@@ -161,7 +161,11 @@ export function createMock() {
     }
 
     const idem = req.headers['idempotency-key'];
-    if (idem && replays.has(idem)) return send(res, 200, replays.get(idem));
+    if (idem && replays.has(idem)) {
+      const stored = replays.get(idem);
+      if (body.stream === true) return sendStream(req, res, stored);
+      return send(res, 200, stored);
+    }
 
     const q = String(body.messages.at(-1)?.content ?? '');
     if (/\bblocked\b/i.test(q)) {
@@ -208,8 +212,41 @@ export function createMock() {
       },
     };
     if (idem) replays.set(idem, out);
+    if (body.stream === true) return sendStream(req, res, out);
     send(res, 200, out);
   });
+}
+
+/** OpenAI-style SSE: role, a few content chunks, a finish chunk with shamwari, then [DONE]. */
+function sendStream(req, res, out) {
+  res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache', ...cors });
+  const text = out.choices[0].message.content;
+  const created = Math.floor(Date.now() / 1000);
+  const chunk = (delta, finish, extra = {}) =>
+    `data: ${JSON.stringify({ id: out.id, object: 'chat.completion.chunk', created, model: out.model, choices: [{ index: 0, delta, finish_reason: finish }], ...extra })}\n\n`;
+  const write = (s) => {
+    if (!res.writableEnded) res.write(s);
+  };
+  write(chunk({ role: 'assistant', content: '' }, null));
+  const parts = [];
+  for (let i = 0; i < text.length; i += 24) parts.push(text.slice(i, i + 24));
+  if (!parts.length) parts.push('');
+  let i = 0;
+  const tick = () => {
+    if (res.writableEnded) return;
+    if (i < parts.length) {
+      write(chunk({ content: parts[i++] }, null));
+      setTimeout(tick, 15);
+      return;
+    }
+    write(chunk({}, out.choices[0].finish_reason ?? 'stop', { usage: out.usage, shamwari: out.shamwari }));
+    write('data: [DONE]\n\n');
+    res.end();
+  };
+  req.on('close', () => {
+    if (!res.writableEnded) res.end();
+  });
+  tick();
 }
 
 // Run directly: start listening.

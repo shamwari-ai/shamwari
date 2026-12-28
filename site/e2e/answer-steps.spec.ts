@@ -47,13 +47,35 @@ test('once answered: one folded line, and opened it shows the kind of question, 
   expect(await underTheFloor(page), 'the summary is a full-size target').toEqual([]);
 });
 
+/** The mock streams; assemble the JSON a non-streaming caller would have seen. */
+async function completionBody(res: { headers(): Record<string, string>; json(): Promise<any>; text(): Promise<string> }) {
+  const ctype = res.headers()['content-type'] ?? '';
+  if (!ctype.includes('text/event-stream')) return res.json();
+  const raw = await res.text();
+  let id = '';
+  let text = '';
+  let shamwari: Record<string, unknown> = {};
+  for (const event of raw.split('\n\n')) {
+    const line = event.split('\n').find((l) => l.startsWith('data:'));
+    if (!line) continue;
+    const data = line.slice(5).trim();
+    if (!data || data === '[DONE]') continue;
+    const chunk = JSON.parse(data) as { id?: string; choices?: { delta?: { content?: string } }[]; shamwari?: Record<string, unknown> };
+    if (chunk.id) id = chunk.id;
+    const piece = chunk.choices?.[0]?.delta?.content;
+    if (piece) text += piece;
+    if (chunk.shamwari) shamwari = chunk.shamwari;
+  }
+  return { id, choices: [{ message: { role: 'assistant', content: text } }], shamwari };
+}
+
 test('an answer no model wrote opens its steps by itself and says so', async ({ page }) => {
   await page.route('**/v1/chat/completions', async (r) => {
     const res = await r.fetch();
-    const body = await res.json();
+    const body = await completionBody(res);
     body.shamwari.inference_path = 'extractive';
     delete body.shamwari.model_served;
-    await r.fulfill({ response: res, json: body });
+    await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
   });
   await openChat(page);
   await ask(page, 'Is everyone equal under the law?');

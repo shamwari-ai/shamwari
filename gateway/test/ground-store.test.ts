@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   GROUND_COOLDOWN_MS,
+  GROUND_ONLY_TIMEOUT_MS,
   GROUND_REFUSED_KEY_COOLDOWN_MS,
   GROUND_TIMEOUT_MS,
   GroundStoreError,
@@ -25,6 +26,7 @@ const env = (over: Partial<Env> = {}) =>
   }) as unknown as Env;
 
 const TOKEN = 'person.workos.token';
+const timedOut = () => new DOMException('The operation timed out.', 'TimeoutError');
 
 const q = {
   query: 'What does section 56 say?',
@@ -135,11 +137,66 @@ describe('Ground in Mongo: a refusal is the API answering, an outage is skipped 
     expect(groundStoreDown()).toBe(false);
   });
 
-  it('a network failure or the time limit counts as down, and the limit is short (routing never waits on it)', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => { throw new DOMException('The operation timed out.', 'TimeoutError'); }));
+  it('a network failure counts as down at once', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('connection refused'); }));
     await expect(groundSearch(env(), q, TOKEN)).rejects.toMatchObject({ status: 503 });
     expect(groundStoreDown()).toBe(true);
-    expect(GROUND_TIMEOUT_MS).toBeLessThanOrEqual(1500);
+  });
+
+  it('one slow search is not an outage: the next question still asks, and gets its sources', async () => {
+    const fetch = vi
+      .fn()
+      .mockRejectedValueOnce(timedOut())
+      .mockResolvedValueOnce(Response.json({ scope: 'platform', hit: true, chunks: [SECTION_56] }));
+    vi.stubGlobal('fetch', fetch);
+    await expect(groundSearch(env(), q, TOKEN)).rejects.toMatchObject({ status: 503 });
+    expect(groundStoreDown()).toBe(false);
+    expect((await groundSearch(env(), q, TOKEN)).hit).toBe(true);
+  });
+
+  it('timeouts in a row open the breaker, and an answer in between starts the count again', async () => {
+    const fetch = vi
+      .fn()
+      .mockRejectedValueOnce(timedOut())
+      .mockResolvedValueOnce(Response.json({ scope: 'platform', hit: false, chunks: [] }))
+      .mockRejectedValue(timedOut());
+    vi.stubGlobal('fetch', fetch);
+    await groundSearch(env(), q, TOKEN).catch(() => {});
+    await groundSearch(env(), q, TOKEN);
+    await groundSearch(env(), q, TOKEN).catch(() => {});
+    expect(groundStoreDown()).toBe(false);
+    await groundSearch(env(), q, TOKEN).catch(() => {});
+    expect(groundStoreDown()).toBe(true);
+  });
+
+  it('waits longer when Ground is the whole answer, and never past what the chat page allows', async () => {
+    const limit = vi.spyOn(AbortSignal, 'timeout');
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ scope: 'platform', hit: false, chunks: [] })));
+    await groundSearch(env(), q, TOKEN);
+    await groundSearch(env(), q, TOKEN, true);
+    expect(limit.mock.calls.map(([ms]) => ms)).toEqual([GROUND_TIMEOUT_MS, GROUND_ONLY_TIMEOUT_MS]);
+    expect(GROUND_TIMEOUT_MS).toBeLessThanOrEqual(3000);
+    expect(GROUND_ONLY_TIMEOUT_MS).toBeLessThanOrEqual(10_000);
+  });
+
+  it('with the breaker open for an outage, a question only Ground can answer is still asked', async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(new Response('bad gateway', { status: 502 }))
+      .mockResolvedValueOnce(Response.json({ scope: 'platform', hit: true, chunks: [SECTION_56] }));
+    vi.stubGlobal('fetch', fetch);
+    await groundSearch(env(), q, TOKEN).catch(() => {});
+    expect(groundStoreDown()).toBe(true);
+    expect((await groundSearch(env(), q, TOKEN, true)).hit).toBe(true);
+    expect(groundStoreDown()).toBe(false);
+  });
+
+  it('while our sessions are being refused, not even that question is asked', async () => {
+    const fetch = vi.fn(async () => Response.json({ detail: 'Invalid or expired token' }, { status: 403 }));
+    vi.stubGlobal('fetch', fetch);
+    await groundSearch(env(), q, TOKEN).catch(() => {});
+    await expect(groundSearch(env(), q, TOKEN, true)).rejects.toMatchObject({ status: 503 });
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -168,6 +225,17 @@ describe('ground() with Ground in Mongo configured', () => {
     expect(r.systemPrompt).toContain('--- SOURCES ---');
     expect(r.systemPrompt).toContain('Section 56');
     expect(fetch.mock.calls.every(([u]) => new URL(String(u)).hostname === 'api.example.com')).toBe(true);
+  });
+
+  it.each([
+    ['a question that may not go to a model', true, false, GROUND_ONLY_TIMEOUT_MS],
+    ['extractive mode', false, true, GROUND_ONLY_TIMEOUT_MS],
+    ['an ordinary question', false, false, GROUND_TIMEOUT_MS],
+  ])('waits for Ground as long as the answer needs it: %s', async (_name, withoutOwnInformation, extractive, ms) => {
+    const limit = vi.spyOn(AbortSignal, 'timeout');
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ scope: 'platform', hit: true, chunks: [SECTION_56] })));
+    await ground(env(), [{ role: 'user', content: 'Is everyone equal?' }], 'e-1', { scope: 'platform', destination: 'cloud', grants: ['platform'], withoutOwnInformation } as never, 'en', TOKEN, extractive);
+    expect(limit).toHaveBeenCalledWith(ms);
   });
 
   it('an API outage leaves the answer to go on without sources, said honestly (unavailable, not "nothing found")', async () => {

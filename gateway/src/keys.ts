@@ -45,6 +45,18 @@ function parseKeyScopes(v: unknown): Scope[] | undefined | null {
   return ALL_SCOPES.filter((s) => v.includes(s));
 }
 
+const AGENTIC_CAPS = new Set(['factory:run', 'agents:build']);
+
+/**
+ * Capability grants from a verify response. Absent means none. Unknown names
+ * are dropped. A present but non-array value is malformed (null).
+ */
+export function parseKeyCapabilities(v: unknown): string[] | undefined | null {
+  if (v === undefined || v === null) return undefined;
+  if (!Array.isArray(v) || !v.every((x) => typeof x === 'string')) return null;
+  return v.filter((s) => AGENTIC_CAPS.has(s));
+}
+
 export interface KeyService {
   verify(keyPrefix: string, keyHash: string): Promise<VerifyOutcome>;
   /** Tokens used by an owner in a billing period (`YYYY-MM`). Throws when it cannot say. */
@@ -69,12 +81,14 @@ export class CoreKeyService implements KeyService {
         key_type: string;
         tier: string;
         monthly_token_cap: number;
+        capabilities?: unknown;
       }>(this.env, '/auth/verify', {
         method: 'POST',
         // keyPrefix is indexed in platform.apiKeys; Core finds by prefix then
         // does a constant-time compare on the hash.
         body: { key_prefix: keyPrefix, key_hash: keyHash },
       });
+      const capabilities = parseKeyCapabilities(r.capabilities);
       return {
         status: 'ok',
         ctx: {
@@ -84,6 +98,7 @@ export class CoreKeyService implements KeyService {
           keyType: r.key_type,
           tier: r.tier,
           monthlyTokenCap: r.monthly_token_cap,
+          ...(capabilities && capabilities.length ? { capabilities } : {}),
         },
       };
     } catch (e) {
@@ -265,6 +280,8 @@ export class ServersApiKeyService implements KeyService {
       if (r.key_type !== SHAMWARI_KEY_TYPE) return { status: 'invalid' };
       const scopes = parseKeyScopes(r.scopes);
       if (scopes === null) return { status: 'unavailable' };
+      const capabilities = parseKeyCapabilities(r.capabilities);
+      if (capabilities === null) return { status: 'unavailable' };
       return {
         status: 'ok',
         ctx: {
@@ -275,6 +292,7 @@ export class ServersApiKeyService implements KeyService {
           tier: r.tier as string,
           monthlyTokenCap: r.monthly_token_cap as number,
           ...(scopes ? { scopes } : {}),
+          ...(capabilities && capabilities.length ? { capabilities } : {}),
         },
       };
     } catch {

@@ -12,10 +12,6 @@ test.beforeEach(async ({ page }) => {
 const scan = async (page: Page) =>
   (await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']).analyze()).violations;
 
-/** The open drawer alone: with it open the page behind is inert, so page-level rules (one main, one h1) cannot apply. */
-const scanDrawer = async (page: Page) =>
-  (await new AxeBuilder({ page }).include('#chat-sidebar').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']).analyze()).violations;
-
 const summary = (v: Awaited<ReturnType<typeof scan>>) => v.map((x) => `${x.id}: ${x.nodes.map((n) => n.target.join(' ')).join(' | ')}`);
 
 for (const scheme of ['light', 'dark'] as const) {
@@ -55,11 +51,12 @@ for (const scheme of ['light', 'dark'] as const) {
       await page.getByLabel('Description', { exact: true }).fill('Facts about the farm.');
       await page.getByRole('button', { name: 'Save skill' }).click();
       await page.getByRole('switch', { name: 'On in this chat: my-farm' }).click();
-      expect(summary(await scanDrawer(page)), 'list').toEqual([]);
+      expect(summary(await scan(page)), 'list').toEqual([]);
       await page.locator('#skill-new').click();
       await page.getByLabel('Name', { exact: true }).fill('Bad Name');
       await expect(page.locator('#skill-name-err')).toBeVisible();
-      expect(summary(await scanDrawer(page)), 'builder with an error').toEqual([]);
+      expect(summary(await scan(page)), 'builder with an error').toEqual([]);
+      await openSection(page, 'Chat');
       await closeChats(page);
       await expect(page.locator('#skills-note')).toBeVisible();
       expect(summary(await scan(page)), 'the note above the question box').toEqual([]);
@@ -119,7 +116,8 @@ test('the drawer with a project, a pinned chat and a saved answer meets the Bund
   await page.getByRole('button', { name: 'Save answer' }).click();
   await openChats(page);
   await makeProject(page, 'Know my rights');
-  await page.keyboard.press('Escape');
+  await openSection(page, 'Chat');
+  await closeChats(page);
   await openChatMenu(page);
   await page.locator('#chat-project').selectOption({ label: 'Know my rights' });
   await openChatMenu(page);
@@ -222,7 +220,7 @@ test('a drawer row scrolled up under the head is measured where it is visible, a
   // Park the column so the Projects row's rectangle starts 6px under the drawer head, whatever the scroll position was.
   await page.evaluate(() => {
     const chats = document.querySelector('.chats') as HTMLElement;
-    const head = document.querySelector('[data-slot="app-sidebar"] button')!.getBoundingClientRect().bottom;
+    const head = document.querySelector('[data-slot="sidebar-head"]')!.getBoundingClientRect().bottom;
     const row = [...chats.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Projects')!;
     chats.style.scrollBehavior = 'auto';
     chats.scrollTop += row.getBoundingClientRect().top - (head + 6);

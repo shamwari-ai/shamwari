@@ -2,6 +2,18 @@ export interface Env {
   AI: Ai;
   AUTH_CACHE: KVNamespace;
   SINK: Queue<SinkMessage>;
+  /**
+   * Workers Analytics Engine dataset for privacy-safe request metrics (#427).
+   * Optional: absent in local tests and when the dataset is not bound.
+   */
+  METRICS?: AnalyticsEngineDataset;
+  /**
+   * Retrieval-only AI Search over public Shamwari docs (#428). Optional until
+   * the `shamwari-docs` instance exists and is bound. Never used for generation.
+   */
+  SHAMWARI_DOCS?: AiSearchInstance;
+  /** Retrieval-only AI Search over public Bundu docs. Optional, same rules. */
+  BUNDU_DOCS?: AiSearchInstance;
 
   CF_ACCOUNT_ID: string;
   /** Secrets Store binding: the AI Gateway authentication token. Read with `.get()`. */
@@ -14,15 +26,25 @@ export interface Env {
   SHAMWARI_CORE_TOKEN: string;
   /** "on": our own sites are read live beside Ground (own-sites.ts). */
   OWN_SITES?: string;
+  /**
+   * "on": retrieval-only AI Search over public docs (ai-search.ts). Off unless
+   * the owner has provisioned the instance and bound it. Never indexes personal text.
+   */
+  AI_SEARCH?: string;
   /** Ground in Mongo through the Nyuchi API (ground-store.ts), called with the signed-in person's own session. */
   NYUCHI_API_URL?: string;
 
+  /** Service binding to the Servers API's edge Worker (servers-api.ts). */
+  SERVERS_API?: Fetcher;
   /** "true" moves key verification and metering to the Servers API. Off by default. */
   SERVERS_API_ENABLED?: string;
   SERVERS_API_URL?: string;
   /** Secret. */
   SERVERS_API_TOKEN?: string;
-  /** Secret. Second factor the Servers API's internal routes require. */
+  /**
+   * Secret, `nyk_<id>.nys_<secret>`, with the scope `servers:shamwari`. Setting it sends the sink
+   * queue to the Servers API instead of Core.
+   */
   SERVERS_API_INTERNAL_KEY?: string;
 
   /**
@@ -86,9 +108,21 @@ export type Scope = 'personal' | 'community' | 'platform';
 /** Gates Mind training eligibility. Stamped at generation, never inferred. */
 export type LicenseClass = 'open_weight' | 'restricted';
 
+/** One function call the model asked for, or a streamed piece of one. */
+export interface ToolCall {
+  id?: string;
+  index?: number;
+  type?: 'function';
+  function?: { name?: string; arguments?: string };
+}
+
 export interface Message {
-  role: 'system' | 'user' | 'assistant';
+  role: 'system' | 'user' | 'assistant' | 'tool';
+  /** Empty when an assistant turn is only tool calls. */
   content: string;
+  name?: string;
+  tool_call_id?: string;
+  tool_calls?: ToolCall[];
 }
 
 export interface GroundChunk {
@@ -116,6 +150,12 @@ export interface AuthContext {
    * gate allows.
    */
   scopes?: Scope[];
+  /**
+   * Capability grants for the factory / agentic path (`factory:run`,
+   * `agents:build`). Absent means none: tools, tool_choice and a caller
+   * system prompt stay off. Distinct from data `scopes`.
+   */
+  capabilities?: string[];
   /**
    * The caller agreed that their conversations may become Shamwari Mind training
    * material. Only an explicit `true` counts: absent means nobody asked, and storing

@@ -22,6 +22,7 @@ async function personalSkill(page: Page, name: string, instructions: string) {
   await page.getByLabel('Instructions', { exact: true }).fill(instructions);
   await page.getByRole('button', { name: 'Save skill' }).click();
   await expect(page.locator('.skill-item', { hasText: name })).toBeVisible();
+  await openSection(page, 'Chat');
   await closeChats(page);
 }
 
@@ -88,8 +89,10 @@ test('Escape closes the slash menu and keeps the text; with nothing matching, En
 test('the mode chip says General, turns Personal with a personal skill on from the menu, and Rule 1 holds', async ({ page }) => {
   const sent = chatRequests(page);
   await openChat(page);
+  await page.locator('#q').focus();
   await expect(page.locator('#mode-chip')).toHaveAccessibleName('Kind of question General');
   await personalSkill(page, 'my-farm', 'My farm is 4 hectares near Masvingo; the secret code is LEOPARD.');
+  await page.locator('#q').focus();
   await page.locator('#mode-chip').click();
   const option = page.locator('#cmd-list [role="option"]', { hasText: 'my-farm' });
   await expect(option).toContainText('Personal · Off');

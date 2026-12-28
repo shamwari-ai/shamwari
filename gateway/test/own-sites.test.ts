@@ -197,6 +197,91 @@ describe('ground() and our own sites', () => {
     expect((fetch.mock.calls as unknown as [string][]).every(([u]) => new URL(u).hostname === 'core.invalid')).toBe(true);
   });
 
+  it('ranks own sites while Ground search is still in flight', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    let groundStarted = 0;
+    let rankStarted = 0;
+    let groundEnded = 0;
+    let embeds = 0;
+    const run = vi.fn(async (_m: string, input: { text?: string[] }) => {
+      embeds += 1;
+      // First call is the question embedding; later calls rank site passages.
+      if (embeds > 1) {
+        rankStarted = Date.now();
+        expect(groundEnded).toBe(0);
+      }
+      return { data: (input.text ?? ['q']).map(() => [0.9, 0.1]) };
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (new URL(url).hostname === 'core.invalid') {
+          groundStarted = Date.now();
+          await new Promise((r) => setTimeout(r, 80));
+          groundEnded = Date.now();
+          return Response.json({ scope: 'platform', hit: false, chunks: [] });
+        }
+        return sse([HIT]);
+      }),
+    );
+    const started = Date.now();
+    const r = await ground(env({ AI: { run } } as never), [{ role: 'user', content: 'When is Victoria Falls fullest?' }], 'e-1', cloud, 'en');
+    const elapsed = Date.now() - started;
+    expect(r.hit).toBe(true);
+    expect(groundStarted).toBeGreaterThan(0);
+    expect(rankStarted).toBeGreaterThan(0);
+    expect(rankStarted).toBeLessThan(groundEnded);
+    // Sequential ranking would add the Ground wait on top of ranking; parallel stays near the slower of the two.
+    expect(elapsed).toBeLessThan(groundEnded - groundStarted + 200);
+  });
+
+  it('still cites own sites when Ground search fails', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (new URL(url).hostname === 'core.invalid') return new Response('down', { status: 503 });
+        return sse([HIT]);
+      }),
+    );
+    const r = await ground(env(), [{ role: 'user', content: 'When is Victoria Falls fullest?' }], 'e-1', cloud, 'en');
+    expect(r.hit).toBe(true);
+    expect(r.unavailable).toBe(false);
+    expect(r.systemPrompt).toContain('Zimbabwe Travel Information');
+  });
+
+  it('still cites Ground when own-site ranking fails', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const chunk = {
+      content: 'Every person has the right to life.',
+      heading: 'Section 48',
+      title: 'Constitution of Zimbabwe',
+      authority: 'Parliament of Zimbabwe',
+      resource_type: 'legislation',
+      source_url: null,
+      effective_from: null,
+      scope: 'platform',
+    };
+    let embeds = 0;
+    const run = vi.fn(async () => {
+      embeds += 1;
+      if (embeds > 1) throw new Error('ranking down');
+      return { data: [[0.5, 0.25]] };
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (new URL(url).hostname === 'core.invalid') {
+          return Response.json({ scope: 'platform', hit: true, chunks: [chunk] });
+        }
+        return sse([HIT]);
+      }),
+    );
+    const r = await ground(env({ AI: { run } } as never), [{ role: 'user', content: 'right to life at Victoria Falls?' }], 'e-1', cloud, 'en');
+    expect(r.hit).toBe(true);
+    expect(r.systemPrompt).toContain('Constitution of Zimbabwe');
+  });
+
   it('is off unless the setting says on', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const fetch = vi.fn(async () => Response.json({ scope: 'platform', hit: false, chunks: [] }));

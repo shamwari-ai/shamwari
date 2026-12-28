@@ -4,7 +4,7 @@
  * container starts with `enableInternet: false`, so no other port has a route
  * at all. Pure, so test/egress.test.ts can hold every rule.
  *
- * Two destinations, HTTPS only:
+ * Destinations, HTTPS only:
  *
  *  - The Shamwari gateway, on the two inference paths only. The Worker sets
  *    the person's own gateway authorisation here; the container never holds
@@ -15,11 +15,15 @@
  *    `resolveScope`), and its Rule 1 gate runs on this request exactly as on
  *    any other.
  *  - github.com, so Git can clone and push. Nothing is added to the request.
+ *  - The official MCP hosts in mcp.ts, so OpenCode can call those servers
+ *    (and complete OAuth on the two that need it). Nothing is added.
  *
  * Everything else, including every inference provider and OpenCode's own
  * hosted service, the npm registry and other GitHub hostnames, is refused
  * with 403 and never fetched.
  */
+
+import { isOfficialMcpHost } from "./mcp";
 
 /** The inference paths the factory may call on the gateway. */
 export const GATEWAY_PATHS: readonly string[] = [
@@ -129,6 +133,10 @@ export async function egress(
   }
 
   if (host === GIT_HOST) {
+    return deps.fetch(request);
+  }
+
+  if (isOfficialMcpHost(host)) {
     return deps.fetch(request);
   }
 

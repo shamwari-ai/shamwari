@@ -8,7 +8,7 @@ test('the panel button collapses the sidebar to an icon rail, names kept, and it
   await openChat(page);
   const side = page.locator('#chat-sidebar');
   const full = (await side.boundingBox())!.width;
-  expect(full).toBeCloseTo(280, 0);
+  expect(full).toBeCloseTo(page.viewportSize()!.width * 0.25, 0);
   await page.locator('#side-toggle').click();
   await expect.poll(async () => Math.round((await side.boundingBox())!.width)).toBe(80);
   // Still on screen, still named: the labels are drawn away, not removed.
@@ -27,7 +27,7 @@ test('the panel button collapses the sidebar to an icon rail, names kept, and it
   await page.waitForSelector('html[data-ready="true"]');
   await expect.poll(async () => Math.round((await side.boundingBox())!.width)).toBe(80);
   await page.locator('#side-toggle').click();
-  await expect.poll(async () => Math.round((await side.boundingBox())!.width)).toBe(280);
+  await expect.poll(async () => Math.round((await side.boundingBox())!.width)).toBe(Math.round(page.viewportSize()!.width * 0.25));
 });
 
 test('the foot is an account card: an avatar, the label and a chevrons mark, opening Settings', async ({ page }) => {

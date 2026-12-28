@@ -1,0 +1,20 @@
+---
+import { Card } from '@bundu/ui/ui/card';
+import NumberBadge from './NumberBadge.astro';
+
+interface Props {
+  items: ReadonlyArray<{ title: string; body: string; when?: string }>;
+}
+const { items } = Astro.props;
+---
+<ol class="mt-8 grid grid-cols-1 gap-5 md:grid-cols-3">
+  {items.map((item, i) => (
+    <li>
+      <Card padding="lg" class="h-full">
+        {item.when ? <p class="eyebrow !mb-2">{item.when}</p> : <NumberBadge n={i + 1} />}
+        <h3 class:list={['font-serif text-h4 text-foreground', { 'mt-4': !item.when }]}>{item.title}</h3>
+        <p class="mt-2 text-body-sm text-muted-foreground">{item.body}</p>
+      </Card>
+    </li>
+  ))}
+</ol>

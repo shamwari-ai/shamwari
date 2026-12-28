@@ -1,8 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { openChat } from './helpers';
 
-// Below 64rem the drawer is laid OVER the whole page with a dim backdrop. The page does not move, is not reachable while the
-// drawer is open, and nothing of it is cut off by the drawer's edge (it is covered and dimmed, not shown half).
+// Below 64rem the drawer reveals behind the page, shifting it right by its width. The dimmed remainder is inert and light-dismiss still works.
 
 const toggle = (page: Page) => page.getByRole('button', { name: /open chats/i });
 const pageX = (page: Page) => page.locator('[data-slot="app-main"]').evaluate((el) => el.getBoundingClientRect().x);
@@ -12,16 +11,16 @@ const drawerLeft = (page: Page) => page.locator('#chat-sidebar').evaluate((el) =
 const slidIn = (page: Page) => expect.poll(() => drawerLeft(page)).toBe(0);
 
 for (const width of [320, 390, 768]) {
-  test(`at ${width}px the drawer overlays the page: the page stays put, is dimmed and cannot be reached`, async ({ page }) => {
+  test(`at ${width}px the drawer reveals behind the page: it moves right, is dimmed and cannot be reached`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     await openChat(page);
     await expect(toggle(page)).toHaveAttribute('aria-expanded', 'false');
     await toggle(page).click();
     await expect(page.locator('html')).toHaveAttribute('data-drawer', 'open');
     await slidIn(page);
-    expect(await pageX(page), 'the page does not move').toBe(0);
+    await expect.poll(async () => Math.round(await pageX(page)), { message: 'the page moves right by 60%' }).toBe(Math.round(width * 0.6));
     const w = await page.locator('#chat-sidebar').evaluate((el) => el.getBoundingClientRect().width);
-    expect(w).toBeLessThanOrEqual(Math.round(width * 0.86) + 1);
+    expect(w).toBeCloseTo(width * 0.6, 0);
     await expect(page.locator('[data-slot="app-main"]')).toHaveJSProperty('inert', true);
     await expect(page.locator('#chat-sidebar button[popovertargetaction="hide"]')).toBeFocused();
     // The backdrop dims the page: the colour is a translucent black.
@@ -59,7 +58,7 @@ test('the close button closes it, and so does a tap on the dim part of the page'
   await page.mouse.click(w + (width - w) / 2, 300); // the dim part beside the drawer
   await expect(page.locator('html')).not.toHaveAttribute('data-drawer', 'open');
   await expect(page.locator('#chat-sidebar')).toBeHidden();
-  expect(await pageX(page)).toBe(0);
+  await expect.poll(() => pageX(page)).toBe(0);
 });
 
 test('while it is open the page behind cannot be reached: nothing in it takes focus', async ({ page }) => {
@@ -79,7 +78,7 @@ test('with reduced motion the drawer and its backdrop appear at once', async ({ 
   await toggle(page).click();
   await expect(page.locator('html')).toHaveAttribute('data-drawer', 'open');
   expect(await drawerLeft(page)).toBe(0); // no wait for a slide
-  expect(await pageX(page)).toBe(0);
+  expect(await pageX(page)).toBeCloseTo(page.viewportSize()!.width * 0.6, 0);
 });
 
 test('turning the screen wide while the drawer is open does not leave the page inert', async ({ page }) => {

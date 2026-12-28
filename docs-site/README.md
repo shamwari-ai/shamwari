@@ -1,19 +1,12 @@
-# docs.shamwari.ai — content migrated, do not edit the pages
+# docs.shamwari.ai — public product documentation
 
-**The 7 pages under `src/content/docs/` have moved to `shamwari-ai/docs`
-(Mintlify) as real MDX content.** See shamwari-ai/docs#1 for the migration
-and shamwari-ai/shamwari#23 for the issue that tracks it. Edit the pages
-there — `index`, `rules`, `scopes`, `architecture`, `routing`, `ground`,
-`language`, `traffic` — not the copies in this directory.
-
-This Astro site is still what `docs.shamwari.ai` serves today. Nothing here
-has been deleted and no DNS/Workers routing change has been made — #23 leaves
-both as open human decisions (which source is canonical, and whether to
-delete `docs-site/` once it's confirmed). Until that lands, this directory
-still builds and deploys as before; treat its content pages as a stale mirror
-rather than a place to fix things.
-
----
+The public documentation is maintained in this product repository, under
+`docs-site/src/content/docs/`. The product site and documentation share the
+published Mzizi package and release evidence. The separate hostname and
+Worker are preserved for now; a deployment smoke check must confirm all
+nine routes before retiring the previous Mintlify documentation repository
+or changing DNS. The previous repository is migration history, not a third
+source of new product claims.
 
 Astro with MDX content, static output, served by **Cloudflare Workers static
 assets**. Not Vercel — the docs site is Cloudflare, like the gateway.
@@ -36,7 +29,7 @@ src/content/docs/*.mdx   the pages — one file each, frontmatter sets nav order
 src/content.config.ts    the collection schema
 src/layouts/Doc.astro    shell, nav, and all prose styling
 src/components/          Rule, Verdict, Note, ScopeFlow — used from MDX
-src/styles/tokens.css    the sodalite palette, defined once
+src/styles/tokens.css    imports published Mzizi tokens; legacy roles are aliases
 ```
 
 Adding a page means adding one `.mdx` file with a `title`, `summary` and

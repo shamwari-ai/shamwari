@@ -96,6 +96,10 @@ describe("pins agree", () => {
 });
 
 describe("the image does not run as root", () => {
+  it("copies platform skills into the image", () => {
+    expect(dockerfile).toContain("COPY skills /opt/shamwari/skills");
+  });
+
   it("the last USER in the Dockerfile is an unprivileged user", () => {
     const users = dockerfile
       .split("\n")

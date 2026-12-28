@@ -15,6 +15,9 @@ import { en } from '../../../src/chat/strings';
 import { authModeOf } from '../../../src/chat/auth-mode';
 import { skillsEnabled } from '../../../src/chat/features';
 import Icon from '@bundu/ui/Icon.astro';
+import MineralStrip from '@bundu/ui/MineralStrip.astro';
+import MobileNavigation from '../../components/MobileNavigation.astro';
+import UpdatePrompt from '../../components/UpdatePrompt.astro';
 
 // Fixed at build time and never read from the URL (see chat/main.ts).
 const api = import.meta.env.PUBLIC_SHAMWARI_API ?? 'https://api.shamwari.ai';
@@ -41,11 +44,13 @@ const showSkills = skillsEnabled(import.meta.env.PUBLIC_CHAT_SKILLS);
   <meta name="theme-color" content="#0e0d0c" media="(prefers-color-scheme: dark)" />
   <meta name="shamwari-api" content={api} />
   <meta name="shamwari-auth" content={authMode} />
+  <meta name="shamwari-build" content="__SHAMWARI_BUILD__" />
   <link rel="manifest" href="/chat/manifest.webmanifest" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Shamwari" />
 </head>
 <body>
+  <MineralStrip />
   <a class="skip" href="#q" data-i18n="skipToQuestion">Skip to the question box</a>
   <div data-slot="app-shell" id="chat">
   {/* The session list. Below 64rem a popover laid over the page (Escape and a tap outside close it); from 64rem a column
@@ -53,7 +58,6 @@ const showSkills = skillsEnabled(import.meta.env.PUBLIC_CHAT_SKILLS);
   <aside id="chat-sidebar" popover aria-label={en.yourChats} data-slot="app-sidebar">
     <div class="side-head" data-slot="sidebar-head">
       <a href="/chat/" class="brand" aria-label="shamwari"><img src="/apple-touch-icon.png" alt="" width="20" height="20" /><span class="wordmark">shamwari</span></a>
-      <button type="button" class="icon-btn side-close" popovertarget="chat-sidebar" popovertargetaction="hide" aria-label={en.closeChats}><Icon name="close" class="i" /></button>
     </div>
     <div class="chats" data-slot="sidebar-body">
       <ul class="side-list side-actions">
@@ -69,6 +73,7 @@ const showSkills = skillsEnabled(import.meta.env.PUBLIC_CHAT_SKILLS);
           <li><button type="button" class="side-row" data-section="chat" aria-current="page"><Icon name="message" class="side-icon" /><span data-i18n="navChat">{en.navChat}</span></button></li>
           <li><button type="button" class="side-row" data-section="projects"><Icon name="layers" class="side-icon" /><span data-i18n="projects">{en.projects}</span></button></li>
           <li><span class="side-row side-disabled" aria-disabled="true"><Icon name="workflow" class="side-icon" /><span data-i18n="navFactory">{en.navFactory}</span><span class="side-chip" data-i18n="comingSoon">{en.comingSoon}</span></span></li>
+          <li><button type="button" class="side-row" data-section="tasks"><Icon name="list" class="side-icon" /><span>Tasks</span></button></li>
           <li><button type="button" class="side-row" data-section="artifacts"><Icon name="clipboard" class="side-icon" /><span data-i18n="artifacts">{en.artifacts}</span></button></li>
           {showSkills
             ? (<li><button type="button" class="side-row" data-section="plugins"><Icon name="grid" class="side-icon" /><span data-i18n="navPlugins">{en.navPlugins}</span></button></li>)
@@ -92,39 +97,8 @@ const showSkills = skillsEnabled(import.meta.env.PUBLIC_CHAT_SKILLS);
             <summary class="chats-title"><span data-i18n="recents">{en.recents}</span><Icon name="chevron-down" class="chats-chev" /></summary>
             <div id="history"><ul id="history-list" class="side-list"></ul></div>
           </details>
+          <p id="history-unavailable" class="side-empty" role="status" hidden data-i18n="historyUnavailable">{en.historyUnavailable}</p>
           <p id="chats-empty" class="side-empty" data-i18n="chatsEmpty">{en.chatsEmpty}</p>
-        </div>
-        <div data-panel="projects" hidden>
-          <section aria-labelledby="projects-title">
-            <h2 id="projects-title" class="chats-title" data-i18n="projects">Projects</h2>
-            <ul id="project-list" class="side-list"></ul>
-            <button type="button" id="new-project" class="btn link" aria-expanded="false" aria-controls="project-form" data-i18n="newProject">New project</button>
-            <form id="project-form" class="row side-form" autocomplete="off" hidden>
-              <label class="sr-only" for="project-name" data-i18n="projectName">Project name</label>
-              <input id="project-name" maxlength="60" data-i18n-attr="placeholder:projectName" placeholder="Project name" />
-              <button type="submit" class="btn" data-i18n="createProject">Create project</button>
-            </form>
-          </section>
-        </div>
-        <div data-panel="artifacts" hidden>
-          <section id="side-artifacts" aria-labelledby="artifacts-title" hidden>
-            <h2 id="artifacts-title" class="chats-title" data-i18n="artifacts">Artifacts</h2>
-            <ul id="artifact-list" class="side-list"></ul>
-          </section>
-          <p id="artifacts-empty" class="side-empty" data-i18n="artifactsEmpty">{en.artifactsEmpty}</p>
-        </div>
-        {/* Skills first: the person's Agent Skills, the builder, import and export (chat/skills-ui.ts fills the panel). Plugins
-            and MCP have nothing behind them yet, and each says so. The scripts load only when this panel is first opened. */}
-        <div data-panel="plugins" hidden>
-          <div role="tablist" class="side-tabs" aria-label={en.navPlugins} data-i18n-attr="aria-label:navPlugins">
-            {showSkills && (<button type="button" role="tab" id="tab-skills" aria-controls="tabpanel-skills" aria-selected="true" data-i18n="skillsTab">{en.skillsTab}</button>)}
-            <button type="button" role="tab" id="tab-plugins" aria-controls="tabpanel-plugins" aria-selected={showSkills ? 'false' : 'true'} tabindex={showSkills ? '-1' : undefined} data-i18n="pluginsTab">{en.pluginsTab}</button>
-            <button type="button" role="tab" id="tab-mcp" aria-controls="tabpanel-mcp" aria-selected="false" tabindex="-1" data-i18n="mcpTab">{en.mcpTab}</button>
-          </div>
-          {showSkills && (<div role="tabpanel" id="tabpanel-skills" aria-labelledby="tab-skills"><p class="side-empty" data-i18n="skillsEmpty">{en.skillsEmpty}</p></div>)}
-          <div role="tabpanel" id="tabpanel-plugins" aria-labelledby="tab-plugins" hidden={showSkills}><p class="side-empty" data-i18n="pluginsEmpty">{en.pluginsEmpty}</p></div>
-          <div role="tabpanel" id="tabpanel-mcp" aria-labelledby="tab-mcp" hidden><p class="side-empty" data-i18n="mcpEmpty">{en.mcpEmpty}</p></div>
-          <p class="side-empty" data-i18n="thirdPartyNote">{en.thirdPartyNote}</p>
         </div>
       </div>
       {/* The account row: it opens Settings (language, offline mode, delete history, install, the disclaimer, the API, the version). */}
@@ -134,11 +108,14 @@ const showSkills = skillsEnabled(import.meta.env.PUBLIC_CHAT_SKILLS);
         </nav>
       </div>
     </div>
+    <div class="side-close-foot">
+      <button type="button" class="icon-btn side-close" popovertarget="chat-sidebar" popovertargetaction="hide" aria-label={en.closeChats} data-i18n-attr="aria-label:closeChats"><Icon name="close" class="i" /></button>
+    </div>
   </aside>
 
   <div data-slot="app-main">
     <header class="topbar" data-slot="app-topbar">
-      <button type="button" class="icon-btn menu-btn" popovertarget="chat-sidebar" aria-label={en.openChats}><Icon name="panel-left" class="i" /></button>
+      <button type="button" class="icon-btn menu-btn" popovertarget="chat-sidebar" aria-label={en.openChats} data-i18n-attr="aria-label:openChats"><Icon name="panel-left" class="i" /></button>
       <button type="button" id="side-toggle" class="icon-btn side-toggle" aria-pressed="false" aria-controls="chat-sidebar" aria-label={en.collapseChats} data-i18n-attr="aria-label:collapseChats"><Icon name="panel-left" class="i" /></button>
       <a href="/chat/" class="brand" aria-label="shamwari"><img src="/apple-touch-icon.png" alt="" width="20" height="20" /><span class="wordmark">shamwari</span></a>
       {/* The chat's title (the page's one heading) and a quiet subtitle; the whole block is one button that opens the chat's menu. */}
@@ -167,6 +144,52 @@ const showSkills = skillsEnabled(import.meta.env.PUBLIC_CHAT_SKILLS);
     </div>
 
     <main id="main" tabindex="-1">
+      <section id="projects" data-panel="projects" aria-labelledby="projects-heading" hidden>
+        <h1 id="projects-heading" tabindex="-1" data-i18n="projects">Projects</h1>
+        <label for="projects-search">Search projects</label>
+        <input id="projects-search" type="search" />
+          <ul id="project-list" class="side-list"></ul>
+          <button type="button" id="new-project" class="btn link" aria-expanded="false" aria-controls="project-form" data-i18n="newProject">New project</button>
+          <form id="project-form" class="row side-form" autocomplete="off" hidden>
+            <label class="sr-only" for="project-name" data-i18n="projectName">Project name</label>
+            <input id="project-name" maxlength="60" data-i18n-attr="placeholder:projectName" placeholder="Project name" />
+            <button type="submit" class="btn" data-i18n="createProject">Create project</button>
+          </form>
+      </section>
+      <section id="tasks" data-panel="tasks" aria-labelledby="tasks-heading" hidden>
+        <h1 id="tasks-heading" tabindex="-1">Tasks</h1>
+        <ul id="task-list" class="side-list"></ul>
+        <p id="tasks-empty">No tasks yet.</p>
+        <section id="task-detail" aria-labelledby="task-title" hidden>
+          <h2 id="task-title" tabindex="-1"></h2>
+          <p id="task-status"></p>
+          <ul id="task-artifacts" class="side-list"></ul>
+        </section>
+      </section>
+      <section id="artifacts" data-panel="artifacts" aria-labelledby="artifacts-heading" hidden>
+        <h1 id="artifacts-heading" tabindex="-1" data-i18n="artifacts">Artifacts</h1>
+        <label for="artifact-search">Search artifacts</label>
+        <input id="artifact-search" type="search" />
+        <p id="artifact-project" hidden></p>
+        <div id="side-artifacts" hidden>
+          <ul id="artifact-list" class="side-list"></ul>
+        </div>
+        <p id="artifacts-empty" class="side-empty" data-i18n="artifactsEmpty">{en.artifactsEmpty}</p>
+      </section>
+      <section id="plugins" data-panel="plugins" aria-labelledby="plugins-heading" hidden>
+        <h1 id="plugins-heading" tabindex="-1" data-i18n="navPlugins">{en.navPlugins}</h1>
+        <label for="plugins-search">Search plugins</label>
+        <input id="plugins-search" type="search" />
+        <div role="tablist" class="side-tabs" aria-label={en.navPlugins} data-i18n-attr="aria-label:navPlugins">
+          {showSkills && (<button type="button" role="tab" id="tab-skills" aria-controls="tabpanel-skills" aria-selected="true" data-i18n="skillsTab">{en.skillsTab}</button>)}
+          <button type="button" role="tab" id="tab-plugins" aria-controls="tabpanel-plugins" aria-selected={showSkills ? 'false' : 'true'} tabindex={showSkills ? '-1' : undefined} data-i18n="pluginsTab">{en.pluginsTab}</button>
+          <button type="button" role="tab" id="tab-mcp" aria-controls="tabpanel-mcp" aria-selected="false" tabindex="-1" data-i18n="mcpTab">{en.mcpTab}</button>
+        </div>
+        {showSkills && (<div role="tabpanel" id="tabpanel-skills" aria-labelledby="tab-skills"><p class="side-empty" data-i18n="skillsEmpty">{en.skillsEmpty}</p></div>)}
+        <div role="tabpanel" id="tabpanel-plugins" aria-labelledby="tab-plugins" hidden={showSkills}><p class="side-empty" data-i18n="pluginsEmpty">{en.pluginsEmpty}</p></div>
+        <div role="tabpanel" id="tabpanel-mcp" aria-labelledby="tab-mcp" hidden><p class="side-empty" data-i18n="mcpEmpty">{en.mcpEmpty}</p></div>
+        <p class="side-empty" data-i18n="thirdPartyNote">{en.thirdPartyNote}</p>
+      </section>
       <div id="thread" tabindex="-1" class="thread">
         <section id="empty" aria-labelledby="greeting">
           <h2 id="greeting" data-i18n="greeting">Hello, friend</h2>
@@ -197,13 +220,7 @@ const showSkills = skillsEnabled(import.meta.env.PUBLIC_CHAT_SKILLS);
         {/* "A new version is available": Mzizi's toast (a card at the bottom, centred on a phone, at the right from 40rem),
             kept until the person answers. While the page is in view the update waits for them; in the background it
             applies by itself (main.ts, update-reload.ts). */}
-        <div id="update-note" class="update-toast" role="status" hidden>
-          <p data-i18n="updateReady">{en.updateReady}</p>
-          <div class="update-actions">
-            <button type="button" id="update-later" class="btn link" data-i18n="updateLater">{en.updateLater}</button>
-            <button type="button" id="update-now" class="btn primary" data-i18n="reloadNow">{en.reloadNow}</button>
-          </div>
-        </div>
+        <UpdatePrompt />
         <button type="button" id="jump-latest" class="jump-latest" hidden aria-label={en.jumpLatest} data-i18n-attr="aria-label:jumpLatest"><Icon name="arrow-right" class="i down" /></button>
         <section class="ask" aria-labelledby="ask-title">
           <h2 id="ask-title" class="sr-only" data-i18n="askRegion">Ask a question</h2>
@@ -228,21 +245,25 @@ const showSkills = skillsEnabled(import.meta.env.PUBLIC_CHAT_SKILLS);
               {/* What kind of question this chat asks: General, or Personal while a personal skill is on (then nothing goes to an AI
                   model). It shows the state and opens the skill commands; it never picks a scope (chat/app.ts). */}
               <button type="button" id="mode-chip" class="mode-chip" aria-haspopup="dialog"><span class="sr-only" data-i18n="scopeLabel">{en.scopeLabel}</span><span id="mode-text" data-i18n="skillGeneral">{en.skillGeneral}</span></button>
+              <button type="button" class="mode-chip model-chip" id="choose-model" aria-haspopup="dialog" aria-labelledby="model-label selected-model"><span id="model-label" class="sr-only" data-i18n="modelChoice">{en.modelChoice}</span><span id="selected-model">{en.modelAutomatic}</span><Icon name="chevron-down" class="i" /></button>
               <span class="composer-gap"></span>
-              <button type="button" id="mic" class="bar-icon" aria-pressed="false" aria-label={en.recordVoice} data-i18n-attr="aria-label:recordVoice"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg></button>
-              <button type="submit" id="send" class="send-round" disabled aria-label={en.send} data-i18n-attr="aria-label:send"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" /></svg><span class="sr-only" data-i18n="send">{en.send}</span></button>
+              <button type="button" id="mic" class="bar-icon" aria-pressed="false" aria-label={en.recordVoice} data-i18n-attr="aria-label:recordVoice"><Icon name="mic" class="i" /></button>
+              <button type="submit" id="send" class="send-round" disabled aria-label={en.send} data-i18n-attr="aria-label:send"><Icon name="arrow-up" class="i" /><span class="sr-only" data-i18n="send">{en.send}</span></button>
+              <button type="button" id="stop-current" class="send-round" hidden aria-label={en.stop} data-i18n-attr="aria-label:stop"><span class="stop-glyph" aria-hidden="true"></span></button>
             </div>
           </form>
           <p id="key-hints" class="key-hints" data-i18n="keyHints">{en.keyHints}</p>
           {/* The "+" menu: Upload a file. Files stay on this device; see chat/attach.ts. */}
           <div id="plus-menu" class="menu plus-menu" popover role="group" aria-label={en.addTo} data-i18n-attr="aria-label:addTo">
             <button type="button" id="plus-upload" class="btn" data-i18n="uploadFile">{en.uploadFile}</button>
+            <button type="button" id="plus-model" class="btn" aria-haspopup="dialog" data-i18n="modelChoice">{en.modelChoice}</button>
           </div>
           <input type="file" id="file-input" multiple hidden />
           <p id="toast" class="toast" role="status"></p>
         </section>
       </div>
     </main>
+    <MobileNavigation showSkills={showSkills} />
   </div>
   </div>
   {/* Signed out: a whole screen, and nothing else. With a session the page never shows this. */}
@@ -256,10 +277,27 @@ const showSkills = skillsEnabled(import.meta.env.PUBLIC_CHAT_SKILLS);
     <p id="signin-note" class="small" role="status" hidden></p>
     <a class="footer-link" href="/chat/disclaimer/" data-i18n="disclaimerLink">Disclaimer and privacy</a>
   </main>
+  <dialog id="model-dialog" class="sheet model-dialog" aria-labelledby="model-dialog-title">
+    <div class="row model-head">
+      <h2 id="model-dialog-title" data-i18n="modelChoice">{en.modelChoice}</h2>
+      <button type="button" class="btn" id="model-close" data-i18n="close">{en.close}</button>
+    </div>
+    <p data-i18n="modelHelp">{en.modelHelp}</p>
+    <div id="model-options" class="model-options"></div>
+    <p id="model-status" role="status"></p>
+    <p id="model-image-status" class="note" hidden></p>
+  </dialog>
   {/* A saved answer, opened from the drawer. */}
   <dialog id="artifact-view" class="sheet" aria-labelledby="artifact-title-view">
     <h2 id="artifact-title-view"></h2>
+    <label for="artifact-version">Version</label>
+    <select id="artifact-version"></select>
     <p id="artifact-text" class="artifact-text"></p>
+    <p id="artifact-task" hidden></p>
+    <label for="artifact-edit">Edit as a new version</label>
+    <textarea id="artifact-edit" rows="5"></textarea>
+    <button type="button" class="btn" id="artifact-save-version">Save version</button>
+    <button type="button" class="btn" id="artifact-expand" aria-pressed="false">Expand preview</button>
     <ul id="artifact-cites" class="side-list"></ul>
     <div class="row">
       <button type="button" id="artifact-open" class="btn" data-i18n="openChat">Open the chat</button>

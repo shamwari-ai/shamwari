@@ -173,7 +173,9 @@ test('the drawer: its column scrolls (sections, list and foot together), the foo
   await settled(page, '.chats');
   const tops = await scrollTops(page);
   expect(tops.side).toBeGreaterThan(0);
-  expect(await rect(page, '[data-slot="sidebar-head"]'), 'the drawer\'s head stays where it is').toEqual(head);
+  const headAfterScroll = await rect(page, '[data-slot="sidebar-head"]');
+  expect(Math.abs(headAfterScroll.top - head.top), 'the drawer head stays in place').toBe(0);
+  expect(Math.abs(headAfterScroll.bottom - head.bottom), 'the drawer head keeps its height').toBe(0);
   // At the end of the column the last foot row is inside the drawer: Settings can always be reached.
   const reach = await page.evaluate(() => {
     const col = document.querySelector('.chats')!.getBoundingClientRect();

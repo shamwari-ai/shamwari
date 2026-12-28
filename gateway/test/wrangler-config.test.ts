@@ -8,7 +8,12 @@ const config = JSON.parse(
   raw
     .replace(/^\s*\/\/.*$/gm, '')
     .replace(/,(\s*[}\]])/g, '$1'),
-) as { vars: Record<string, string>; routes?: { pattern: string; custom_domain?: boolean }[] };
+) as {
+  vars: Record<string, string>;
+  routes?: { pattern: string; custom_domain?: boolean }[];
+  analytics_engine_datasets?: { binding: string; dataset: string }[];
+  ai_search?: { binding: string; instance_name: string }[];
+};
 
 describe('wrangler.jsonc production vars', () => {
   const v = config.vars;
@@ -39,5 +44,17 @@ describe('wrangler.jsonc production vars', () => {
 
   it('puts the gateway on api.shamwari.ai as a custom domain', () => {
     expect(config.routes).toContainEqual({ pattern: 'api.shamwari.ai', custom_domain: true });
+  });
+
+  it('binds the privacy-safe Analytics Engine dataset', () => {
+    expect(config.analytics_engine_datasets).toContainEqual({
+      binding: 'METRICS',
+      dataset: 'shamwari_gateway',
+    });
+  });
+
+  it('leaves AI Search off and unbound until the public-docs instance exists', () => {
+    expect(config.vars.AI_SEARCH).toBe('off');
+    expect(config.ai_search ?? []).toEqual([]);
   });
 });

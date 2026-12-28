@@ -6,7 +6,7 @@
 // restricted model produced conversation rows stamped `open_weight` and
 // flagged trainingEligible — rule 2 broken by a dashboard edit.
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { infer, buildMetadata, AIG_METADATA_MAX_ENTRIES } from '../src/gateway';
+import { infer, inferStream, buildMetadata, AIG_METADATA_MAX_ENTRIES } from '../src/gateway';
 import type { RequestMetadata } from '../src/gateway';
 import { targets } from '../src/router';
 import type { Env, Message } from '../src/types';
@@ -181,6 +181,34 @@ describe('provenance follows the model that actually served', () => {
     expect(seen[0]?.headers['cf-aig-authorization']).toBe('Bearer aig');
     // No third-party provider: Authorization would carry a provider key.
     expect(seen[0]?.headers.Authorization).toBeUndefined();
+  });
+
+  it('collects AI Gateway metadata logs and never stores payloads', async () => {
+    const seen = stubGateway();
+    const env = fakeEnv();
+    await infer(env, targets(env).standard, messages, meta);
+    expect(seen[0]?.headers['cf-aig-collect-log']).toBe('true');
+    expect(seen[0]?.headers['cf-aig-collect-log-payload']).toBe('false');
+  });
+
+  it('sends the same payload-off log headers on a streaming gateway call', async () => {
+    const seen: Record<string, string>[] = [];
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+      seen.push(init.headers as Record<string, string>);
+      const encoder = new TextEncoder();
+      const body = new ReadableStream({
+        start(controller) {
+          controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"hello"},"finish_reason":"stop"}]}\n\n'));
+          controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+          controller.close();
+        },
+      });
+      return new Response(body, { headers: { 'Content-Type': 'text/event-stream' } });
+    });
+    const env = fakeEnv();
+    await inferStream(env, targets(env).standard, messages, meta);
+    expect(seen[0]?.['cf-aig-collect-log']).toBe('true');
+    expect(seen[0]?.['cf-aig-collect-log-payload']).toBe('false');
   });
 
   it('names the route as dynamic/<CF_ROUTE_NAME> in the request body', async () => {

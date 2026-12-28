@@ -79,7 +79,8 @@ export function parseAnswer(body: unknown): Answer | null {
   const text = str(b.choices?.[0]?.message?.content);
   const meta = asObject(b.shamwari);
   if (!text || typeof b.id !== 'string') return null;
-  const scope = meta.scope === 'personal' || meta.scope === 'community' ? meta.scope : 'platform';
+  const scope = meta.scope;
+  if (scope !== 'personal' && scope !== 'community' && scope !== 'platform') return null;
   return {
     id: b.id,
     text,
@@ -161,6 +162,7 @@ export function createClient(config: ClientConfig) {
     const timer = setTimeout(() => timeout.abort(), config.timeoutMs ?? 45_000);
     const onAbort = () => timeout.abort();
     opts.signal?.addEventListener('abort', onAbort, { once: true });
+    if (opts.signal?.aborted) timeout.abort(); // already stopped: the listener above would never fire
 
     try {
       const res = await doFetch(`${base}/v1/chat/completions`, {

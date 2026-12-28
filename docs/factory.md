@@ -14,8 +14,8 @@ hostname (planned: `factory.shamwari.ai`), behind Shamwari sign-in. Each
 signed-in person gets their own Durable Object, reached by `getByName` on their
 WorkOS user id, and that object owns one Cloudflare Container running a pinned
 `opencode serve`. The Worker proxies the UI and API through the object. Every
-request the container makes goes through a Worker entrypoint that allows only
-the Shamwari gateway and `github.com`.
+request the container makes goes through a Worker entrypoint that allows
+the Shamwari gateway, `github.com`, and the official MCP hosts (#438).
 
 ## Why a Container here is consistent with Rule 1
 
@@ -27,9 +27,9 @@ personal-scope artifacts never execute on Cloudflare. The factory keeps both:
 - **What runs there is a code workspace, not the person's Shamwari data.** The
   container is given OpenCode's configuration and switches and nothing else: no
   memories, no personal skills, no chat history, no Shamwari account data
-  (`factory/src/opencode.ts`; OpenCode's own lookups for skills and prompts
-  outside its configuration are switched off). It works on the repositories the
-  person clones into it. That is `platform`-scope work in the sense of
+  (`factory/src/opencode.ts`). Platform skills ship in the image; project
+  skills may sit in the workspace. Personal skills and chat history are not
+  passed in. It works on the repositories the person clones into it. That is `platform`-scope work in the sense of
   `docs/desired-cloudflare-state.md`: the category it already says may run on
   Cloudflare.
 - **The gateway stays the only model path, and its scope gate still runs.**
@@ -82,25 +82,22 @@ Worth revisiting for a lighter, chat-only factory once 2.x settles.
 ## Gateway
 
 OpenCode's model calls are streamed `/v1/chat/completions` requests with
-`tools` and `tool_choice`. The gateway's chat endpoint today does not pass
-`tools`, does not stream, replaces the system prompt with Ground's and caps
-output at 2048 tokens; the Open Responses endpoint in #326 refuses `stream`
-and `tools`. So the factory chats but cannot act until the gateway has a path
-for it. Owner steps, each its own reviewed gateway change (none made here, and
-no production routing was edited):
+`tools` and `tool_choice`. The gateway factory path (#429) honours those
+fields, `stream`, and OpenCode's system prompt when the request is marked
+`X-Shamwari-Channel: factory` (or the key holds `factory:run` / `agents:build`)
+and the data-scope gate has chosen `platform`. Public chat still refuses
+tools. Output stays capped at 2048 tokens. The Open Responses endpoint still
+refuses `tools`. Owner steps that remain:
 
-1. A factory path on the gateway (for example a `factory` channel or surface)
-   that passes `tools`, `tool_choice` and `stream` through, keeps OpenCode's
-   system prompt rather than Ground's, and runs the same authentication, quota,
-   `resolveScope` and own-information gate first.
-2. Keep no conversation content for it, as for the web chat
-   (`X-Shamwari-Channel: pwa` today drops the conversation document): people's
-   code should not be stored as conversations.
-3. A code-model tier in the dynamic route and the provenance allow-list, on an
+1. A code-model tier in the dynamic route and the provenance allow-list, on an
    open-weight code model on Workers AI whose licence has been read. Not
    `@cf/moonshotai/kimi-k2.7-code`: Cloudflare retires it on 2026-11-20 (#331).
    Check the current catalog in `docs/workers-ai-models.md` first. Until
    then the factory defaults to `shamwari-standard` (GLM, open weights).
+2. Keep no conversation content for factory traffic, as for the web chat
+   (`X-Shamwari-Channel: pwa` today drops the conversation document): people's
+   code should not be stored as conversations. The factory path already does
+   this.
 
 ## Sizing and cost
 

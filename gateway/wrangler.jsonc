@@ -15,12 +15,25 @@
       "invocation_logs": true,
       "persist": true,
     },
-    "traces": { "enabled": false, "head_sampling_rate": 1, "persist": true },
+    "traces": { "enabled": true, "head_sampling_rate": 0.1, "persist": true },
     "issue_detection": { "enabled": true },
   },
 
   // Embeddings only. Also the last-resort inference fallback.
   "ai": { "binding": "AI" },
+
+  // Privacy-safe request metrics (#427). Dataset is created on first write.
+  // Blobs are routing dimensions only: never a prompt, answer, key or email.
+  "analytics_engine_datasets": [
+    { "binding": "METRICS", "dataset": "shamwari_gateway" },
+  ],
+
+  // Retrieval-only AI Search over public docs (#428). Bind only after the
+  // instance exists (docs/ai-search.md); an unknown instance_name fails deploy.
+  // "ai_search": [
+  //   { "binding": "SHAMWARI_DOCS", "instance_name": "shamwari-docs" },
+  //   { "binding": "BUNDU_DOCS", "instance_name": "bundu-docs" },
+  // ],
 
   "kv_namespaces": [
     // Created 2026-10-21 as "shamwari-gateway-AUTH_CACHE" in the Nyuchi Web
@@ -53,6 +66,10 @@
   // paths are not being relied on enough to be worth keeping.
   "triggers": { "crons": ["0 6 * * 1"] },
 
+  "services": [
+    { "binding": "SERVERS_API", "service": "nyuchi-servers-api-edge" },
+  ],
+
   "queues": {
     "producers": [{ "binding": "SINK", "queue": "shamwari-sink" }],
     "consumers": [
@@ -82,6 +99,8 @@
     // Our own sites read live beside Ground (src/own-sites.ts): travel-info, Nyuchi, Shamwari, Mzizi, SiafuDB,
     // Open NTL and Bundu docs. Nothing is copied.
     "OWN_SITES": "on",
+    // Off until the public-docs AI Search instance is provisioned and bound.
+    "AI_SEARCH": "off",
     "EMBEDDING_MODEL": "@cf/baai/bge-m3",
     "GROUND_TOP_K": "6",
     "AUTH_CACHE_TTL": "60",
@@ -111,6 +130,8 @@
     // Servers API. Off until that service exists and the owner says so. When
     // on, set SERVERS_API_URL here and SERVERS_API_TOKEN as a secret. Contract:
     // docs/servers-api-contract.md. If on but unconfigured, auth fails closed.
+    // Leave it off for now: the live Servers API has no ledger, so it answers these routes 503.
+    // The sink queue does not wait for it (SERVERS_API_INTERNAL_KEY below).
     "SERVERS_API_ENABLED": "false",
 
     // WorkOS sign-in for people (docs/chat-signin.md). None of these is a secret. The
@@ -141,5 +162,5 @@
   // wrangler secret put:
   //   SHAMWARI_CORE_TOKEN shared with Core
   //   SERVERS_API_TOKEN   only when SERVERS_API_ENABLED is true
-  //   SERVERS_API_INTERNAL_KEY  likewise (x-nyuchi-internal-key second factor)
+  //   SERVERS_API_INTERNAL_KEY  sends the sink queue to the Servers API instead of Core
 }

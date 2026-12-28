@@ -25,10 +25,8 @@ export interface AskOptions {
   idempotencyKey?: string;
   signal?: AbortSignal;
   /**
-   * The seam for streaming. The gateway answers in one piece today
-   * (streaming is "deliberately not in this phase", CLAUDE.md), so this is
-   * never called yet; an SSE reader will call it with the text so far and
-   * the UI is already built to render it.
+   * Called with the answer so far as SSE tokens arrive. Also called once
+   * with the full text when the gateway answers in one JSON piece.
    */
   onProgress?: (textSoFar: string) => void;
 }
@@ -83,7 +81,8 @@ export function parseAnswer(body: unknown): Answer | null {
   const text = str(b.choices?.[0]?.message?.content);
   const meta = asObject(b.shamwari);
   if (!text || typeof b.id !== 'string') return null;
-  const scope = meta.scope === 'personal' || meta.scope === 'community' ? meta.scope : 'platform';
+  const scope = meta.scope;
+  if (scope !== 'personal' && scope !== 'community' && scope !== 'platform') return null;
   return {
     id: b.id,
     text,
@@ -153,6 +152,101 @@ function classifyKind(status: number, body: unknown, headers: Headers): Result<n
   return fail('unknown', status);
 }
 
+/** Split a growing SSE buffer into complete events. */
+export function takeSseEvents(buf: string): { events: string[]; rest: string } {
+  const normalised = buf.replace(/\r\n/g, '\n');
+  const events: string[] = [];
+  let rest = normalised;
+  for (;;) {
+    const i = rest.indexOf('\n\n');
+    if (i < 0) break;
+    events.push(rest.slice(0, i));
+    rest = rest.slice(i + 2);
+  }
+  return { events, rest };
+}
+
+export function sseDataLines(event: string): string {
+  return event
+    .split('\n')
+    .filter((l) => l.startsWith('data:'))
+    .map((l) => l.slice(5).replace(/^ /, ''))
+    .join('\n');
+}
+
+/**
+ * Read a chat-completions SSE body into one Answer. `onChunk` resets the idle
+ * timeout so a live stream is not killed while tokens are still arriving.
+ */
+async function readChatStream(
+  res: Response,
+  opts: AskOptions,
+  onChunk: () => void,
+): Promise<Result<Answer>> {
+  const reader = res.body!.getReader();
+  const dec = new TextDecoder();
+  let buf = '';
+  let id = '';
+  let text = '';
+  let finish = 'stop';
+  let shamwari: unknown = {};
+  const onAbort = () => void reader.cancel().catch(() => undefined);
+  opts.signal?.addEventListener('abort', onAbort, { once: true });
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) {
+        buf += dec.decode();
+        break;
+      }
+      onChunk();
+      buf += dec.decode(value, { stream: true });
+      const taken = takeSseEvents(buf);
+      buf = taken.rest;
+      for (const ev of taken.events) {
+        const data = sseDataLines(ev);
+        if (!data || data === '[DONE]') continue;
+        let chunk: {
+          id?: string;
+          choices?: { delta?: { content?: string }; finish_reason?: string | null }[];
+          shamwari?: unknown;
+          error?: unknown;
+        };
+        try {
+          chunk = JSON.parse(data) as typeof chunk;
+        } catch {
+          continue;
+        }
+        if (chunk.error) return fail('unavailable', res.status);
+        if (typeof chunk.id === 'string') id = chunk.id;
+        const piece = chunk.choices?.[0]?.delta?.content;
+        if (typeof piece === 'string' && piece) {
+          text += piece;
+          opts.onProgress?.(text);
+        }
+        if (chunk.choices?.[0]?.finish_reason) finish = chunk.choices[0].finish_reason ?? finish;
+        if (chunk.shamwari) shamwari = chunk.shamwari;
+      }
+    }
+    if (opts.signal?.aborted) return fail('offline');
+    const answer = parseAnswer({
+      id,
+      choices: [{ message: { role: 'assistant', content: text }, finish_reason: finish }],
+      shamwari,
+    });
+    return answer ? { ok: true, value: answer } : fail('unknown', res.status);
+  } catch {
+    return fail('offline');
+  } finally {
+    opts.signal?.removeEventListener('abort', onAbort);
+    try {
+      reader.releaseLock();
+    } catch {
+      /* cancelled */
+    }
+  }
+}
+
 export function createClient(config: ClientConfig) {
   const base = config.baseUrl.replace(/\/+$/, '');
   const doFetch = config.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
@@ -162,7 +256,7 @@ export function createClient(config: ClientConfig) {
     if (!key) return fail('unauthorized');
 
     const timeout = new AbortController();
-    const timer = setTimeout(() => timeout.abort(), config.timeoutMs ?? 45_000);
+    let timer = setTimeout(() => timeout.abort(), config.timeoutMs ?? 45_000);
     const onAbort = () => timeout.abort();
     opts.signal?.addEventListener('abort', onAbort, { once: true });
     if (opts.signal?.aborted) timeout.abort(); // already stopped: the listener above would never fire
@@ -181,11 +275,20 @@ export function createClient(config: ClientConfig) {
           'X-Shamwari-Channel': 'pwa',
           ...(opts.idempotencyKey ? { 'Idempotency-Key': opts.idempotencyKey } : {}),
         },
-        body: JSON.stringify({ reach: 'r2', ...req }),
+        body: JSON.stringify({ reach: 'r2', stream: true, ...req }),
       });
+      const ctype = res.headers.get('Content-Type') ?? '';
+      if (res.ok && ctype.includes('text/event-stream') && res.body) {
+        const streamed = await readChatStream(res, { ...opts, signal: timeout.signal }, () => {
+          clearTimeout(timer);
+          timer = setTimeout(() => timeout.abort(), config.timeoutMs ?? 45_000);
+        });
+        return streamed;
+      }
       const body: unknown = await res.json().catch(() => null);
       if (!res.ok) return classify(res.status, body, res.headers);
       const answer = parseAnswer(body);
+      if (answer) opts.onProgress?.(answer.text);
       return answer ? { ok: true, value: answer } : fail('unknown', res.status);
     } catch {
       // fetch rejects for no network, DNS, TLS, CORS and our own timeout. To
@@ -211,7 +314,38 @@ export function createClient(config: ClientConfig) {
     return once(req, opts);
   }
 
-  return { ask };
+  /** Fetch only on demand, with the same authenticated session as chat. Never infer availability from a model name. */
+  async function models(signal: AbortSignal): Promise<Result<unknown>> {
+    const once = async (): Promise<Result<unknown>> => {
+      const key = await config.getKey();
+      if (!key) return fail('unauthorized');
+      const controller = new AbortController();
+      const stop = () => controller.abort();
+      signal.addEventListener('abort', stop, { once: true });
+      if (signal.aborted) stop();
+      const timer = setTimeout(stop, config.timeoutMs ?? 45_000);
+      try {
+        const res = await doFetch(`${base}/v1/models`, {
+          signal: controller.signal,
+          cache: 'no-store',
+          headers: { Authorization: `Bearer ${key}`, 'X-Shamwari-Channel': 'pwa' },
+        });
+        const body: unknown = await res.json().catch(() => null);
+        if (!res.ok) return classify(res.status, body, res.headers);
+        return body === null ? fail('unknown', res.status) : { ok: true, value: body };
+      } catch {
+        return fail('offline');
+      } finally {
+        signal.removeEventListener('abort', stop);
+        clearTimeout(timer);
+      }
+    };
+    const first = await once();
+    if (!first.ok && first.error.status === 401 && !signal.aborted && await config.onUnauthorized?.()) return once();
+    return first;
+  }
+
+  return { ask, models };
 }
 
 export type Client = ReturnType<typeof createClient>;

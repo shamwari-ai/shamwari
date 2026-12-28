@@ -6,8 +6,8 @@ summary: >-
 order: 5
 ---
 
-import Verdict from '../../components/Verdict.astro';
-import Note from '../../components/Note.astro';
+import Verdict from "../../components/Verdict.astro";
+import Note from "../../components/Note.astro";
 
 ## How the tier is chosen
 
@@ -20,14 +20,15 @@ model to call would double the latency and the cost of every single request,
 to answer a question a keyword list answers well enough. The heuristic will
 be revised when usage data shows where it is wrong, not before.
 
-| Tier     | Model family   | Provenance    | Trains Mind                                 |
-| -------- | -------------- | ------------- | ------------------------------------------- |
-| Economy  | Qwen           | `open_weight` | <Verdict allowed={true} label="Eligible" /> |
-| Standard | Kimi           | `open_weight` | <Verdict allowed={true} label="Eligible" /> |
-| Premium  | Not configured | `restricted`  | <Verdict allowed={false} label="Never" />   |
+| Tier     | Meaning                                       |
+| -------- | --------------------------------------------- |
+| Economy  | Lower-cost route for suitable requests        |
+| Standard | Route for more demanding requests             |
+| Premium  | Restricted models are never training-eligible |
 
-Economy handles the bulk, which is where the margin comes from — the gateway
-passes provider pricing through at cost.
+Model availability and licensing can change. Model IDs represent routing
+tiers rather than permanent provider versions. A model must be evaluated
+under its own licence before any output becomes eligible for training.
 
 <Note label="Say open weights, not open source">
 The models Shamwari routes to publish their weights. That is not the same as
@@ -48,13 +49,12 @@ originally chosen. That makes tier-level provenance a lie waiting to happen:
 the stamp says what we meant to call, and the answer came from somewhere
 else.
 
-Every model a request can reach is therefore open-weight, so that whichever
-one answers, the stamp stays true. Adding a restricted provider anywhere in a
-fallback chain would require reading the provider back from the response and
-stamping from that instead — which is the work, not a detail.
+The gateway resolves the served model from provider metadata. Unlisted or
+unknown provenance is restricted. Even eligible open-weight output is not
+trainable without explicit consent.
 
 ## Where sovereignty applies
 
-Shamwari Mind, which runs on the device, and Shamwari Ground, which is our own
-corpus, are sovereign. Shamwari Cloud calls models hosted elsewhere and is
+Shamwari Mind is the planned on-device layer, and Shamwari Ground is our own
+corpus. The sovereignty commitment applies to these layers. Shamwari Cloud calls models hosted elsewhere and is
 not, and no amount of phrasing makes it so.

@@ -5,7 +5,10 @@ Design: [`docs/factory.md`](../docs/factory.md). Tracking: #330.
 The factory is [OpenCode](https://opencode.ai) with its web UI, one server per
 signed-in person, each in its own Cloudflare Container run by that person's own
 Durable Object. OpenCode calls models only through the Shamwari gateway. It
-works on the code repositories the person clones into it, and on nothing else.
+works on the code repositories the person clones into it. Official MCP
+servers and platform/project skills are loaded (#438); untrusted plugins stay
+off, and a cloned repository still cannot add a provider, plugin or MCP
+server through its own `opencode.json`.
 
 **Nothing here is live.** `wrangler.jsonc` declares no route, custom domain,
 `workers.dev` or preview URL, and `npm test` fails if one appears
@@ -32,6 +35,7 @@ browser ── https://factory.shamwari.ai/... ──▶ shamwari-factory Worker
      api.shamwari.ai  POST /v1/chat/completions, /v1/responses
                       → Authorization: the person's token, X-Shamwari-Channel: factory
      github.com       → passed through (clone, push)
+     official MCP     → passed through (docs, GitHub, Kweli, Mukoko, Mzizi)
      anything else    → 403, never fetched
 ```
 
@@ -57,11 +61,12 @@ npm test
 
 The tests run in Node against fakes (no container, no WorkOS):
 unauthenticated access is refused and reaches no workspace; the allow-list
-refuses everything but the gateway's two inference paths and `github.com`; no
-credential is in the container's environment or configuration; one person
-cannot reach another's workspace; OpenCode's configuration uses only keys the
-pinned release reads and enables only the `shamwari` provider; and the
-configuration cannot switch anything on.
+refuses everything but the gateway's two inference paths, `github.com` and
+the official MCP hosts; no credential is in the container's environment or
+configuration; one person cannot reach another's workspace; OpenCode's
+configuration uses only keys the pinned release reads, enables only the
+`shamwari` provider, loads platform and project skills, and names only the
+official MCP servers; and untrusted plugins stay off.
 
 ## Versions and where they were checked (2026-11-18)
 
@@ -86,13 +91,10 @@ written, and the only models listed are `shamwari/shamwari-economy` and
 
 OpenCode is an agent: every model call it makes is a streamed
 `/v1/chat/completions` with `tools` and `tool_choice` (seen in the built image
-against a stub server). The gateway's chat endpoint today answers a plain chat
-request: it replaces the system prompt with Ground's, does not pass `tools` and
-does not stream, and caps output at 2048 tokens; the Open Responses endpoint in
-PR #326 refuses `stream` and `tools` with a 400. So until the gateway has a
-factory path, OpenCode in the factory will chat but cannot edit files or run
-commands. That path is a gateway change for its own pull request and the
-owner's review (docs/factory.md, "Gateway"), not something this package does.
+against a stub server). The gateway factory path (#429) forwards those fields
+and keeps OpenCode's system prompt when the Factory Worker marks the request
+`X-Shamwari-Channel: factory`. Public chat still refuses tools. Output stays
+capped at 2048 tokens. The Open Responses endpoint still refuses `tools`.
 
 ## Owner steps to switch it on (none done)
 
@@ -124,9 +126,9 @@ owner's review (docs/factory.md, "Gateway"), not something this package does.
 ## Use Shamwari from your own OpenCode
 
 For developers running OpenCode on their own machine against the public
-gateway, with a Shamwari API key in `SHAMWARI_API_KEY`. The same gateway caveat
-applies: until the factory path above lands, this gives you chat, not the
-agent's tools.
+gateway, with a Shamwari API key in `SHAMWARI_API_KEY`. Tools work when that
+key holds `factory:run` or `agents:build`, or when the client sends
+`X-Shamwari-Channel: factory`. A public chat key still gets chat only.
 
 OpenCode 1.x (`~/.config/opencode/opencode.json`; the shape the factory uses):
 
