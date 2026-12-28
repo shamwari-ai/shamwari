@@ -63,7 +63,10 @@ export async function openChats(page: Page) {
   // Wait for the drawer to finish sliding in, so what a test measures or clicks is where it will stay.
   await page.waitForFunction(() => {
     const el = document.querySelector('#chat-sidebar') as HTMLElement | null;
-    return !!el && document.documentElement.dataset.drawer === 'open' && Math.round(el.getBoundingClientRect().left) === 0;
+    const main = document.querySelector('[data-slot="app-main"]') as HTMLElement | null;
+    return !!el && !!main && document.documentElement.dataset.drawer === 'open' &&
+      Math.abs(el.getBoundingClientRect().left) < 0.5 &&
+      Math.abs(main.getBoundingClientRect().left - el.getBoundingClientRect().right) < 0.5;
   });
 }
 
