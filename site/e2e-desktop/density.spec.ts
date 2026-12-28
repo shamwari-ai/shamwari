@@ -52,7 +52,7 @@ for (const scheme of ['light', 'dark'] as const) {
       expect(projects.bg, 'no fill at rest').toBe('rgba(0, 0, 0, 0)');
       expect(projects.border, 'no border at rest').toBe(0);
       expect(projects.shadow).toBe('none');
-      expect(projects.size, 'the Mzizi body label is 15px').toBe(15);
+      expect(projects.size, 'a row is named at 16px').toBe(16);
       expect(projects.weight, 'regular weight at rest').toBeLessThanOrEqual(400);
       const chat = page.locator('button.side-row[data-section="chat"]');
       await expect(chat).toHaveAttribute('aria-current', 'page');

@@ -95,13 +95,16 @@ test('the chat\'s "..." menu sits by its title and holds pin, project and delete
   await expect(page.locator('article.msg.user')).toHaveCount(1);
 });
 
-test('a source is one compact row, with the detail under it', async ({ page }) => {
+test('a source shows its whole title in one compact block, with the detail under it', async ({ page }) => {
   await openChat(page);
   await ask(page, 'Is everyone equal under the law?');
   const cite = page.locator('.cite').first();
   await expect(cite).toBeVisible();
   await expect(cite.locator('.badge')).toHaveText('Source');
-  expect(await cite.evaluate((el) => el.getBoundingClientRect().height), 'one row').toBeLessThanOrEqual(56);
+  // On a phone the title wraps instead of being cut (issue #488): two lines at most here, and none of it hidden.
+  const title = cite.locator('.cite-heading');
+  expect(await title.evaluate((el) => el.scrollWidth <= el.clientWidth && getComputedStyle(el).whiteSpace !== 'nowrap'), 'the title is not cut').toBe(true);
+  expect(await cite.evaluate((el) => el.getBoundingClientRect().height), 'still compact').toBeLessThanOrEqual(90);
   await expect(cite.locator('.cite-meta')).toBeHidden();
   await expect(cite.locator('.cite-link')).toBeVisible();
   await cite.locator('summary').click();

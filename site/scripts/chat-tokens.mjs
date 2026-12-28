@@ -69,6 +69,10 @@ export const WANTED = [
 ];
 /** The Bundu floor (density.css): sizes, never colours. */
 export const FLOOR = [
+  '--fs-h1',
+  '--fs-h2',
+  '--fs-h4',
+  '--fs-body-lg',
   '--fs-body',
   '--fs-small',
   '--fs-caption',

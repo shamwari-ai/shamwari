@@ -2,7 +2,7 @@
 // Worker); `node check.mjs app` checks dist-app/ (the shamwari.ai chat Worker).
 // Post-build checks on dist/. Astro covers types; these are the things it
 // cannot know about. Modelled on docs-site/check.mjs.
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { findClaimProblems, selfTest } from './claims.mjs';
@@ -317,8 +317,9 @@ for (const page of pages) {
       else chatScripts.add(src);
     }
     if (!scripts.length) fail.push(`${where}: the chat page ships no script`);
-    // Web fonts block render on 2G; the chat shell uses the system stack.
-    if (/fonts\.(googleapis|gstatic)\.com/.test(html)) fail.push(`${where}: loads a web font; the chat shell is system-font only`);
+    // A font must never hold up the first paint on 2G: the chat's own come from this origin, after load (src/chat/fonts.ts).
+    if (/<link[^>]+\bas="font"/i.test(html)) fail.push(`${where}: preloads a font; the chat's fonts load after the page has painted`);
+    if (/fonts\.(googleapis|gstatic)\.com/.test(html)) fail.push(`${where}: loads a third-party web font; the chat's fonts are its own`);
     if (!/<html lang="/.test(html)) fail.push(`${where}: <html> has no lang`);
   } else if (scripts.length) {
     fail.push(`${where}: ships a <script> tag`);
@@ -332,6 +333,7 @@ const CHAT_JS_BUDGET = 100 * 1024;
 const CHAT_CSS_BUDGET = 30 * 1024;
 const CHAT_FIRST_LOAD_BUDGET = 50 * 1024;
 const gz = (file) => gzipSync(readFileSync(file)).length;
+const CHAT_FONT_BUDGET = 70 * 1024; // woff2, already compressed; fetched after load, never on 2G or with data saving on
 const closure = new Set();
 const visit = (src) => {
   if (closure.has(src)) return;
@@ -345,6 +347,7 @@ if (chatJs > CHAT_JS_BUDGET) fail.push(`chat first-load JS is ${chatJs} B gzippe
 
 let chatCss = 0;
 let chatFirstLoad = 0;
+let chatFonts = 0;
 const chatHtml = pages.find((p) => p.endsWith('/chat/index.html'));
 if (chatHtml) {
   for (const [, href] of readFileSync(chatHtml, 'utf8').matchAll(/<link[^>]+rel="stylesheet"[^>]+href="([^"]+)"/g)) chatCss += gz(DIST + href);
@@ -352,6 +355,8 @@ if (chatHtml) {
   // docs/tiered-access-design.md: "R2 first load <= 50 KB over the wire" (HTML + CSS + JS, gzipped).
   chatFirstLoad = gz(chatHtml) + chatCss + chatJs;
   if (chatFirstLoad > CHAT_FIRST_LOAD_BUDGET) fail.push(`chat first load is ${chatFirstLoad} B gzipped, over the ${CHAT_FIRST_LOAD_BUDGET} B R2 budget`);
+  for (const f of readdirSync(join(DIST, 'chat/_astro')).filter((f) => f.endsWith('.woff2'))) chatFonts += statSync(join(DIST, 'chat/_astro', f)).size;
+  if (chatFonts > CHAT_FONT_BUDGET) fail.push(`chat fonts are ${chatFonts} B, over the ${CHAT_FONT_BUDGET} B budget`);
 }
 
 // The installable shell: manifest, icons, service worker and headers have to
@@ -439,6 +444,6 @@ if (fail.length) {
 }
 console.log(
   TARGET === 'app'
-    ? `ok (app) — ${pages.length} page, links and assets resolve, client JS only on /chat/ (${chatJs} B gzipped first load, budget ${CHAT_JS_BUDGET}; CSS ${chatCss} B, budget ${CHAT_CSS_BUDGET}; whole first load ${chatFirstLoad} B, budget ${CHAT_FIRST_LOAD_BUDGET}), language rules held`
+    ? `ok (app) — ${pages.length} page, links and assets resolve, client JS only on /chat/ (${chatJs} B gzipped first load, budget ${CHAT_JS_BUDGET}; CSS ${chatCss} B, budget ${CHAT_CSS_BUDGET}; whole first load ${chatFirstLoad} B, budget ${CHAT_FIRST_LOAD_BUDGET}; fonts after load ${chatFonts} B, budget ${CHAT_FONT_BUDGET}), language rules held`
     : `ok (marketing) — ${pages.length} pages, largest ${biggest} bytes, links and assets resolve, no client JS, no app files, canonical and sitemap on ${MARKETING_ORIGIN}, language rules held`,
 );

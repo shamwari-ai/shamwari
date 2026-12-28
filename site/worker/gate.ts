@@ -45,7 +45,7 @@ export const GATED_PREFIXES: readonly string[] = ['/chat/'];
 export const isGated = (pathname: string): boolean => GATED_PREFIXES.some((p) => pathname.startsWith(p));
 
 /** Build output, named by content hash: /chat/_astro/<name>.<hash>.<ext>. */
-const HASHED = /^\/chat\/_astro\/[A-Za-z0-9._-]+\.[A-Za-z0-9_-]{6,}\.(js|css)$/;
+const HASHED = /^\/chat\/_astro\/[A-Za-z0-9._-]+\.[A-Za-z0-9_-]{6,}\.(js|css|woff2)$/;
 
 const SHELL = new Set(['/chat/', '/chat/index.html']);
 

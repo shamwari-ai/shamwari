@@ -103,6 +103,8 @@ describe('the gate: no session, no app', () => {
     const session = { status: 'valid', accessToken: 't', sid: 's' } as CheckResult;
     const script = await gate(req('/chat/_astro/index.astro_astro_type_script_index_0_lang.BwXFjztz.js', 'GOOD'), deps(session).d);
     expect(script.headers.get('Cache-Control')).toBe('private, max-age=31536000, immutable');
+    const font = await gate(req('/chat/_astro/noto-sans-latin-wght-normal.B1D3eLvH.woff2', 'GOOD'), deps(session).d);
+    expect(font.headers.get('Cache-Control')).toBe('private, max-age=31536000, immutable');
     const page = await gate(req('/chat/', 'GOOD'), deps(session).d);
     expect(page.headers.get('Cache-Control')).toBe('private, no-cache');
   });
