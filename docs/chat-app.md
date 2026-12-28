@@ -93,7 +93,8 @@ and keeps that component's `data-slot` names). The styles are plain CSS in `src/
 file and the package disagree). What the chat needs and Mzizi has no token for (its text and icon
 sizes, hairlines, shadows, tints, the sidebar's width) has one name in `src/chat/names.css`;
 `test/app/names.test.ts` fails when `chat.css` types a colour, a text size, a shadow or a line
-instead of using a name. They take every size from the Bundu floor tokens (`--fs-body`, `--fs-body-lg`, `--target-floor`,
+instead of using a name. A shape used in more than one place (a round icon button, a full-width row,
+a wrapping row, a stack) is one rule in `src/chat/parts.css`; a new part joins its list. They take every size from the Bundu floor tokens (`--fs-body`, `--fs-body-lg`, `--target-floor`,
 `--inset-floor`, `--gap-floor`, `--leading-floor`), never from numbers of their own. Dark mode
 follows the device. Nothing is inlined into the page, because its content-security policy allows
 scripts and styles only from its own origin.
