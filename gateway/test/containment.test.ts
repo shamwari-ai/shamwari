@@ -127,7 +127,7 @@ beforeEach(() => {
     const u = String(url);
     if (u.includes('/ground/search')) return Response.json({ chunks: [], hit: false, scope: 'platform' });
     if (u.includes('/auth/verify')) return Response.json(KEY);
-    if (u.startsWith('https://core.example')) return Response.json({ ok: true, total_tokens: 0 });
+    if (new URL(u).origin === 'https://core.example') return Response.json({ ok: true, total_tokens: 0 });
     const sent = JSON.parse(String(init?.body ?? '{}')) as { stream?: boolean };
     if (sent.stream) return sse();
     return Response.json({
