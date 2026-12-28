@@ -20,7 +20,7 @@ platform use cases (#267); law is one specialist capability.
 
 Shamwari is the built-in default workspace. After any required sign-in, open directly into Chat. People can start or resume a conversation without creating or selecting a project or workspace.
 
-A project is a coordinated workspace for a specific outcome the person is building. Shamwari is the project coordinator. Projects group related chats, tasks and artifacts, and can attach an isolated execution sandbox where needed. Opening or leaving a project changes the context inside Shamwari. It does not switch accounts or gate entry into Chat.
+A project is a coordinated workspace for a specific outcome the person is building. Shamwari is the project coordinator. Projects group related chats, tasks and artifacts. Shamwari has a default sandbox. Each project has its own isolated sandbox and is the place where that sandbox is managed. There is no separate sandbox to select or attach. Entering a project selects its sandbox context for new work without changing the signed-in account. Projects and the default workspace retain their own execution permissions and files. Opening or leaving a project changes the context inside Shamwari. It does not switch accounts or gate entry into Chat.
 
 Chat is where work begins. Tasks track work handed off from a chat and may belong to a project. Artifacts link back to the work that produced them. The top-level views show the same records across the companion and project context.
 
