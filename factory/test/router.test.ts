@@ -165,3 +165,20 @@ describe("per-person isolation: the workspace comes from the verified session on
     expect(r.headers.get("Referrer-Policy")).toBe("no-referrer");
   });
 });
+
+describe("sandbox Durable Object identity", () => {
+  it("preserves the default sandbox and separates users and projects", () => {
+    expect(workspaceName("a")).toBe("user:a");
+    const names = [
+      workspaceName("a"),
+      workspaceName("b"),
+      workspaceName("a", "p1"),
+      workspaceName("a", "p2"),
+      workspaceName("b", "p1"),
+      workspaceName("a:p1", "p2"),
+      workspaceName("a", "p1:p2"),
+    ];
+    expect(new Set(names).size).toBe(names.length);
+    expect(() => workspaceName("a", " ")).toThrow("Project ID must not be empty");
+  });
+});
