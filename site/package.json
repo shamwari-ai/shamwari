@@ -23,7 +23,9 @@
   },
   "dependencies": {
     "@astrojs/react": "^7.1.10",
-    "@bundu/ui": "1.9.0",
+    "@bundu/ui": "^2.0.0",
+    "@fontsource-variable/noto-sans": "6.0.1",
+    "@fontsource/noto-serif": "6.0.1",
     "@tailwindcss/vite": "^4.3.5",
     "@workos-inc/node": "^12.6.0",
     "astro": "^7.5.2",

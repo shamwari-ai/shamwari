@@ -9,6 +9,7 @@
 // Magic keys and magic words steer the failures the UI must handle:
 //   key  sk_shamwari_mock_ok        answers normally
 //   key  sk_shamwari_mock_402       -> 402        key  ..._429  -> 429 + Retry-After
+//   key  sk_shamwari_mock_limit     -> 429 with the used-up window and when it starts again
 //   key  sk_shamwari_mock_503       -> 503        key  ..._403  -> 403
 //   anything else not starting with sk_shamwari_  -> 401
 //   body.scope === 'personal'       -> 409 scope_requires_local_inference
@@ -136,6 +137,9 @@ export function createMock() {
     if (key.endsWith('_403')) return send(res, 403, { error: 'scope_not_permitted_for_key' });
     if (key.endsWith('_429'))
       return send(res, 429, { error: 'quota_exceeded', upgrade: 'https://platform.shamwari.ai/billing' }, { 'Retry-After': '30' });
+    // A signed-in person's used-up weekly limit, the shape gateway/src/index.ts gives.
+    if (key.endsWith('_limit'))
+      return send(res, 429, { error: 'quota_exceeded', plan: 'free', window: 'week', resets_at: '2027-01-03T22:00:00.000Z' }, { 'Retry-After': '86400' });
     if (key.endsWith('_503')) return send(res, 503, { error: 'auth_unavailable' }, { 'Retry-After': '5' });
 
     let raw = '';

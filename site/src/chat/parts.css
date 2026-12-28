@@ -1,0 +1,62 @@
+/* Shapes the chat uses in more than one place, written once. Each rule names every part that takes the shape; what is
+ * special about a part stays with it in chat.css, which comes later and wins. A new part joins a list here (owner,
+ * 2026-12-28: anything repeated moves to a reusable place). */
+
+/* A control that is only an icon: round, and never smaller than a finger needs. */
+.icon-btn,
+.bar-action,
+.bar-icon,
+.row-more,
+.chip-x,
+.send-round {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--ctl);
+  min-height: var(--ctl);
+}
+
+/* A row that opens or picks something, the whole width of its list. */
+.cite-more > summary,
+.cmd-list [role='option'],
+.project > summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--ctl);
+  padding-inline: var(--gap-floor);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+/* Things side by side that wrap when there is no room. */
+.row,
+.rating,
+.rate-reasons,
+.composer-bar,
+.attach-chip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap-floor);
+}
+
+/* Things under each other, the floor's gap between them. */
+.side-scroll > div,
+.side-date-group,
+[data-panel] > section,
+[role='tabpanel'],
+.skill-item,
+.skill-form,
+.skill-field,
+.skill-scope,
+.radio-group,
+.queue-extra,
+.sources,
+.attachments,
+.attach-list,
+.ask,
+.status-chips {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-floor);
+}

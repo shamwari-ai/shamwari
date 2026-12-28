@@ -1,4 +1,4 @@
-import type { Answer, AskError, ChatRequest, ChatResponse, Citation, FailureReason, Result } from './types';
+import type { Answer, AskError, ChatRequest, ChatResponse, Citation, FailureReason, Result, UsageLimit } from './types';
 
 export interface ClientConfig {
   /** e.g. https://api.shamwari.ai — no trailing slash needed. */
@@ -94,6 +94,8 @@ export function parseAnswer(body: unknown): Answer | null {
     degraded: meta.degraded === true,
     modelServed: str(meta.model_served),
     citations: parseCitations(meta.citations),
+    ...(typeof meta.memory_chars === 'number' ? { memoryChars: meta.memory_chars } : {}),
+    ...(meta.answered_without_own_information === true ? { withoutOwnInformation: true as const } : {}),
   };
 }
 
@@ -122,6 +124,13 @@ export function parseReasons(v: unknown): FailureReason[] {
   });
 }
 
+/** The used-up window a signed-in person's 429 names, or null when it is any other 429. */
+function parseLimit(o: Record<string, unknown>): UsageLimit | null {
+  const { window, resets_at: at } = o;
+  if (window !== 'seven_hours' && window !== 'week' && window !== 'month') return null;
+  return typeof at === 'string' && Number.isFinite(Date.parse(at)) ? { window, resetsAt: at } : null;
+}
+
 function classify(status: number, body: unknown, headers: Headers): Result<never> {
   const r = classifyKind(status, body, headers);
   if (r.ok) return r;
@@ -146,7 +155,10 @@ function classifyKind(status: number, body: unknown, headers: Headers): Result<n
   if (status === 401) return fail('unauthorized', 401);
   if (status === 402) return fail('payment_required', 402, { upgradeUrl: safeUrl(o.upgrade) });
   if (status === 403) return fail('forbidden_scope', 403);
-  if (status === 429) return fail('rate_limited', 429, { retryAfterSec, upgradeUrl: safeUrl(o.upgrade) });
+  if (status === 429) {
+    const limit = parseLimit(o);
+    return fail('rate_limited', 429, { retryAfterSec, upgradeUrl: safeUrl(o.upgrade), ...(limit ? { limit } : {}) });
+  }
   if (status === 400) return fail('bad_request', 400);
   if (status >= 500) return fail('unavailable', status, { retryAfterSec });
   return fail('unknown', status);

@@ -1,0 +1,10 @@
+{
+  "_comment": "How much Shamwari each global Mukoko plan includes, in model tokens (input plus output), per window. The plans are the ecosystem's own (free, plus, pro, custom); no tier is invented here. Chosen by the owner on 2026-12-28; change the numbers here and nowhere else. A full answer with sources is about 4,000 tokens. See docs/usage-limits.md.",
+  "plans": {
+    "free": { "seven_hours": 60000, "week": 240000, "month": 600000 },
+    "plus": { "seven_hours": 160000, "week": 640000, "month": 1600000 },
+    "pro": { "seven_hours": 400000, "week": 1800000, "month": 4800000 }
+  },
+  "_memory": "Which plans have their whole chat remembered, and the most of it, in tokens, before the older part is summarised. Everyone else has the last few messages. Chosen by the owner on 2026-12-28.",
+  "memory": { "plans": ["plus", "pro"], "tokens": 400000 }
+}

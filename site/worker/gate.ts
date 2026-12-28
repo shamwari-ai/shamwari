@@ -10,7 +10,7 @@ import { AUTH_LOGIN, clearSessionCookies, readCookies, SESSION_COOKIE, type Chec
  * PUBLIC is the whole list of what is served without a session, and nothing else is. Each entry
  * holds no app content and no messages:
  *  - the privacy statement (it has to be readable before someone agrees to sign in),
- *  - the web app manifest, the three install icons and the service worker (installability),
+ *  - the web app manifest, the four install icons and the service worker (installability),
  *  - the two icons the pages link to, and the stylesheets the privacy page is drawn with.
  * The app's HTML shell and its scripts are NOT here. test/worker/gate.test.ts fails if this list
  * changes without that test changing with it.
@@ -30,6 +30,7 @@ export const PUBLIC_EXACT: readonly string[] = [
   '/chat/icons/icon-192.png',
   '/chat/icons/icon-512.png',
   '/chat/icons/maskable-512.png',
+  '/chat/icons/apple-touch-icon.png',
 ];
 /** Build output stylesheets: /chat/_astro/<name>.<hash>.css and nothing else under /chat/_astro/ (scripts there are gated). */
 const PUBLIC_STYLESHEET = /^\/chat\/_astro\/[A-Za-z0-9._-]+\.css$/;
@@ -45,7 +46,7 @@ export const GATED_PREFIXES: readonly string[] = ['/chat/'];
 export const isGated = (pathname: string): boolean => GATED_PREFIXES.some((p) => pathname.startsWith(p));
 
 /** Build output, named by content hash: /chat/_astro/<name>.<hash>.<ext>. */
-const HASHED = /^\/chat\/_astro\/[A-Za-z0-9._-]+\.[A-Za-z0-9_-]{6,}\.(js|css)$/;
+const HASHED = /^\/chat\/_astro\/[A-Za-z0-9._-]+\.[A-Za-z0-9_-]{6,}\.(js|css|woff2)$/;
 
 const SHELL = new Set(['/chat/', '/chat/index.html']);
 

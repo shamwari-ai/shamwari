@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ask, openAccount, openChat, openChats, newChat } from './helpers';
+import { ask, openAccount, openChat, openPrivacy, openChats, newChat } from './helpers';
 
 const onlyOnce = (urls: string[], needle: string) => urls.filter((u) => u.includes(needle)).length;
 
@@ -113,7 +113,7 @@ test('the content security policy holds: no violations while chatting', async ({
   await openChat(page);
   await ask(page, 'Is everyone equal under the law?');
   await expect(page.locator('.cite').first()).toBeVisible();
-  await openAccount(page);
+  await openAccount(page, 'language');
   await page.getByRole('radio', { name: 'isiNdebele' }).check();
   expect(problems).toEqual([]);
 
@@ -198,9 +198,8 @@ test('deleting history while a question is in flight does not bring it back', as
   await openChat(page);
   await ask(page, 'slow answer please'); // held for 3 s by the mock
   await expect(page.locator('.pending')).toBeVisible();
-  await openAccount(page);
-  page.once('dialog', (d) => d.accept());
-  await page.getByRole('button', { name: 'Delete history' }).click();
+  await openPrivacy(page, 'delete-history');
+  await page.getByRole('button', { name: 'Delete everything' }).click();
   await expect(page.locator('#toast')).toContainText('History deleted');
   await page.waitForTimeout(4000); // longer than the held request
   await page.reload();
@@ -292,7 +291,6 @@ test('a brief 503 while the queue drains keeps the question queued and sends it 
 
 test('the install button is in Settings, survives a dismissed dialog, and goes when installed', async ({ page }) => {
   await openChat(page);
-  await expect(page.locator('#install')).toBeHidden();
   const offer = () =>
     page.evaluate(() => {
       const e = new Event('beforeinstallprompt', { cancelable: true }) as Event & { prompt: () => Promise<void> };
@@ -300,12 +298,12 @@ test('the install button is in Settings, survives a dismissed dialog, and goes w
       window.dispatchEvent(e);
     });
   await offer();
-  // It lives in Settings (not floating above the composer, not in the drawer's foot): open Settings to see it.
-  await expect(page.locator('#install')).toBeHidden();
-  await openAccount(page);
+  // It has a page in Settings (not floating above the composer, not in the drawer's foot).
+  await openAccount(page, 'install');
   await expect(page.locator('#install')).toBeVisible();
   await page.locator('#install').click(); // dialog dismissed: the event is spent
   await expect(page.locator('#install')).toBeHidden();
+  await expect(page.locator('#settings-page')).toContainText('Add to Home Screen'); // how to do it by hand, instead
   await offer(); // the browser offers again later
   await expect(page.locator('#install')).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new Event('appinstalled')));

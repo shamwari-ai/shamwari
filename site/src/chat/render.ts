@@ -56,7 +56,7 @@ export function renderSteps(a: Answer, s: Strings): HTMLElement {
   return h(
     'details',
     { class: 'steps', open: sourcesOnly },
-    h('summary', {}, glyph('list'), h('span', {}, s.howAnswered), h('span', { class: 'chev', 'aria-hidden': 'true' }, glyph('chevron-right'))),
+    h('summary', {}, glyph('list-ordered'), h('span', {}, s.howAnswered), h('span', { class: 'chev', 'aria-hidden': 'true' }, glyph('chevron-right'))),
     h(
       'ol',
       {},
@@ -180,15 +180,24 @@ function renderRating(m: StoredMessage, s: Strings, on: RateActions): HTMLElemen
   const down = toggle('rate-down', s.rateDown);
   const why = REASONS.map((r) => ({ r, el: toggle('', s.rateReasons[r]) }));
   const reasons = h('div', { class: 'rate-reasons', role: 'group', 'aria-label': s.rateWhy }, h('span', {}, s.rateWhy), ...why.map((w) => w.el));
+  // A tap is answered in words, not only by how the button looks; taking the rating back clears them.
+  const thanks = h('span', { class: 'rate-thanks', role: 'status' });
+  const choose = (el: HTMLElement, chosen: boolean) => {
+    el.setAttribute('aria-pressed', String(chosen));
+    el.querySelector('svg')?.remove();
+    const tick = chosen && glyph('check');
+    if (tick) el.prepend(tick);
+  };
   const sync = () => {
-    up.setAttribute('aria-pressed', String(m.rating?.vote === 'up'));
-    down.setAttribute('aria-pressed', String(m.rating?.vote === 'down'));
-    for (const { r, el } of why) el.setAttribute('aria-pressed', String(m.rating?.reason === r));
+    choose(up, m.rating?.vote === 'up');
+    choose(down, m.rating?.vote === 'down');
+    for (const { r, el } of why) choose(el, m.rating?.reason === r);
     reasons.hidden = m.rating?.vote !== 'down';
   };
   const vote = (v: Rating) => () => {
     on.vote(m.rating?.vote === v ? undefined : v);
     sync();
+    thanks.textContent = m.rating ? s.rateThanks : '';
   };
   up.addEventListener('click', vote('up'));
   down.addEventListener('click', vote('down'));
@@ -199,7 +208,7 @@ function renderRating(m: StoredMessage, s: Strings, on: RateActions): HTMLElemen
     });
   }
   sync();
-  return h('div', { class: 'rating', role: 'group', 'aria-label': s.rateLabel }, up, down, reasons);
+  return h('div', { class: 'rating', role: 'group', 'aria-label': s.rateLabel }, up, down, thanks, reasons);
 }
 
 export function renderAnswer(
@@ -210,7 +219,7 @@ export function renderAnswer(
   onSave?: () => void,
   onRate?: RateActions,
 ): HTMLElement {
-  const save = onSave ? action('save-answer', 'clipboard', s.saveAnswer) : null;
+  const save = onSave ? action('save-answer', 'bookmark', s.saveAnswer) : null;
   save?.addEventListener('click', onSave!);
   // Copy: the answer's own words, to the clipboard. Where the browser has no clipboard the button is simply not offered.
   const words = plainText(a.text);
@@ -235,7 +244,7 @@ export function renderAnswer(
   });
   // Share: the answer and where it came from, through the phone's own share sheet (WhatsApp and the like). Only offered where the
   // browser can share.
-  const share = typeof navigator.share === 'function' ? action('share-answer', 'upload', s.shareAnswer) : null;
+  const share = typeof navigator.share === 'function' ? action('share-answer', 'share-up', s.shareAnswer) : null;
   share?.addEventListener('click', () => {
     const from = a.citations.map((c) => (c.heading ? `${c.heading}, ${c.title}` : c.title)).join('\n');
     const text = [words, from, `${location.origin}/chat/`].filter(Boolean).join('\n\n');
@@ -313,16 +322,16 @@ export function renderUser(m: StoredMessage, s: Strings, queue?: QueueActions, f
  * count as a new addition to the aria-live log and the screen reader would read
  * the person's own question out again, in the middle of the answer.
  */
-export function setMessageReceipt(el: HTMLElement, emoji: string, label: string): void {
+export function setMessageReceipt(el: HTMLElement, icon: string, label: string): void {
   if (el.querySelector('.message-receipt')?.getAttribute('title') === label) return;
   el.querySelector('.message-receipt')?.remove();
-  el.append(h('span', { class: 'message-receipt', title: label }, h('span', { 'aria-hidden': 'true' }, emoji), h('span', { class: 'sr-only' }, label)));
+  el.append(h('span', { class: 'message-receipt', title: label }, glyph(icon), h('span', { class: 'sr-only' }, label)));
 }
 
 export function updateUser(el: HTMLElement, m: StoredMessage, s: Strings, queue?: QueueActions, answered = false): void {
   el.querySelector('.queue-extra')?.remove();
   el.querySelector('.message-receipt')?.remove();
-  const receipt = answered ? ['✅', s.receiptAnswered] : m.status === 'failed' ? ['⚠️', s.receiptFailed] : m.status === 'queued' ? ['🕒', s.receiptQueued] : m.status === 'local' ? ['📌', s.receiptLocal] : m.status === 'sent' ? ['⏳', s.receiptProcessing] : null;
+  const receipt = answered ? ['check', s.receiptAnswered] : m.status === 'failed' ? ['alert-circle', s.receiptFailed] : m.status === 'queued' ? ['clock', s.receiptQueued] : m.status === 'local' ? ['smartphone', s.receiptLocal] : m.status === 'sent' ? ['loader', s.receiptProcessing] : null;
   if (receipt) setMessageReceipt(el, receipt[0], receipt[1]);
   el.classList.toggle('queued', m.status === 'queued' || m.status === 'local');
   if (m.status === 'local') {
@@ -442,6 +451,15 @@ export function renderWhy(reasons: FailureReason[] | undefined, requestId: strin
   );
 }
 
+/**
+ * When a limit starts again, on the reader's own clock: the day is always named, since it may be weeks off. Written the way
+ * their device writes the app's language ("Mon 4 Jan, 00:00" in Harare), not the way that language's largest country does.
+ */
+export function resetTime(iso: string, lang: string): string {
+  const own = navigator.languages?.find((l) => l.split('-')[0] === lang);
+  return new Date(iso).toLocaleString(own ?? (lang || 'en'), { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+}
+
 export function renderError(
   id: string,
   e: NonNullable<StoredMessage['error']>,
@@ -456,11 +474,13 @@ export function renderError(
       'div',
       { role: 'alert' },
       h('p', { class: 'who' }, s.shamwari),
-      h('p', { class: 'text' }, s.errors[e.kind as keyof Strings['errors']] ?? s.errors.unknown),
-      e.retryAfterSec ? h('p', { class: 'note' }, `${s.retryIn} ${e.retryAfterSec} ${s.seconds}.`) : null,
+      h('p', { class: 'text' }, e.limit ? s.limitUsed[e.limit.window] : (s.errors[e.kind as keyof Strings['errors']] ?? s.errors.unknown)),
+      e.limit ? h('p', { class: 'note' }, `${s.limitResets}: ${resetTime(e.limit.resetsAt, document.documentElement.lang)}. ${s.limitKept}`) : null,
+      e.retryAfterSec && !e.limit ? h('p', { class: 'note' }, `${s.retryIn} ${e.retryAfterSec} ${s.seconds}.`) : null,
       renderWhy(e.reasons, e.requestId, s),
     ),
   );
+  if (e.limit) el.append(h('a', { class: 'btn', href: '#profile/usage' }, s.limitSee));
   if (e.upgradeUrl && (e.kind === 'payment_required' || e.kind === 'rate_limited')) {
     el.append(h('a', { class: 'btn', href: e.upgradeUrl, target: '_blank', rel: 'noopener noreferrer' }, s.upgrade));
   }

@@ -17,7 +17,7 @@ const PUBLIC = /^\/chat\/(disclaimer\/?|manifest\.webmanifest|sw\.js|icons\/[\w.
 // A STAND-IN for the chat session Worker (docs/chat-signin.md), which is a design,
 // not code. It speaks only the three calls the page makes and keeps its state in
 // memory; the tests steer it through POST /__stub/auth and read it back with GET.
-const stub = { session: false, tokens: [], tokenCalls: 0, logoutCalls: 0, tokenStatus: null, tokenDelayMs: 0, logoutDelayMs: 0 };
+const stub = { session: false, tokens: [], tokenCalls: 0, logoutCalls: 0, tokenStatus: null, tokenDelayMs: 0, logoutDelayMs: 0, person: null, devices: [], devicesStatus: null };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const json = (res, status, body, headers = {}) => {
   res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers });
@@ -28,7 +28,7 @@ async function stubRoute(req, res, path) {
     if (req.method === 'POST') {
       let raw = '';
       for await (const c of req) raw += c;
-      Object.assign(stub, { tokenCalls: 0, logoutCalls: 0, tokenStatus: null, tokens: [], session: false, tokenDelayMs: 0, logoutDelayMs: 0 }, JSON.parse(raw || '{}'));
+      Object.assign(stub, { tokenCalls: 0, logoutCalls: 0, tokenStatus: null, tokens: [], session: false, tokenDelayMs: 0, logoutDelayMs: 0, person: null, devices: [], devicesStatus: null }, JSON.parse(raw || '{}'));
     }
     return json(res, 200, { tokenCalls: stub.tokenCalls, logoutCalls: stub.logoutCalls, session: stub.session });
   }
@@ -46,6 +46,22 @@ async function stubRoute(req, res, path) {
     if (!stub.session) return json(res, 401, { error: 'no_session' });
     const token = stub.tokens.length ? stub.tokens.shift() : `eyJhbGciOiJSUzI1NiJ9.valid-${stub.tokenCalls}.sig`;
     return json(res, 200, { access_token: token, expires_at: Math.floor(Date.now() / 1000) + 300 });
+  }
+  if (path === '/auth/me') {
+    if (!stub.session) return json(res, 401, { error: 'signed_out' });
+    return stub.person ? json(res, 200, stub.person) : json(res, 503, { error: 'unavailable' });
+  }
+  if (path === '/auth/devices') {
+    if (!stub.session) return json(res, 401, { error: 'signed_out' });
+    if (stub.devicesStatus) return json(res, stub.devicesStatus, { error: 'unavailable' });
+    if (req.method !== 'POST') return json(res, 200, { devices: stub.devices });
+    let raw = '';
+    for await (const c of req) raw += c;
+    const { end } = JSON.parse(raw);
+    if (!stub.devices.some((d) => d.id === end)) return json(res, 404, { error: 'unknown_device' });
+    stub.devices = stub.devices.filter((d) => d.id !== end);
+    res.writeHead(204);
+    return res.end();
   }
   if (path === '/auth/logout' && req.method === 'POST') {
     stub.logoutCalls += 1;

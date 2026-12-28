@@ -10,6 +10,8 @@ const config = JSON.parse(
     .replace(/,(\s*[}\]])/g, '$1'),
 ) as {
   vars: Record<string, string>;
+  durable_objects?: { bindings: { name: string; class_name: string }[] };
+  migrations?: { tag: string; new_sqlite_classes?: string[] }[];
   routes?: { pattern: string; custom_domain?: boolean }[];
   analytics_engine_datasets?: { binding: string; dataset: string }[];
   services?: { binding: string; service: string; props?: Record<string, unknown> }[];
@@ -38,6 +40,11 @@ describe('wrangler.jsonc production vars', () => {
     }
   });
 
+  it('binds the per-person usage counter, on SQLite storage', () => {
+    expect(config.durable_objects?.bindings).toContainEqual({ name: 'PERSON_USAGE', class_name: 'PersonUsage' });
+    expect(config.migrations?.flatMap((m) => m.new_sqlite_classes ?? [])).toContain('PersonUsage');
+  });
+
   it('keeps Mind off and Core on https', () => {
     expect(v.MIND_AVAILABLE).toBe('false');
     expect(v.CORE_URL).toMatch(/^https:\/\//);
@@ -61,7 +68,7 @@ describe('wrangler.jsonc production vars', () => {
 });
 
 describe('the Servers API binding', () => {
-  it('names this gateway, which is all that lets the sink queue write without a key', () => {
+  it('names this gateway, which is all that lets it call without a key', () => {
     expect(config.services).toContainEqual({
       binding: 'SERVERS_API',
       service: 'nyuchi-servers-api-edge',

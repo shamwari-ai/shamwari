@@ -56,9 +56,23 @@ export const WANTED = [
   '--raised',
   '--popover',
   '--surface-muted',
+  // The shared profile card and settings groups (@bundu/ui styles/pattern/mzizi-profile.css, loaded with Settings).
+  '--font-family-serif',
+  '--radius-unit',
+  '--mineral-cobalt-light',
+  '--mineral-tanzanite-light',
+  '--mineral-malachite-light',
+  '--mineral-gold-light',
+  '--mineral-terracotta-light',
+  '--mineral-sodalite-light',
+  '--mineral-copper-light',
 ];
 /** The Bundu floor (density.css): sizes, never colours. */
 export const FLOOR = [
+  '--fs-h1',
+  '--fs-h2',
+  '--fs-h4',
+  '--fs-body-lg',
   '--fs-body',
   '--fs-small',
   '--fs-caption',
@@ -69,6 +83,8 @@ export const FLOOR = [
   '--leading-floor',
   '--control-floor',
   '--size-control-sm',
+  '--space-card-dense',
+  '--space-control-gap',
 ];
 
 const require = createRequire(import.meta.url);
@@ -123,6 +139,9 @@ export function generate() {
     dark = new Map();
     for (const n of light.keys()) {
       const v = brandLight.get(n) ?? darkAll.get(n);
+      // Mzizi's dark label is near black, chosen for its own light-blue primary. The overlay swaps in sodalite, where near
+      // black is only 3.4:1, so the label stays white in the dark too (5.1:1).
+      if (n === '--primary-foreground') continue;
       if (v !== undefined && v !== light.get(n)) dark.set(n, v);
     }
     const more = [...dark.values()].flatMap((v) => [...v.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) => m[1])).filter((n) => !light.has(n));

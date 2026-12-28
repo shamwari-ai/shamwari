@@ -1,0 +1,292 @@
+---
+// The Profile and Settings pages, and a page for each thing they list. This is not a page of its own: it is a piece of the chat
+// page that src/chat/pages.ts fetches when one of them is first opened (and keeps for offline use), so none of it is in the first
+// load. The card, tabs, groups and rows are Mzizi's own (N13 identity), the ones every Mukoko app shows; `t:key` is explained in
+// Translated.astro. Each `data-page` is one address after the # (docs/chat-app.md). A control appears here only when Shamwari can
+// really do it.
+import ProfileCard from '@bundu/ui/app/ProfileCard.astro';
+import ProfileTabs from '@bundu/ui/app/ProfileTabs.astro';
+import SettingsGroup from '@bundu/ui/app/SettingsGroup.astro';
+import SettingsRow from '@bundu/ui/app/SettingsRow.astro';
+import Icon from '@bundu/ui/Icon.astro';
+import Translated from '../../../components/Translated.astro';
+import { authModeOf } from '../../../../src/chat/auth-mode';
+import { LANGUAGES } from '../../../../src/chat/strings';
+
+export const partial = true;
+
+// With a developer key there is no Mukoko account, so there is no person, no plan and no list of devices to show.
+const mukoko = authModeOf(import.meta.env.PUBLIC_CHAT_AUTH) === 'mukoko';
+
+const profileTabs = [
+  { label: 't:tabYou', href: '#profile' },
+  ...(mukoko ? [{ label: 't:tabUsage', href: '#profile/usage' }] : []),
+  { label: 't:tabApps', href: '#profile/apps' },
+];
+const settingsTabs = [
+  { label: 't:tabGeneral', href: '#settings' },
+  { label: 't:tabPrivacy', href: '#settings/privacy' },
+  ...(mukoko ? [{ label: 't:tabDevices', href: '#settings/devices' }] : []),
+];
+/** A page a row opened, with the way back to its tab. */
+const from = (title: string, back: { label: string; href: string }, description?: string) => ({
+  title: `t:${title}`,
+  description: description && `t:${description}`,
+  backHref: back.href,
+  backLabel: back.label,
+});
+const [you] = profileTabs;
+const [general, privacy] = settingsTabs;
+const apps = [
+  { label: 'Mukoko News', line: 'appNews', icon: 'newspaper', href: 'https://news.mukoko.com' },
+  { label: 'Mukoko Weather', line: 'appWeather', icon: 'cloud-sun', href: 'https://weather.mukoko.com' },
+  { label: 'Mukoko Events', line: 'appEvents', icon: 'calendar', href: 'https://events.mukoko.com' },
+  { label: 'Mukoko Kweli', line: 'appKweli', icon: 'shield-check', href: 'https://kweli.mukoko.com' },
+  { label: 'Mukoko Lingo', line: 'appLingo', icon: 'book-open', href: 'https://lingo.mukoko.com' },
+  { label: 'BushTrade', line: 'appBushtrade', icon: 'package', href: 'https://www.bushtrade.co.zw' },
+] as const;
+const themes = [
+  { value: 'light', label: 't:light' },
+  { value: 'dark', label: 't:dark' },
+  { value: 'device', label: 't:device' },
+];
+---
+
+<Translated>
+  <div data-into="profile">
+    <div data-slot="mzizi-profile-page-layout" data-look="profile">
+      <ProfileCard switchHref="#settings" switchLabel="t:settings" />
+      <div data-page="profile">
+        <ProfileTabs label="t:profile" tabs={profileTabs} current={you.href}>
+          {
+            mukoko && (
+              <SettingsGroup title="t:account" rows>
+                <SettingsRow label="t:yourDetails" description="t:yourDetailsLine" icon="user" href="#profile/details" />
+              </SettingsGroup>
+            )
+          }
+          <SettingsGroup title="t:settingsData" rows>
+            <SettingsRow label="t:chats" description="0" icon="message" href="#chat" />
+            <SettingsRow label="t:projects" description="0" icon="folder" href="#projects" />
+            <SettingsRow label="t:artifacts" description="0" icon="files" href="#artifacts" />
+          </SettingsGroup>
+        </ProfileTabs>
+      </div>
+      {
+        mukoko && (
+          <div data-page="profile/details">
+            <ProfileTabs label="t:profile" tabs={profileTabs} current={you.href} section={from('yourDetails', you, 'yourDetailsHelp')}>
+              <SettingsGroup title="t:yourDetails" hideTitle rows>
+                <SettingsRow label="t:name"><span data-fill="name" /></SettingsRow>
+                <SettingsRow label="t:email"><span data-fill="email" /></SettingsRow>
+              </SettingsGroup>
+            </ProfileTabs>
+          </div>
+        )
+      }
+      {
+        mukoko && (
+          <div data-page="profile/usage">
+            <ProfileTabs label="t:profile" tabs={profileTabs} current="#profile/usage">
+              {/* Drawn by usage.ts each time it is shown. */}
+              <div id="usage" />
+            </ProfileTabs>
+          </div>
+        )
+      }
+      <div data-page="profile/apps">
+        <ProfileTabs label="t:profile" tabs={profileTabs} current="#profile/apps">
+          <SettingsGroup title="t:mukokoApps" rows>
+            {apps.map((a) => <SettingsRow label={a.label} description={`t:${a.line}`} icon={a.icon} href={a.href} />)}
+          </SettingsGroup>
+        </ProfileTabs>
+      </div>
+    </div>
+  </div>
+
+  <div data-into="settings">
+    <div data-slot="mzizi-profile-page-layout" data-look="profile">
+      <ProfileCard view="settings" title="t:settings" switchHref="#profile" switchLabel="t:profile" />
+      <div data-page="settings">
+        <ProfileTabs label="t:settings" tabs={settingsTabs} current={general.href}>
+          <SettingsGroup title="t:look" rows>
+            <SettingsRow label="t:theme" description="t:device" icon="palette" href="#settings/theme" />
+            <SettingsRow label="t:language" description="English" icon="languages" href="#settings/language" />
+          </SettingsGroup>
+          <SettingsGroup title="t:settingsConnection" rows>
+            <SettingsRow label="t:offlineMode" description="t:offlineModeOff" icon="wifi-off" href="#settings/offline" />
+          </SettingsGroup>
+          <SettingsGroup title="t:thisApp" rows>
+            <SettingsRow label="t:install" description="t:installLine" icon="smartphone" href="#settings/install" />
+            <SettingsRow label="t:versionTitle" description="…" icon="refresh" href="#settings/version" />
+            <SettingsRow label="t:useApi" icon="code" href="https://platform.nyuchi.com" />
+          </SettingsGroup>
+          <SettingsGroup title="t:account" rows>
+            <SettingsRow label={mukoko ? 't:signOut' : 't:authDevClear'} icon="log-out" tone="danger" href="#settings/sign-out" />
+          </SettingsGroup>
+        </ProfileTabs>
+      </div>
+      <div data-page="settings/theme">
+        <ProfileTabs label="t:settings" tabs={settingsTabs} current={general.href} section={from('theme', general, 'themeHelp')}>
+          <SettingsGroup title="t:theme" hideTitle rows>
+            <div role="radiogroup" aria-label="t:theme" data-slot="theme-choice" id="theme">
+              {
+                themes.map((t) => (
+                  <label data-slot="theme-choice-option">
+                    <input type="radio" name="theme" value={t.value} />
+                    <span aria-hidden="true" data-slot="theme-choice-preview">
+                      {t.value !== 'dark' && <span data-theme-preview="light" />}
+                      {t.value !== 'light' && <span data-theme-preview="dark" />}
+                    </span>
+                    <span data-slot="theme-choice-label">{t.label}</span>
+                  </label>
+                ))
+              }
+            </div>
+          </SettingsGroup>
+        </ProfileTabs>
+      </div>
+      <div data-page="settings/language">
+        <ProfileTabs label="t:settings" tabs={settingsTabs} current={general.href} section={from('language', general, 'languageHelp')}>
+          <SettingsGroup title="t:language" hideTitle>
+            <div class="page-stack">
+              <div id="lang" class="radio-group" role="radiogroup" aria-label="t:language" aria-describedby="review">
+                {
+                  Object.entries(LANGUAGES).map(([code, { label }]) => (
+                    <label class="radio-row" lang={code}>
+                      <input type="radio" name="lang" value={code} />
+                      <span>{label}</span>
+                    </label>
+                  ))
+                }
+              </div>
+              <p id="review" class="notice" data-review-note hidden>t:reviewNote</p>
+            </div>
+          </SettingsGroup>
+        </ProfileTabs>
+      </div>
+      <div data-page="settings/offline">
+        <ProfileTabs label="t:settings" tabs={settingsTabs} current={general.href} section={from('offlineMode', general, 'offlineModeHelp')}>
+          <SettingsGroup title="t:offlineMode" hideTitle>
+            <div class="page-stack">
+              <button type="button" id="offline-mode" role="switch" aria-checked="false" class="btn offline-switch">
+                <span>t:offlineMode</span>
+                <span class="offline-state" aria-hidden="true">t:offlineModeOff</span>
+              </button>
+            </div>
+          </SettingsGroup>
+        </ProfileTabs>
+      </div>
+      <div data-page="settings/install">
+        <ProfileTabs label="t:settings" tabs={settingsTabs} current={general.href} section={from('install', general, 'installHelp')}>
+          <SettingsGroup title="t:install" hideTitle>
+            <div class="page-stack">
+              <p data-install="done" hidden>t:installed</p>
+              <button type="button" id="install" class="btn primary" hidden>t:install</button>
+              <p data-install="how">t:installIphone</p>
+              <p data-install="how">t:installOther</p>
+            </div>
+          </SettingsGroup>
+        </ProfileTabs>
+      </div>
+      <div data-page="settings/version">
+        <ProfileTabs label="t:settings" tabs={settingsTabs} current={general.href} section={from('versionTitle', general, 'versionHelp')}>
+          <SettingsGroup title="t:versionTitle" hideTitle>
+            <div class="page-stack">
+              <p class="version-line" hidden><span>t:version</span> <span data-current-version></span></p>
+              {/* Shown once the service worker is registered (main.ts); without one there is nothing to update. */}
+              <button type="button" id="check-update" class="btn" hidden>t:checkUpdates</button>
+              <p class="note" role="status" id="update-status"></p>
+            </div>
+          </SettingsGroup>
+        </ProfileTabs>
+      </div>
+      <div data-page="settings/sign-out">
+        <ProfileTabs
+          label="t:settings"
+          tabs={settingsTabs}
+          current={general.href}
+          section={mukoko ? from('signOutTitle', general, 'signOutKept') : from('authDevClear', general, 'keyHelp')}
+        >
+          <SettingsGroup title={mukoko ? 't:signOut' : 't:authDevClear'} hideTitle>
+            <div class="page-stack">
+              {
+                mukoko && (
+                  <>
+                    <label class="check-row">
+                      <input type="checkbox" id="signout-delete" />
+                      <span>t:signOutAlsoDelete</span>
+                    </label>
+                    <p class="note">t:signOutNotEncrypted</p>
+                  </>
+                )
+              }
+              <button type="button" id="signout-confirm" class="btn primary">{mukoko ? 't:signOut' : 't:authDevClear'}</button>
+            </div>
+          </SettingsGroup>
+        </ProfileTabs>
+      </div>
+      <div data-page="settings/privacy">
+        <ProfileTabs label="t:settings" tabs={settingsTabs} current={privacy.href}>
+          <SettingsGroup title="t:yourChats" description="t:savedHere" rows>
+            <SettingsRow label="t:saveChats" description="t:saveChatsLine" icon="download" href="#settings/save-chats" />
+            <SettingsRow label="t:deleteHistory" description="t:deleteLine" icon="trash" tone="danger" href="#settings/delete-history" />
+          </SettingsGroup>
+          <SettingsGroup title="t:about" rows>
+            <SettingsRow label="t:kept" description="t:keptLine" icon="shield-check" href="#settings/kept" />
+            <SettingsRow label="t:disclaimerLink" icon="info" href="/chat/disclaimer/" />
+          </SettingsGroup>
+        </ProfileTabs>
+      </div>
+      <div data-page="settings/save-chats">
+        <ProfileTabs label="t:settings" tabs={settingsTabs} current={privacy.href} section={from('saveChats', privacy, 'saveChatsHelp')}>
+          <SettingsGroup title="t:saveChats" hideTitle>
+            <div class="page-stack">
+              <p data-fill="chats-here"></p>
+              <button type="button" id="save-chats" class="btn primary">t:saveChatsNow</button>
+            </div>
+          </SettingsGroup>
+        </ProfileTabs>
+      </div>
+      <div data-page="settings/delete-history">
+        <ProfileTabs label="t:settings" tabs={settingsTabs} current={privacy.href} section={from('deleteHistory', privacy, 'deleteHelp')}>
+          <SettingsGroup title="t:deleteHistory" hideTitle>
+            <div class="page-stack">
+              <p data-fill="chats-here"></p>
+              <button type="button" id="delete-history" class="btn danger">t:deleteNow</button>
+            </div>
+          </SettingsGroup>
+        </ProfileTabs>
+      </div>
+      <div data-page="settings/kept">
+        <ProfileTabs label="t:settings" tabs={settingsTabs} current={privacy.href} section={from('kept', privacy)}>
+          <SettingsGroup title="t:kept" hideTitle>
+            <div class="page-stack">
+              <p>t:storedHere</p>
+              <p>t:privacyDetail</p>
+              <p>t:countsDetail</p>
+            </div>
+          </SettingsGroup>
+        </ProfileTabs>
+      </div>
+      {
+        mukoko && (
+          <div data-page="settings/devices">
+            <ProfileTabs label="t:settings" tabs={settingsTabs} current="#settings/devices">
+              <SettingsGroup title="t:devices" description="t:devicesHelp" rows>
+                <div id="devices" />
+                <div class="page-stack page-pad" id="devices-note" hidden>
+                  <p role="status"></p>
+                  <button type="button" id="devices-retry" class="btn">t:retry</button>
+                </div>
+              </SettingsGroup>
+            </ProfileTabs>
+          </div>
+        )
+      }
+    </div>
+  </div>
+  {/* One signed-in device, copied for each. */}
+  <template id="device-phone"><SettingsRow label="-" description="-" icon="smartphone"><button type="button" class="btn">t:signOut</button></SettingsRow></template>
+  <template id="device-desktop"><SettingsRow label="-" description="-" icon="monitor"><button type="button" class="btn">t:signOut</button></SettingsRow></template>
+</Translated>

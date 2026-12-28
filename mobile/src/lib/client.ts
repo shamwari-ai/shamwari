@@ -92,6 +92,8 @@ export function parseAnswer(body: unknown): Answer | null {
     degraded: meta.degraded === true,
     modelServed: str(meta.model_served),
     citations: parseCitations(meta.citations),
+    ...(typeof meta.memory_chars === 'number' ? { memoryChars: meta.memory_chars } : {}),
+    ...(meta.answered_without_own_information === true ? { withoutOwnInformation: true as const } : {}),
   };
 }
 

@@ -29,6 +29,12 @@ export const MAX_MESSAGE_CHARS = 8_000;
 /** Characters of the question sent to the embedding model. */
 export const MAX_EMBEDDING_CHARS = 2_000;
 
+/** How much of a conversation is kept. */
+export interface Window {
+  messages: number;
+  chars: number;
+}
+
 export type BoundResult =
   | { ok: true; messages: Message[] }
   | { ok: false; error: 'message_too_large'; max: number };
@@ -47,9 +53,12 @@ const isMessage = (m: unknown): m is Message =>
 
 /**
  * Keep system messages and the latest user turn; drop oldest other turns until
- * the window fits MAX_MESSAGES and MAX_HISTORY_CHARS.
+ * the window fits. The short window is everyone's; memory.ts has the long one.
  */
-export function boundMessages(raw: unknown): BoundResult | { ok: false; error: 'messages_required' } {
+export function boundMessages(
+  raw: unknown,
+  max: Window = { messages: MAX_MESSAGES, chars: MAX_HISTORY_CHARS },
+): BoundResult | { ok: false; error: 'messages_required' } {
   if (!Array.isArray(raw) || raw.length === 0) return { ok: false, error: 'messages_required' };
   const messages = raw.filter(isMessage);
   if (messages.length === 0) return { ok: false, error: 'messages_required' };
@@ -65,7 +74,7 @@ export function boundMessages(raw: unknown): BoundResult | { ok: false; error: '
 
   let kept = rest.slice();
   const fits = (window: Message[]) =>
-    systems.length + window.length <= MAX_MESSAGES && charsOf([...systems, ...window]) <= MAX_HISTORY_CHARS;
+    systems.length + window.length <= max.messages && charsOf([...systems, ...window]) <= max.chars;
 
   while (kept.length > 1 && !fits(kept)) {
     // Drop the oldest non-latest-user turn. Never drop the latest user message.

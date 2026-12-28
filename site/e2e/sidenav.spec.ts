@@ -106,23 +106,26 @@ test('the rows meet the 49px floor and are keyboard reachable in order', async (
   await expect(nav(page).getByRole('button', { name: 'Artifacts' })).toBeFocused();
 });
 
-test('mobile drawer reveals 60% behind the page, with distinct open and close controls and Mzizi icons', async ({ page }) => {
+test('mobile drawer reveals 85% behind the page, with the same toggle, footer actions and Mzizi icons', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 720 });
   await page.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'light' });
   await openChat(page);
   const opener = page.locator('.menu-btn');
-  const closer = page.locator('.side-close');
   const main = page.locator('[data-slot="app-main"]');
   const drawer = page.locator('#chat-sidebar');
   await expect(opener.locator('svg')).toHaveAttribute('data-icon', 'panel-left');
-  await expect(closer).not.toBeVisible();
+  await expect(opener).toHaveAccessibleName('Open chats');
   expect((await opener.boundingBox())!.y).toBeLessThan(100);
   await openChats(page);
-  await expect.poll(async () => Math.round((await main.boundingBox())!.x)).toBe(192);
-  expect(Math.round((await drawer.boundingBox())!.width)).toBe(192);
-  await expect(closer.locator('svg')).toHaveAttribute('data-icon', 'close');
-  expect((await closer.boundingBox())!.y).toBeGreaterThan(600);
-  expect((await closer.boundingBox())!.x).toBeLessThan(45);
+  await expect.poll(async () => Math.round((await main.boundingBox())!.x)).toBe(261);
+  expect(Math.round((await drawer.boundingBox())!.width)).toBe(261);
+  await expect(opener).toHaveAccessibleName('Close chats');
+  expect((await opener.boundingBox())!.y).toBeLessThan(100);
+  expect((await opener.boundingBox())!.x + (await opener.boundingBox())!.width).toBeLessThanOrEqual(320);
+  await expect(drawer.locator('#side-search svg')).toHaveAttribute('data-icon', 'search');
+  await expect(drawer.locator('#side-filter-wrap')).toBeHidden();
+  await expect(drawer.locator('.side-foot #open-settings .avatar')).toBeVisible();
+  await expect(drawer.locator('.side-foot #side-new')).toBeVisible();
   await expect(drawer).toHaveCSS('opacity', '1');
   expect(await drawer.evaluate(el => getComputedStyle(el).transitionProperty)).toContain('opacity');
   for (const theme of ['light', 'dark'] as const) {
@@ -140,13 +143,13 @@ test('mobile drawer reveals 60% behind the page, with distinct open and close co
     });
     expect(sizes.text).toBe(sizes.body);
     expect(sizes.text).toBeGreaterThanOrEqual(17);
-    expect(sizes.icon).toBeCloseTo(sizes.text);
+    expect(sizes.icon, 'the size beside words, from the icon scale').toBe(20);
     expect(sizes.stroke).toBe(sizes.color);
   }
   expect(await drawer.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
-  await closer.click();
+  await opener.click();
   await expect.poll(async () => Math.round((await main.boundingBox())!.x)).toBe(0);
-  await expect(closer).not.toBeVisible();
+  await expect(opener).toHaveAccessibleName('Open chats');
   await expect(opener).toBeVisible();
 });
 
@@ -157,8 +160,8 @@ test('reduced motion skips the reveal animation', async ({ page }) => {
   await openChats(page);
   const drawer = page.locator('#chat-sidebar');
   await expect(drawer).toHaveCSS('transition-duration', '0s');
-  expect(Math.round((await drawer.boundingBox())!.width)).toBe(234);
-  await page.locator('.side-close').click();
+  expect(Math.round((await drawer.boundingBox())!.width)).toBe(331);
+  await page.locator('.menu-btn').click();
   await expect(drawer).not.toBeVisible();
 });
 

@@ -52,7 +52,7 @@ for (const scheme of ['light', 'dark'] as const) {
       expect(projects.bg, 'no fill at rest').toBe('rgba(0, 0, 0, 0)');
       expect(projects.border, 'no border at rest').toBe(0);
       expect(projects.shadow).toBe('none');
-      expect(projects.size, 'the Mzizi body label is 15px').toBe(15);
+      expect(projects.size, 'a row is named at 16px').toBe(16);
       expect(projects.weight, 'regular weight at rest').toBeLessThanOrEqual(400);
       const chat = page.locator('button.side-row[data-section="chat"]');
       await expect(chat).toHaveAttribute('aria-current', 'page');
@@ -63,13 +63,9 @@ for (const scheme of ['light', 'dark'] as const) {
       expect((await style('button.side-row[data-section="projects"]')).bg).not.toBe('rgba(0, 0, 0, 0)');
     });
 
-    test(`the account row is the only thing in the foot; the links inside Settings are text only (${scheme})`, async ({ page }) => {
+    test(`the account row is the only thing in the foot (${scheme})`, async ({ page }) => {
       await openChat(page);
       expect((await rows(page, '.side-foot > .side-nav > #open-settings')).map((r) => r.text)).toEqual(['Settings']);
-      await page.locator('#open-settings').click();
-      const links = await rows(page, '.settings-dialog a.side-row');
-      expect(links.map((r) => r.text.replace(/\(opens in a new tab\)/, '').trim())).toEqual(['Disclaimer and privacy', 'Use the API']);
-      for (const r of links) expect(r.svgs, `${r.text} has no icon`).toBe(0);
     });
   });
 }
@@ -167,14 +163,15 @@ test('hierarchy: New chat is a plain row, the round send button is the one fille
   await page.locator('#q').fill('hello');
   await expect(page.locator('#send')).toBeEnabled();
   expect(await bg('#send'), 'Send fills in once there is text').not.toBe(muted);
-  expect(await page.locator('#send').evaluate((el) => getComputedStyle(el).borderTopLeftRadius), 'a round button').toBe('50%');
+  expect(await page.locator('#send').evaluate((el) => Number.parseFloat(getComputedStyle(el).borderTopLeftRadius) * 2 >= el.getBoundingClientRect().width), 'a round button').toBe(true);
 });
 
 test('clutter is gone: the version line is in Settings (not the drawer foot) and Install is in Settings (not above the composer)', async ({ page }) => {
   await openChat(page);
   await expect(page.locator('.side-foot > .version-line')).toHaveCount(0);
-  await expect(page.locator('#settings-dialog .version-line')).toHaveCount(1);
-  await expect(page.locator('#settings-dialog #install')).toHaveCount(1);
+  await page.locator('#open-settings').click();
+  await expect(page.locator('#settings-page .version-line')).toHaveCount(1);
+  await expect(page.locator('#settings-page #install')).toHaveCount(1);
   await expect(page.locator('.thread #install, #empty #install')).toHaveCount(0);
   await expect(page.locator('p.install')).toHaveCount(0);
 });

@@ -28,6 +28,25 @@ describe('chat tokens', () => {
     expect(css).toMatch(/--ring: var\(--color-sodalite\);/);
   });
 
+  it('keeps the label on a sodalite button readable in light and dark (WCAG AA, 4.5:1)', () => {
+    const luminance = (hex: string) => {
+      const [r, g, b] = [1, 3, 5].map((i) => {
+        const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const [light, ...dark] = css.split(/(?=@media \(prefers-color-scheme: dark\)|:root\[data-theme='dark'\])/);
+    const read = (part: string, name: string) => new RegExp(`${name}: (#[0-9a-f]{6});`).exec(part)?.[1];
+    const label = read(light, '--primary-foreground')!;
+    for (const part of [light, ...dark]) {
+      const button = luminance(read(part, '--color-sodalite')!);
+      const text = luminance(read(part, '--primary-foreground') ?? label);
+      expect((Math.max(button, text) + 0.05) / (Math.min(button, text) + 0.05)).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(dark).toHaveLength(2);
+  });
+
   it('is what the chat stylesheet imports, and the chat no longer pulls in Tailwind or all of @bundu/ui', () => {
     const chat = readFileSync(new URL('../../src/chat/chat.css', import.meta.url), 'utf8');
     expect(chat).toContain("@import './tokens.css';");

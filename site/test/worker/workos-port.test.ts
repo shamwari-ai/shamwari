@@ -224,3 +224,39 @@ describe('the WorkOS port', () => {
     expect(f.seen.revoke).toBeUndefined();
   });
 });
+
+describe('person', () => {
+  const person = async (user: unknown) => {
+    const f = fakeWorkos({ getSessionFromCookie: async () => (user ? { accessToken: jwt({ sid: 's' }), user } : undefined) });
+    return (await makePort(env, f.w)).person('S');
+  };
+  it('reads the name and email out of the sealed cookie, and only those', async () => {
+    expect(await person({ id: 'u1', firstName: 'Tendai', lastName: 'Moyo', email: 't@example.com', metadata: { a: 'b' } })).toEqual({ name: 'Tendai Moyo', email: 't@example.com' });
+    expect(await person({ firstName: null, lastName: null, email: 't@example.com' })).toEqual({ name: null, email: 't@example.com' });
+  });
+  it('is null when the cookie names nobody', async () => {
+    expect(await person(null)).toBeNull();
+  });
+});
+
+describe('sessions', () => {
+  const at = new Date('2026-12-28T09:00:00Z');
+  const session = (over: Record<string, unknown>) => ({ id: 's', userId: 'u1', ipAddress: '192.0.2.1', userAgent: 'UA', status: 'active', expiresAt: new Date(Date.now() + 60_000), updatedAt: at, ...over });
+
+  it('lists the live ones on every page of results, without the IP address', async () => {
+    const all = [session({ id: 'a' }), session({ id: 'gone', status: 'revoked' }), session({ id: 'old', expiresAt: new Date(Date.now() - 1) }), session({ id: 'b', userAgent: null })];
+    const asked: unknown[] = [];
+    const f = fakeWorkos({ listSessions: async (...a: unknown[]) => (asked.push(a), { data: all.slice(0, 1), autoPagination: async () => all }) });
+    expect(await (await makePort(env, f.w)).sessions('u1')).toEqual([
+      { id: 'a', userAgent: 'UA', updatedAt: at.toISOString() },
+      { id: 'b', userAgent: null, updatedAt: at.toISOString() },
+    ]);
+    expect(asked).toEqual([['u1', { limit: 100 }]]);
+  });
+
+  it('ends one by its id', async () => {
+    const f = fakeWorkos();
+    await (await makePort(env, f.w)).endSession('a');
+    expect(f.seen.revoke).toEqual([{ sessionId: 'a' }]);
+  });
+});

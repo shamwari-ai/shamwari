@@ -21,6 +21,8 @@ export interface ChatRequest {
   reach?: 'r1' | 'r2';
   /** A personal-scope skill is on: the gateway treats the question as personal scope (gateway/src/skills.ts). */
   own_information?: boolean;
+  /** Ask for a summary of these messages, not an answer to them (chat/memory.ts). */
+  summarise?: true;
   /** Platform-scope skills on in this chat. Never a personal-scope one: those stay on the device. */
   skills?: { name: string; description: string; instructions: string }[];
 }
@@ -53,6 +55,9 @@ export interface ChatResponse {
     model_served?: string;
     model_substituted?: boolean;
     degraded?: boolean;
+    /** Signed-in people only (gateway/src/memory.ts). */
+    memory_chars?: number;
+    answered_without_own_information?: boolean;
     citations: Citation[];
   };
 }
@@ -71,6 +76,10 @@ export interface Answer {
   degraded: boolean;
   modelServed: string | null;
   citations: Citation[];
+  /** How much of the chat the person's plan sends with the next question, in characters. 0: the last few messages. */
+  memoryChars?: number;
+  /** The question needed the person's own information, so it is never sent again as context (Rule 1). */
+  withoutOwnInformation?: true;
 }
 
 /**
@@ -90,6 +99,14 @@ export type AskErrorKind =
   | 'bad_request' // 400
   | 'unknown';
 
+/** The windows a plan's allowance is counted in (gateway/src/allowance.ts). */
+export type UsageWindow = 'seven_hours' | 'week' | 'month';
+export interface UsageLimit {
+  window: UsageWindow;
+  /** ISO time. */
+  resetsAt: string;
+}
+
 /** One step's reason for failing, as the gateway reports it (gateway/src/failure.ts), cleaned there and again here. */
 export interface FailureReason {
   /** ai-gateway, workers-ai, core or worker: which step said it. */
@@ -104,6 +121,8 @@ export interface AskError {
   status: number | null;
   retryAfterSec: number | null;
   upgradeUrl: string | null;
+  /** Which of the plan's limits is used up, and when it starts again. Only on a signed-in person's 429. */
+  limit?: UsageLimit;
   /** Why, from the gateway: shown in the app so a failure is never only "having trouble". Empty when it gave none. */
   reasons?: FailureReason[];
   /** The gateway's id for this request: what finds it in the logs. */

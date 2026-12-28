@@ -4,13 +4,15 @@ import { DEFAULT_MAX_OUTPUT_TOKENS } from "./router";
 import { resolveLicenseClass, WORKERS_AI_FALLBACK_MODEL } from "./provenance";
 import { providerScope, ScopeRefusal } from "./scope";
 import { fromBody, fromError, InferenceFailed, type StepFailure } from "./failure";
-import { deltasFromSse } from "./sse";
+import { cachedTokensOf, deltasFromSse } from "./sse";
 import { withTimeout } from "./timeout";
 
 export interface InferenceResult {
   text: string;
   inputTokens: number;
   outputTokens: number;
+  /** Part of `inputTokens` the provider had just seen, and charged about a fifth for. */
+  cachedTokens?: number;
   cacheHit: boolean;
   /** The provider that actually served, per `cf-aig-provider` where present. */
   provider: string;
@@ -33,6 +35,13 @@ export interface InferenceResult {
 export interface InferOptions {
   tools?: unknown[];
   tool_choice?: unknown;
+  /** Keeps one chat's calls together, so that the provider still holds the start of its prompt (memory.ts). */
+  affinity?: string;
+  /**
+   * What the last step sends instead, when the prompt is a long chat: the short window. That step has little time
+   * left, and a long prompt may be what the first one ran out of time on.
+   */
+  fallbackMessages?: Message[];
 }
 
 /**
@@ -133,7 +142,7 @@ async function post(
 ): Promise<Response> {
   return fetch(url, {
     method: "POST",
-    headers: { "Content-Type": "application/json", ...headers },
+    headers: { "Content-Type": "application/json", ...headers, ...(options?.affinity ? { "x-session-affinity": options.affinity } : {}) },
     body: JSON.stringify({
       model,
       messages,
@@ -338,7 +347,7 @@ export async function infer(
   const first = await viaGateway(env, target, messages, meta, false, maxTokens, failures, options);
   if (first) return first;
   try {
-    return await viaWorkersAI(env, target, messages, meta.scope, maxTokens, options);
+    return await viaWorkersAI(env, target, options?.fallbackMessages ?? messages, meta.scope, maxTokens, options);
   } catch (e) {
     // A Rule 1 refusal is a bug in a caller and must surface as itself, never as "unavailable".
     if (e instanceof ScopeRefusal) throw e;
@@ -370,6 +379,7 @@ async function parse(
     finishReason: j.choices?.[0]?.finish_reason ?? (toolCalls?.length ? "tool_calls" : "stop"),
     inputTokens: j.usage?.prompt_tokens ?? 0,
     outputTokens: j.usage?.completion_tokens ?? 0,
+    cachedTokens: cachedTokensOf(j.usage),
     cacheHit,
     provider,
     model,
@@ -468,6 +478,7 @@ async function streamFromBody(
   let finishReason = "stop";
   let inputTokens = 0;
   let outputTokens = 0;
+  let cachedTokens = 0;
   const pending: StreamDelta[] = [];
   const collectedCalls: ToolCall[] = [];
 
@@ -477,6 +488,7 @@ async function streamFromBody(
     if (n.value.finishReason) finishReason = n.value.finishReason;
     if (n.value.inputTokens !== undefined) inputTokens = n.value.inputTokens;
     if (n.value.outputTokens !== undefined) outputTokens = n.value.outputTokens;
+    if (n.value.cachedTokens !== undefined) cachedTokens = n.value.cachedTokens;
     if (n.value.toolCalls?.length) {
       collectedCalls.push(...(n.value.toolCalls as ToolCall[]));
       pending.push({ tool_calls: n.value.toolCalls });
@@ -515,6 +527,7 @@ async function streamFromBody(
         if (n.value.finishReason) finishReason = n.value.finishReason;
         if (n.value.inputTokens !== undefined) inputTokens = n.value.inputTokens;
         if (n.value.outputTokens !== undefined) outputTokens = n.value.outputTokens;
+        if (n.value.cachedTokens !== undefined) cachedTokens = n.value.cachedTokens;
         if (n.value.toolCalls?.length) {
           collectedCalls.push(...(n.value.toolCalls as ToolCall[]));
           onDelta({ tool_calls: n.value.toolCalls });
@@ -527,7 +540,7 @@ async function streamFromBody(
       if (!finishReason || finishReason === "stop") {
         if (collectedCalls.length && !text.trim()) finishReason = "tool_calls";
       }
-      return resultOf(text, finishReason, inputTokens, outputTokens, cacheHit, path, served, collectedCalls);
+      return { ...resultOf(text, finishReason, inputTokens, outputTokens, cacheHit, path, served, collectedCalls), cachedTokens };
     },
     cancel: () => {
       cancelled = true;
@@ -682,7 +695,7 @@ export async function inferStream(
   const first = await viaGatewayStream(env, target, messages, meta, maxTokens, failures, options);
   if (first) return first;
   try {
-    return await viaWorkersAIStream(env, target, messages, meta.scope, maxTokens, options);
+    return await viaWorkersAIStream(env, target, options?.fallbackMessages ?? messages, meta.scope, maxTokens, options);
   } catch (e) {
     if (e instanceof ScopeRefusal) throw e;
     failures.push(fromError("workers-ai", e));

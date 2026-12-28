@@ -6,6 +6,8 @@ test('mobile dock opens real sections, compacts at rest and expands for a draft'
   const nav = page.locator('[data-slot="mzizi-bottom-nav"]');
   const q = page.locator('#q');
   await expect(nav).toBeVisible();
+  await expect(nav.getByRole('link', { name: 'Artifacts' }).locator('[data-icon]')).toHaveAttribute('data-icon', 'files');
+  await expect(page.locator('.side-primary [data-section="artifacts"] [data-icon]')).toHaveAttribute('data-icon', 'files');
   await expect(page.locator('#mode-chip')).toBeHidden();
   const compact = await page.locator('#composer').boundingBox();
   await nav.getByRole('link', { name: 'Projects' }).click();
@@ -72,7 +74,7 @@ for (const theme of ['light', 'dark'] as const) {
   });
 }
 
-test('icon-only chat controls match the 24px mobile nav; sidebar glyphs match their row text', async ({ page }) => {
+test('icon-only chat controls match the 24px mobile nav; sidebar glyphs are the 20px that sits beside words', async ({ page }) => {
   await openChat(page);
   const size = async (selector: string) => page.locator(selector).first().evaluate((el) => {
     const style = getComputedStyle(el);
@@ -81,6 +83,5 @@ test('icon-only chat controls match the 24px mobile nav; sidebar glyphs match th
   const navGlyph = await size('[data-slot="bottom-nav-item"] [data-slot="icon"]');
   expect(navGlyph).toEqual(['24px', '24px']);
   expect(await size('#plus .i')).toEqual(navGlyph);
-  const sidebarFont = await page.locator('.side-primary .side-row').first().evaluate((el) => getComputedStyle(el).fontSize);
-  expect(await size('.side-primary .side-icon')).toEqual([sidebarFont, sidebarFont]);
+  expect(await size('.side-primary .side-icon')).toEqual(['20px', '20px']);
 });

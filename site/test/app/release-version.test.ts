@@ -14,6 +14,9 @@ const git = (over: Record<string, string | Error> = {}) => (args: string[]) => {
     'tag --points-at': '',
     'describe --tags': new Error('fatal: No names found'),
     'ls-remote --tags': LS,
+    'rev-list --count': new Error('fatal: Invalid revision range'), // the clone holds one commit
+    'rev-parse --is-shallow-repository': 'true\n',
+    'fetch --quiet': new Error('offline'),
     ...over,
   };
   const a = answers[key];
@@ -29,6 +32,34 @@ describe('the version people see is the real release, even from a clone with no 
 
   it('a build newer than the last release reads as that release with a +, not an older or invented number', () => {
     expect(releaseVersion({ git: git({ 'rev-parse HEAD': `${'e'.repeat(40)}\n` }) })).toBe('v0.4.0+');
+  });
+
+  it('counts the merges since that release, so two builds after it never read the same', () => {
+    const later = { 'rev-parse HEAD': `${'e'.repeat(40)}\n` };
+    const seen: string[][] = [];
+    const shallow = (args: string[]) => {
+      seen.push(args);
+      if (args[0] === 'rev-list' && args[3] === 'HEAD') return '3\n';
+      return git({ ...later, 'fetch --quiet': '' })(args);
+    };
+    expect(releaseVersion({ git: shallow })).toBe('v0.4.0+3');
+    expect(seen.find((a) => a[0] === 'fetch')).toContain('--shallow-exclude=refs/tags/v0.4.0');
+    // A clone that already holds the release counts without fetching.
+    const full = (args: string[]) => {
+      if (args[0] === 'fetch') throw new Error('must not fetch');
+      return git({ ...later, 'rev-list --count': '2\n' })(args);
+    };
+    expect(releaseVersion({ git: full })).toBe('v0.4.0+2');
+  });
+
+  it('never makes a whole clone shallow', () => {
+    const calls: string[] = [];
+    const whole = (args: string[]) => {
+      calls.push(args[0]);
+      return git({ 'rev-parse HEAD': `${'e'.repeat(40)}\n`, 'rev-parse --is-shallow-repository': 'false\n' })(args);
+    };
+    expect(releaseVersion({ git: whole })).toBe('v0.4.0+');
+    expect(calls).not.toContain('fetch');
   });
 
   it('annotated tags are matched by the commit they point at', () => {

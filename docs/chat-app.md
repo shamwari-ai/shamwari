@@ -90,25 +90,46 @@ The frame is plain HTML in the page (since #329; it was Mzizi's `AppShell` with 
 and keeps that component's `data-slot` names). The styles are plain CSS in `src/chat/chat.css`, on
 `src/chat/tokens.css`: only the Mzizi tokens the chat uses, generated from `@bundu/ui` by
 `site/scripts/chat-tokens.mjs` with their values unchanged (`test/app/tokens.test.ts` fails if the
-file and the package disagree). They take every size from the Bundu floor tokens (`--fs-body`, `--fs-caption`, `--target-floor`,
+file and the package disagree). What the chat needs and Mzizi has no token for (its text and icon
+sizes, hairlines, shadows, tints, the sidebar's width) has one name in `src/chat/names.css`;
+`test/app/names.test.ts` fails when `chat.css` types a colour, a text size, a shadow or a line
+instead of using a name. A shape used in more than one place (a round icon button, a full-width row,
+a wrapping row, a stack) is one rule in `src/chat/parts.css`; a new part joins its list. They take every size from the Bundu floor tokens (`--fs-body`, `--fs-body-lg`, `--target-floor`,
 `--inset-floor`, `--gap-floor`, `--leading-floor`), never from numbers of their own. Dark mode
 follows the device. Nothing is inlined into the page, because its content-security policy allows
 scripts and styles only from its own origin.
 
 Where the chat departs from the library, and why:
 
-- **No web fonts.** Mzizi names Noto Sans first; the chat loads no font and falls back to the
-  device's own, because the shell has to paint on 2G.
-- **Settings is a native `<dialog>` opened from the account row, not Mzizi's `AccountMenu`.** The
-  component names a signed-in person (their initials and name); this chat has none to show until
-  Mukoko sign-in is on. Switch to `AccountMenu` then. The dialog is modal (focus held, Esc closes,
-  the page behind it is inert), full screen below 40rem with a pinned 49 px close button, a centred
-  box of at most 32rem above. Its markup is in the page, not a lazy chunk: the handlers it needs
-  (language, delete, install, sign out) are bound at start, and the markup is the same bytes the old
-  panel had. There is no Appearance section: the page follows the device's light or dark setting; the
-  command menu can set dark or light on this device (see below). Language is a radio group (all three in view, one tap each) and
-  the Offline mode switch lives here too; the top bar shows an Offline mode badge only while it is on, and the
-  badge opens Settings.
+- **Fonts arrive after the page.** The chat is set in Mzizi's Noto Sans, with Noto Serif for the wordmark and titles,
+  like Mukoko Events, News and Weather. The shell has to paint on 2G, so it paints in the device's own font and
+  `site/src/chat/fonts.ts` fetches both files from this origin after `load` (62 KB, cached for good). With data saving on,
+  or on 2G, nothing is fetched and the device's font stays. JetBrains Mono is not loaded: monospace is only for code,
+  keyboard keys and request ids, and the device's own is used.
+- **One text scale for the whole app** (issue #488). What is read, typed or pressed is 17 px on touch and 16 px with a
+  mouse (`--read` and `--ui`, the same size), and what says something about another thing is 15 px (`--meta`). A heading
+  inside an answer is that size in bold. Only titles are larger, in the serif. Mzizi's own parts follow it too, because
+  `body` points their `--fs-body` and `--fs-small` at the same two sizes. The floor's 14 px is a minimum, so nothing uses
+  it.
+- **One icon scale.** 16 px beside a note (`--icon-note`), 20 px beside words (`--icon`), 24 px alone in a bar
+  (`--icon-bar`): the sizes in Mzizi's icon guide, which `@bundu/ui` does not ship as tokens yet. An icon never takes the
+  size of the text beside it. `e2e/type-scale.spec.ts` reads every screen and fails on any other text or icon size.
+- **Profile and Settings are pages, and each thing they list has its own page.** They are two panels of the chat page
+  (`#profile`, `#settings`), and the page inside is the rest of the address: `#profile/details`, `#settings/privacy`,
+  `#settings/theme` and so on, so Back, a reload and a link all work and an answer in progress carries on. They are
+  Mzizi's own profile card, tabs, groups and rows (`@bundu/ui/app/*`), the ones every Mukoko app shows. The markup is one
+  built piece, `/chat/pages/` (`app-src/pages/chat/pages/index.astro`), and `src/chat/pages.ts` fetches it, its look and
+  its words (`page-strings.ts`) when a page is first opened, or once the chat is idle; the service worker keeps it for
+  offline use. None of it is in the first load, and `check.mjs` gives it a budget of its own (12 KB gzipped). If it cannot
+  be loaded the page says so and offers Try again. A row is added only when Shamwari can really do the thing: there are no
+  alerts, interests or places here because nothing is behind them yet.
+  - Profile: You (your details, what is on this device), Usage (`docs/usage-limits.md`, asked for again each time it is shown;
+    the message for a used-up limit links to it), Apps (the other Mukoko apps).
+  - Settings, General: theme, language, offline mode, install, version and updates, the API, sign out. Privacy: save a copy
+    of every chat as one text file, delete history, what Shamwari keeps, the disclaimer. Devices (Mukoko sign-in only):
+    where the account is signed in, and a way to sign the others out (`/auth/devices`, `docs/chat-signin.md`).
+  - Delete history and Sign out ask on their own page, so no browser dialog opens. Signing out keeps the messages unless
+    the person ticks the box. The top bar shows an Offline mode badge only while it is on, and it opens that page.
 
 The Bundu floor (17 px body, 14 px minimum text, a 49 px hit region on every control, 7 px
 between controls, 14 px insets, 1.5 leading) is measured on the rendered page by the e2e
@@ -120,7 +141,7 @@ account menu open and the drawer open. A control that falls under it fails the b
 | First-load JS, gzipped         | 100 KB                | 19.7 KB                      | `site/check.mjs` |
 | Chat CSS, gzipped              | 30 KB                 | 6.0 KB                       | `site/check.mjs` |
 | Whole first load (HTML+CSS+JS) | 50 KB (R2 design)     | 31.3 KB                      | `site/check.mjs` |
-| Web fonts                      | none, system stack    | none                         | `site/check.mjs` |
+| Fonts, after load              | 70 KB                 | 62 KB                        | `site/check.mjs` |
 | Hit regions and text sizes     | the Bundu floor       | all at or above the floor    | e2e test         |
 | Accessibility                  | axe wcag2a/aa/21/22aa | 0 violations, light and dark | e2e test         |
 
@@ -143,7 +164,16 @@ use `plainText()`, so the clipboard and a WhatsApp message get plain words. Refs
 - **Install.** A web manifest scoped to `/chat/` (standalone, sodalite theme,
   192/512 and maskable icons) makes it installable from the browser on Android.
   iOS has no install event, so there people use Share, then Add to Home Screen;
-  the page carries the Apple meta tags for that.
+  the page carries the Apple meta tags for that, and its own opaque icon
+  (`/chat/icons/apple-touch-icon.png`): iOS fills a transparent one with black.
+- **The two cards about the app** (`#update-note`, `#install-note`) share one look:
+  the icon, a serif title, one plain line, two buttons. The update card says what
+  happens to the person's chats; the version is in Settings. The install card is
+  offered from the second visit and once only (`chat/install-card.ts`): "Later" or
+  an install ends it, and the Install page in Settings stays. On an iPhone it names the
+  taps. An update takes its place, so there is never more than one card.
+- **Receipts** (answered, waiting to send, needs attention) hang off the top left
+  corner of the question, outside its text, drawn with Mzizi's icons.
 - **Service worker** (`/chat/sw.js`, scope `/chat/`, generated by
   `site/scripts/post-build.mjs` with the exact hashed files of that build).
   The shell opens from cache first and refreshes in the background, so it paints
@@ -176,7 +206,7 @@ use `plainText()`, so the clipboard and a WhatsApp message get plain words. Refs
   **no message or answer text**; the app sends `X-Shamwari-Channel: pwa` and the
   gateway then writes no `conversations` document (so nothing is trainable),
   only the usage event (request id, scope, model, token counts, path, time).
-  Built in #125. One exception is disclosed in the app's Settings: so a retry is
+  Built in #125. One exception is disclosed in the app (Settings, Privacy, What Shamwari keeps): so a retry is
   never charged twice, the idempotent-replay path holds the answer in KV for up to
   10 minutes and then deletes it. The footer says exactly this and nothing more.
   Until #125 is deployed the older gateway still stores the conversation, so
@@ -295,8 +325,8 @@ Developer keys for the mock: `sk_shamwari_mock_ok` answers; `_402`, `_403`,
 - **Density is Mzizi's.** `@bundu/ui` 0.14.0: the hit region is 49px always (`--target-floor`); controls are DRAWN at
   `--size-control-sm`, which is 32px on a desktop with a mouse (64rem up, fine pointer, hover, no touch) and 49px everywhere else. The
   drawer's rows (sections, foot rows, chat titles) use that token, a 14px label, a flat look (no border or fill at rest, a soft
-  fill on hover, a stronger one and a marker on the open section) and 7px between rows. The foot rows (Use the API, Disclaimer and
-  privacy, Settings) are text only, no icons. Tests: `e2e-desktop/density.spec.ts` (32px, flat, no icons, no overlap, light and
+  fill on hover, a stronger one and a marker on the open section) and 7px between rows. The foot holds only the
+  account row, which opens Settings. Tests: `e2e-desktop/density.spec.ts` (32px, flat, no icons, no overlap, light and
   dark) and `e2e/density-touch.spec.ts` (49px on touch at any width).
 - **Owner's list (2026-11-12), each with a test:** labels never break inside a word (rows wrap at spaces only, the chip stays on one
   line, `e2e-desktop/density.spec.ts` at 1000, 1280 and 1440, light and dark); a fixed sidebar column of 17.5rem; the version line and
@@ -317,7 +347,7 @@ behaviour; the geometry tests moved with it. Screenshots (light and dark; 390, 1
   (Pinned, Recents) and, inside Recents, Today / Yesterday / Previous 7 days / Older; one line per chat, the title cut with an
   ellipsis and the time muted at the right (the hour today, the weekday this week, else the day and month); the open chat has a
   soft fill. Search opens a field and narrows the lists by title; Escape closes it. The account row is pinned at the bottom and opens
-  the Settings dialog (language and its draft note; delete history, Install, remove key; Disclaimer and privacy, Use the API, version). There is no version line, Install
+  the Settings page. There is no version line, Install
   pill or big button in the drawer itself.
 - **Page:** one centred column (46rem). The top bar is thin and shows the chat's title (it is the page's `h1`; with no messages it
   is the app name, for screen readers only). Replies are plain prose with a quiet row under them (Copy answer, Save answer); the
@@ -330,6 +360,21 @@ behaviour; the geometry tests moved with it. Screenshots (light and dark; 390, 1
   on touch it is always there, beside the row. One shared popover, inside the drawer so opening it does not close the drawer.
 - **Did this help:** "Helpful" and "Not helpful" under each answer, then one tap for why. Counts only, no text: `docs/product-signals.md`.
 - **Not built yet, on purpose:** read aloud (no Shona/Ndebele text to speech), and the "+" attach and microphone buttons (the next piece).
+
+## Mobile drawer and update card (2026-12-28)
+
+This layout supersedes the historical drawer geometry above. The page slides right to reveal the sidebar underneath:
+approximately 85% of the mobile viewport, capped so the top toggle remains usable on narrow screens and at enlarged
+text settings. Desktop uses a 25% sidebar. The same top control opens and closes the drawer; swipe left on the page,
+tap outside or press Escape to close. Reduced-motion preferences are respected.
+
+The sidebar header has a search icon that reveals search on demand. The footer keeps the profile/settings action and
+New chat available while history scrolls. User messages use a subdued, theme-aware primary tint. The update prompt
+uses shared spacing and centered button labels; update behavior is unchanged.
+
+Browser coverage includes responsive geometry, touch gestures, text scaling, focus, accessibility and the update
+prompt. Per-project colors and a persisted profile photo remain separate work. The shared component contract remains
+with Mzizi.
 
 ## Attachments, phase 1: on this device only (2026-11-12)
 
