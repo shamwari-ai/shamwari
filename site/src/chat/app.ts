@@ -26,6 +26,7 @@ import { LANGUAGES, isLanguage, loadStrings } from './strings';
 import type { Language, AskErrorKind, Scope } from './types';
 import { tasksForProject } from './task';
 import { setBusy } from './busy';
+import { showMenuBeside } from './place-menu';
 import { applyTheme } from './theme';
 import type { AuthMode } from './auth-mode';
 
@@ -663,16 +664,8 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     const sel = $<HTMLSelectElement>('#row-project');
     sel.replaceChildren(h('option', { value: '' }, s.noProject), ...projectsNow.map((p) => h('option', { value: p.id }, p.name)));
     sel.value = t.projectId && projectsNow.some((p) => p.id === t.projectId) ? t.projectId : '';
-    const r = anchor.getBoundingClientRect();
     anchor.setAttribute('aria-expanded', 'true');
-    rowMenu.style.top = `${Math.round(r.bottom + 4)}px`;
-    rowMenu.style.left = `${Math.round(r.left)}px`;
-    rowMenu.showPopover();
-    // Not off the screen: measured after it is shown. It opens above the "..." if there is no room below, and slides left if
-    // there is none at the right.
-    const box = rowMenu.getBoundingClientRect();
-    if (r.bottom + 4 + box.height > innerHeight - 8) rowMenu.style.top = `${Math.max(8, Math.round(r.top - box.height - 4))}px`;
-    rowMenu.style.left = `${Math.max(8, Math.min(Math.round(r.left), Math.round(innerWidth - box.width - 8)))}px`;
+    showMenuBeside(rowMenu, anchor, 'below');
     $('#row-pin').focus();
   };
   const togglePin = async (t: Thread) => {

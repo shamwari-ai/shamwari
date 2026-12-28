@@ -1,6 +1,7 @@
 import type { Strings } from './strings';
 import { sizeLabel } from './render';
 import { setBusy } from './busy';
+import { showMenuBeside } from './place-menu';
 
 /**
  * Attachments, phase 1: a file or a voice note is kept ON THIS DEVICE and goes nowhere. Nothing here makes a network request:
@@ -114,15 +115,7 @@ export function initAttach(root: Document, o: Options): Attach {
   // ---- the "+" menu: Upload a file. (Skills are turned on in the Skills tab; a shortcut here is a follow-up.)
   plus.addEventListener('click', () => {
     if (menu.matches(':popover-open')) return;
-    const r = $('#composer').getBoundingClientRect();
-    const top = window.visualViewport?.offsetTop ?? 0;
-    menu.style.left = `${Math.max(8, Math.round(r.left))}px`;
-    menu.style.top = `${Math.round(r.top - 4)}px`;
-    menu.showPopover();
-    // Opens upward: the composer is at the bottom of the screen.
-    const box = menu.getBoundingClientRect();
-    menu.style.top = `${Math.max(top + 8, Math.round(r.top - box.height - 4))}px`;
-    menu.style.left = `${Math.max(8, Math.min(Math.round(r.left), Math.round(innerWidth - box.width - 8)))}px`;
+    showMenuBeside(menu, $('#composer'), 'above');
     plus.setAttribute('aria-expanded', 'true');
     $('#plus-upload').focus();
   });
