@@ -77,8 +77,10 @@ Plus and Pro have their whole chat remembered; Free and an unknown plan have the
   a plan does not include, whatever was sent.
 - **Shortening.** Past 360,000 tokens (which leaves room for the sources and the answer) the web chat asks for a summary of
   all but the last ten exchanges: the same endpoint with `summarise: true`. The summary is kept on the device and sent in
-  place of what it covers. The person still sees every message. The phone app keeps a chat only while it is open, so it
-  leaves out the oldest exchanges instead.
+  place of what it covers. The person still sees every message. It is asked for once, by the answer that filled the chat
+  up. If it fails, the oldest half is left out until the chat fills up again. The phone app keeps a chat only while it is
+  open, so it always does that. Half goes at once, not one exchange with every question, because a start that keeps
+  changing is read, and counted, in full every time.
 - **Rule 1.** A question that held the person's own information is never sent again as context, with its answer. The device
   leaves out those the gateway answered from cited sources alone, and the gateway checks every earlier question again.
 - **Cost.** The prompt is ordered so that its start does not change: instructions, the chat, then this question's sources.

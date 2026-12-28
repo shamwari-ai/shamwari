@@ -94,6 +94,21 @@ export function summarised(turns: Turn[], summary?: ChatSummary): Turn[] {
   return [covered, ...turns.slice(at + 1)];
 }
 
+/**
+ * Where the part of a chat that is sent starts, when all of it does not fit in `chars`. Each time it is full the oldest
+ * half goes at once, not one exchange with every question: the model charges about a fifth for a start it has just seen,
+ * and a start that moved every time would be paid for, and counted towards the person's limits, in full every time.
+ */
+export function firstSent(turns: Turn[], chars: number): number {
+  let from = 0;
+  let sent = 0;
+  turns.forEach((t, i) => {
+    sent += charsOf(t.messages);
+    if (sent > chars) while (from <= i && sent > chars / 2) sent -= charsOf(turns[from++]!.messages);
+  });
+  return from;
+}
+
 /** The last `limit` messages, or, when the person's plan remembers the whole chat, all that fits in `whole.chars`. */
 export function contextFor(
   messages: StoredMessage[],
@@ -105,11 +120,11 @@ export function contextFor(
   const turns = turnsOf(messages, target);
   if (!whole?.chars) return [...turns.flatMap((t) => t.messages), question].slice(-limit);
   const kept = summarised(turns, whole.summary); // `turns` itself when there is no summary to use
-  let chars = kept.reduce((n, t) => n + charsOf(t.messages), question.content.length);
-  // The summary stands for the most, so what goes first is the oldest exchange after it.
-  const keep = kept.length && kept !== turns ? [kept.shift()!] : [];
-  while (kept.length && chars > whole.chars) chars -= charsOf(kept.shift()!.messages);
-  return [...[...keep, ...kept].flatMap((t) => t.messages), question];
+  // The summary stands for the most, so what goes first is the oldest exchange after it. `whole.chars` has room to spare
+  // for the question (gateway/src/memory.ts, DEVICE_CHARS).
+  const summary = kept !== turns ? [kept.shift()!] : [];
+  const sent = kept.slice(firstSent(kept, whole.chars - charsOf(summary.flatMap((t) => t.messages))));
+  return [...[...summary, ...sent].flatMap((t) => t.messages), question];
 }
 
 /** What the latest answer said the person's plan sends, in characters. 0 until one has said so. */

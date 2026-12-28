@@ -7,13 +7,21 @@ const bytesOf = (msgs: ChatMessage[]): number => msgs.reduce((n, m) => n + byteL
 /**
  * Drop oldest turns until the window fits the message-count and byte budgets.
  * The current question is always kept: a cut question is a different question.
- * `whole`, in characters, is what the person's plan sends instead: the chat, not the last few messages.
+ * `whole`, in characters, is what the person's plan sends instead: the chat, not the last few messages. When that is
+ * full the oldest half goes at once, so that the start stays the same for many questions: the model charges about a
+ * fifth for a start it has just seen, and that is what counts towards the person's limits.
  */
 export function boundContext(messages: ChatMessage[], whole = 0): ChatMessage[] {
   if (whole > 0) {
-    let chars = messages.reduce((n, m) => n + m.content.length, 0);
     let from = 0;
-    while (from < messages.length - 1 && (chars > whole || messages[from]!.role === 'assistant')) chars -= messages[from++]!.content.length;
+    let sent = 0;
+    // All but the question being asked, which always goes.
+    messages.slice(0, -1).forEach((m, i) => {
+      sent += m.content.length;
+      if (sent > whole) while (from <= i && sent > whole / 2) sent -= messages[from++]!.content.length;
+    });
+    // An answer with no question in front of it is not useful context.
+    if (messages[from]!.role === 'assistant') from++;
     return messages.slice(from);
   }
   let out = messages.slice(-BUDGET.maxContextMessages);
