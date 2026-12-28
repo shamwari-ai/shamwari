@@ -1,10 +1,10 @@
-import { serversApiReady, serversPost } from './servers-api';
+import { serversPost } from './servers-api';
 import type { Env, SinkMessage } from './types';
 
 /**
  * Queue consumer. Batches up to 100 and hands them to the Servers API, which
- * owns the database, once its key is set (servers-api.ts). Until then they go to
- * Core, as before.
+ * owns the database, over its service binding (servers-api.ts). Without the
+ * binding they go to Core.
  *
  * The Atlas Data API was removed in September 2025 and the native driver is
  * not production-hardened in Workers, so the Worker never talks to Mongo.
@@ -83,8 +83,8 @@ async function send(database: string, entries: Entry[], env: Env, parked: Parked
 
   // An API that accepts the connection and never answers must not hold the queue consumer: cut
   // off, the batch throws and the queue tries it again later, as for a 5xx.
-  const res = serversApiReady(env)
-    ? await serversPost(env, '/v1/shamwari/sink', { database, collections }, SINK_TIMEOUT_MS)
+  const res = env.SERVERS_API
+    ? await serversPost(env.SERVERS_API, '/v1/shamwari/sink', { database, collections }, SINK_TIMEOUT_MS)
     : await fetch(`${env.CORE_URL}/sink/bulk`, {
         method: 'POST',
         headers: {
