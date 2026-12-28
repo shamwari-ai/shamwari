@@ -149,7 +149,7 @@ through the custom domain `accounts.mukoko.com` (app **Mukoko Account**), and wh
 - **The quota check fails open** (existing behaviour, written for paying key holders): if the
   rollup cannot be read the request is served. For these free people that means the cap is not
   enforced while the rollup is failing. The gateway now logs `quota rollup failed, cap not
-  enforced`. Whether people should instead fail closed is a policy choice that depends on the API
+enforced`. Whether people should instead fail closed is a policy choice that depends on the API
   accepting person ids (G6); it is not changed here.
 
 ## The chat: a thin session Worker (built, not deployed)
