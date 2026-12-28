@@ -52,6 +52,7 @@
 html[data-fonts='noto'] {
   --sans: 'Shamwari Sans', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
   --serif: 'Shamwari Serif', Georgia, serif;
+  --font-family-serif: var(--serif); /* Mzizi's own parts (the profile card's name) take the same loaded serif */
 }
 
 *,
