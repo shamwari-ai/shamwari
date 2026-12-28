@@ -3,15 +3,15 @@ import type { initSkills, SkillsHost } from './skills-ui';
 import type { Artifact, Project, Store, Thread } from './store';
 import type { Strings } from './strings';
 import type { PageStrings } from './page-strings';
-import { tasksForProject, type TaskStatus } from './task';
+import { bindTasks, drawTasks, type TasksHost } from './tasks-ui';
 
 /**
  * What a person has made, on the pages that list it: Projects, Tasks, Artifacts and Plugins. The pages themselves are markup
  * (app-src/pages/chat/pages), made of the same Mzizi parts as Profile and Settings. Every row here is a copy of Mzizi's own row
  * from the `work-rows` template there, so nothing on these pages has a look of its own. Loaded with pages.ts, not the first load.
  */
-export interface WorkHost extends SkillsHost {
-  store: Pick<Store, 'projects' | 'artifacts' | 'tasks' | 'skills' | 'putSkill' | 'removeSkill'> & { generation: number };
+export interface WorkHost extends SkillsHost, Omit<TasksHost, 'store' | 'go'> {
+  store: Pick<Store, 'projects' | 'artifacts' | 'skills' | 'putSkill' | 'removeSkill'> & TasksHost['store'];
   /** Every chat with something in it, the open one included. */
   chats(): Promise<Thread[]>;
   /** "14:05", "Tue" or "3 Dec": when something was last touched. */
@@ -120,15 +120,7 @@ async function draw(): Promise<void> {
     const query = answers.length < 2 ? '' : wordsIn(search);
     fillRows('artifact-list', answers.filter((a) => has(query, a.title, a.text)).map(answerRow), query ? s.noMatch : s.artifactsEmpty);
   } else {
-    const status: Record<TaskStatus, string> = { draft: s.taskDraft, queued: s.taskQueued, running: s.taskRunning, needs_input: s.taskNeedsInput, ready_for_review: s.taskReady, completed: s.taskCompleted, failed: s.taskFailed, stopped: s.taskStopped };
-    const listed = tasksForProject(tasks);
-    fillRows('task-list', listed.map((t) => rowOf('task', { label: t.title, description: status[t.status], href: `#tasks/${encodeURIComponent(t.id)}` })), s.tasksEmpty);
-    if (!item) return;
-    const task = listed.find((t) => t.id === item);
-    titleOf('tasks/*').textContent = task?.title ?? s.taskGone;
-    $('task-status').textContent = task ? status[task.status] : '';
-    $('task-status').closest<HTMLElement>('.page-groups')!.hidden = !task;
-    if (task) fillRows('task-artifacts', answers.filter((a) => a.taskId === task.id).map(answerRow), s.taskNoArtifacts);
+    drawTasks(item, { tasks, chats, projects }, { chatRow, answers: (id) => answers.filter((a) => a.taskId === id).map(answerRow) });
   }
 }
 
@@ -137,6 +129,7 @@ export function bindWork(theHost: WorkHost, theWords: () => Words): void {
   host = theHost;
   words = theWords;
   const current = async () => (await host.store.projects()).find((p) => p.id === now?.item);
+  bindTasks(host, words, refreshWork);
   for (const id of ['projects-search', 'artifact-search']) $(id).addEventListener('input', () => void refreshWork());
   $<HTMLFormElement>('project-form').addEventListener('submit', async (e) => {
     e.preventDefault();

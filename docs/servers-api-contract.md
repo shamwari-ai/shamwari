@@ -10,12 +10,13 @@ Core and the sink queue remain the live path until the owner turns it on.
 
 **Do not turn it on yet (checked 2026-12-28).** The live Servers API has no ledger
 configured, so it answers all three routes below with 503. Also, its bearer tokens last
-an hour: `keys.ts` still reads a fixed `SERVERS_API_TOKEN`, and has to use the token
-exchange in `gateway/src/servers-api.ts` first.
+an hour, and `keys.ts` still reads a fixed `SERVERS_API_TOKEN`.
 
-**The sink does not wait for this.** With `SERVERS_API_INTERNAL_KEY` set, the queue
-consumer writes to `POST /v1/shamwari/sink`, which needs only MongoDB. Usage events are
-then stored, but not counted towards a monthly cap until a rollup can read them.
+**The sink does not wait for this, and needs no key.** The queue consumer writes to
+`POST /v1/shamwari/sink` over the `SERVERS_API` service binding. The binding's `props` say
+who is calling, and the Servers API opens that one route to it. Usage events are stored, but not counted towards a monthly cap until a rollup can read them.
+The sink refuses a trainable record that is personal or from a restricted model, but it does not
+check consent, so the consumer refuses a trainable record without `trainingConsent: true` itself.
 
 Keys belong in the ledger's `platform.api_keys`, not Mongo. Nyuchi-Doris is
 search and analytics and is never on this read path.

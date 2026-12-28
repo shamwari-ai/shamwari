@@ -174,6 +174,7 @@ export const en = {
   saveAnswer: 'Save answer',
   answerSaved: 'Saved to Artifacts',
   removeArtifact: 'Remove',
+  addTask: 'Add a task',
   deleteChat: 'Delete chat',
   deleteSavedChatConfirm: 'Delete this chat from your account and all your devices?',
   deleteChatConfirm: 'Delete this chat from this device?',

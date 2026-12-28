@@ -79,6 +79,8 @@
   // paths are not being relied on enough to be worth keeping.
   "triggers": { "crons": ["0 6 * * 1"] },
 
+  // The sink queue writes over this binding with no key: `props` tells the Servers API who is
+  // calling, and nobody outside this Cloudflare account can set it (src/servers-api.ts).
   "services": [
     {
       "binding": "SERVERS_API",
@@ -152,7 +154,7 @@
     // on, set SERVERS_API_URL here and SERVERS_API_TOKEN as a secret. Contract:
     // docs/servers-api-contract.md. If on but unconfigured, auth fails closed.
     // Leave it off for now: the live Servers API has no ledger, so it answers these routes 503.
-    // The sink queue does not wait for it (SERVERS_API_INTERNAL_KEY below).
+    // The sink queue does not wait for it (the SERVERS_API binding above).
     "SERVERS_API_ENABLED": "false",
 
     // WorkOS sign-in for people (docs/chat-signin.md). None of these is a secret. The
@@ -184,5 +186,5 @@
   // wrangler secret put:
   //   SHAMWARI_CORE_TOKEN shared with Core
   //   SERVERS_API_TOKEN   only when SERVERS_API_ENABLED is true
-  //   SERVERS_API_INTERNAL_KEY  sends the sink queue to the Servers API instead of Core
+  //   SERVERS_API_INTERNAL_KEY  the same; the sink queue needs no key
 }

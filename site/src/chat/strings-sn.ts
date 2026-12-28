@@ -174,6 +174,7 @@ export const sn: Strings = {
   saveAnswer: 'Chengeta mhinduro',
   answerSaved: 'Yachengetwa pana Zvakachengetwa',
   removeArtifact: 'Bvisa',
+  addTask: 'Add a task',
   deleteChat: 'Dzima hurukuro',
   deleteSavedChatConfirm: 'Delete this chat from your account and all your devices?',
   deleteChatConfirm: 'Dzima hurukuro iyi pafoni iyi here?',

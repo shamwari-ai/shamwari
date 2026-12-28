@@ -233,11 +233,12 @@ function drawApp(): void {
 async function drawCounts(): Promise<void> {
   const s = words();
   try {
-    const [chats, projects, artifacts] = await Promise.all([host.store.list(), host.store.projects(), host.store.artifacts()]);
+    const [chats, projects, artifacts, tasks] = await Promise.all([host.store.list(), host.store.projects(), host.store.artifacts(), host.store.tasks()]);
     const n = chats.filter((t) => t.messages.length).length;
     setLine('#chat', String(n));
     setLine('#projects', String(projects.length));
     setLine('#artifacts', String(artifacts.length));
+    setLine('#tasks', String(tasks.length));
     all('[data-fill="chats-here"]').forEach((p) => (p.textContent = n ? s.chatsSaved.replace('{n}', String(n)) : s.noChats));
     const save = find<HTMLButtonElement>('#save-chats');
     if (save) save.disabled = !n;
