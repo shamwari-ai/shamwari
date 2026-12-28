@@ -27,7 +27,8 @@ test('explicit model is requested for a chat, persists across reload, and switch
   await expect(page.locator('#selected-model')).toHaveText('Example Chat');
   await ask(page, 'Is everyone equal under the law?');
   await expect(page.locator('article.msg.bot').first()).toBeVisible();
-  expect(sent[0]?.model).toBe(id);
+  // The answer's row appears before the request event reaches the test, so wait for the request.
+  await expect.poll(() => sent[0]?.model).toBe(id);
   await page.reload();
   await page.waitForSelector('html[data-ready="true"]');
   await page.locator('#q').focus();

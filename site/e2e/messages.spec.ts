@@ -35,13 +35,13 @@ test('the person\'s own message is a soft rounded bubble at the right; the answe
   expect(user.right, 'right-aligned').toBeLessThanOrEqual(1);
   expect(user.width, 'a short question hugs its words').toBeLessThan(user.logWidth);
   expect(user.weight, 'ordinary weight: the bubble sets it apart, not boldness').toBe(400);
-  expect(user.size, 'what is read is body size, the same as the question box (17px on a phone)').toBe('17px');
+  expect(user.size, 'what is read is the reading size, the same as the question box (18px on a phone)').toBe('18px');
   const bot = await read('article.msg.bot:not(.pending)');
   expect(bot.bg, 'the answer has no fill').toBe('rgba(0, 0, 0, 0)');
   expect(bot.radius, 'the answer is not rounded').toBe(0);
   expect(bot.border).toBe('0px');
   expect(bot.pad, 'the answer has no padding').toBe('0px');
-  expect(bot.size, 'the answer is body size, not the small size').toBe('17px');
+  expect(bot.size, 'the answer is the reading size').toBe('18px');
   expect(bot.left, 'the answer starts at the left edge').toBeLessThanOrEqual(1);
   // And that edge is not the glass: 20px from the screen on a phone, not the 14px floor (owner, 2026-11-23).
   const fromScreen = await page.locator('article.msg.bot:not(.pending) .text').evaluate((el) => {
@@ -86,13 +86,13 @@ for (const scheme of ['light', 'dark'] as const) {
   });
 }
 
-test('the thinking text is as small as the floor allows, and muted', async ({ page }) => {
+test('the thinking text is smaller than an answer, never at the 14px minimum, and muted', async ({ page }) => {
   await openChat(page);
   await ask(page, 'slow answer please'); // held for 3 s
   const thinking = page.locator('article.pending p.text');
   await expect(thinking).toBeVisible();
   const st = await thinking.evaluate((el) => ({ size: getComputedStyle(el).fontSize, colour: getComputedStyle(el).color }));
-  expect(st.size).toBe('14px');
+  expect(st.size).toBe('15px');
   const body = await page.locator('article.msg.user p.text').evaluate((el) => getComputedStyle(el).color);
   expect(st.colour, 'quieter than the messages').not.toBe(body);
 });
