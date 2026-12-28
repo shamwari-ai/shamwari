@@ -103,6 +103,9 @@ export interface Project {
 /** An answer the person chose to keep: its text and the sources behind it, apart from the chat it came from. */
 export interface Artifact {
   id: string;
+  projectId?: string;
+  taskId?: string;
+  versions?: Array<Pick<Artifact, 'text' | 'citations' | 'savedAt'>>;
   /** The chat it was saved from; the chat may since have been deleted. */
   threadId: string;
   title: string;
