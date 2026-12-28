@@ -1,7 +1,9 @@
 {
   "extends": "astro/tsconfigs/strict",
   "compilerOptions": {
-    "paths": { "@bundu/ui/app/identity": ["./node_modules/@bundu/ui/src/app/identity.ts"] }
+    "paths": {
+      "@bundu/ui/app/identity": ["./node_modules/@bundu/ui/src/app/identity.ts"]
+    }
   },
   "include": [".astro/types.d.ts", "**/*"],
   "exclude": [
