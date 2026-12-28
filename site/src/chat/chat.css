@@ -13,11 +13,17 @@
 :root {
   --sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', Arial, sans-serif;
   --serif: 'Noto Serif', ui-serif, Georgia, serif;
-  /* What the text is for, not how small it may be (issue #488): the floor's 14px is a minimum, so no role sits on it.
-     --read is what a person reads or types, --ui is a name or a control, --meta says something about another thing. */
-  --read: var(--fs-body-lg);
+  /* One scale for the whole app: 17px on a phone, 16px with a mouse, and 15px for what says something about another thing.
+     The floor's 14px is a minimum, so nothing sits on it (issue #488). --read is what a person reads or types and --ui a name
+     or a control: the same size, because a chat set larger than the app around it looked wrong (owner, 2026-12-28). */
   --ui: var(--fs-body);
+  --read: var(--ui);
   --meta: 0.9375rem;
+  /* One scale for icons too, from the sizes in Mzizi's icon guide: 16px beside a note, 20px beside words, 24px alone in a bar.
+     @bundu/ui has no token for them yet; when it does, these three names point at it. */
+  --icon-note: 1rem;
+  --icon: 1.25rem;
+  --icon-bar: 1.5rem;
   --mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
   /* Quiet text that still reaches the floor's 7:1: the page text mixed 80% into its background. */
   --quiet: color-mix(in oklab, var(--foreground) 80%, var(--background));
@@ -66,6 +72,9 @@ html {
 }
 body {
   margin: 0;
+  /* Mzizi's own parts (the profile card, the settings groups) read these two names, so they follow the same scale. */
+  --fs-body: var(--ui);
+  --fs-small: var(--meta);
   font-family: var(--sans);
   font-size: var(--ui);
   line-height: max(var(--lh-body), var(--leading-floor));
@@ -110,20 +119,20 @@ ol {
   a { color: inherit; }
   /* Mzizi Icon: one global rule for text glyphs, including those cloned into
      dynamic content. The shared shell's navigation roles win in its layer.
-     Control-only glyphs follow the shared shell's 24px navigation scale. */
+     An icon never takes the size of the text beside it: that gave five sizes on one phone (owner, 2026-12-28). */
   [data-slot='icon'] {
-    inline-size: 1em;
-    block-size: 1em;
+    inline-size: var(--icon);
+    block-size: var(--icon);
     flex-shrink: 0;
     color: inherit;
   }
-  .btn.act > [data-slot='icon'] {
-    inline-size: 1.25rem;
-    block-size: 1.25rem;
+  :is(.steps, .message-receipt, .model-chip) [data-slot='icon'] {
+    inline-size: var(--icon-note);
+    block-size: var(--icon-note);
   }
-  :is(.icon-btn, .bar-icon, .bar-action, .send-round, .row-more, .jump-latest) > [data-slot='icon'] {
-    inline-size: min(1.5rem, 32px);
-    block-size: min(1.5rem, 32px);
+  :is(.icon-btn, .bar-icon, .send-round, .row-more, .jump-latest) > [data-slot='icon'] {
+    inline-size: min(var(--icon-bar), 32px);
+    block-size: min(var(--icon-bar), 32px);
   }
 }
 kbd,
@@ -187,7 +196,7 @@ svg {
   border-radius: var(--radius-full);
   background: var(--container);
   color: var(--foreground);
-  font-size: var(--meta);
+  font-size: var(--ui);
   line-height: 1.3;
   text-decoration: none;
   white-space: normal;
@@ -220,6 +229,12 @@ svg {
 }
 .btn.chip:hover {
   color: var(--foreground);
+}
+/* A prompt that takes two lines on a phone keeps room above and below its words. */
+@media (max-width: 63.999rem) {
+  .btn.chip {
+    padding-block: var(--gap-floor);
+  }
 }
 button:disabled {
   cursor: not-allowed;
@@ -264,7 +279,7 @@ input[type='checkbox'] {
   min-width: var(--ctl);
   border-radius: var(--radius-full);
   color: var(--quiet);
-  font-size: var(--meta);
+  font-size: var(--ui);
 }
 .bar-action {
   padding-inline: var(--gap-floor);
@@ -297,7 +312,7 @@ input[type='checkbox'] {
   color: var(--destructive-text);
 }
 .notice {
-  font-size: var(--meta);
+  font-size: var(--ui);
   padding: var(--gap-floor) var(--inset-floor);
   border-inline-start: 2px solid var(--info);
   background: var(--tint);
@@ -753,7 +768,7 @@ details:not([open]) > summary .chats-chev {
   gap: var(--gap-floor);
   padding: var(--gap-floor) var(--page-inset);
   border-bottom: 1px solid var(--line);
-  font-size: var(--meta);
+  font-size: var(--ui);
 }
 .chat-head {
   flex: 1 1 0;
@@ -775,10 +790,11 @@ details:not([open]) > summary .chats-chev {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--meta);
+  font-size: var(--ui);
   line-height: 1.3;
 }
 .chat-sub {
+  font-size: var(--meta);
   color: var(--quiet);
 }
 .chat-hit {
@@ -929,10 +945,6 @@ main:focus,
   background: var(--card);
   color: var(--foreground);
 }
-.message-receipt .gl {
-  width: 1rem;
-  height: 1rem;
-}
 
 /* Messages: no bubbles around the answer, no cards. */
 #log {
@@ -948,8 +960,8 @@ main:focus,
   min-width: 0;
   font-size: var(--ui);
 }
-/* What is read is the reading size, the same as what is typed (18px on a phone, 17px with a mouse): at the small size the
-   answers were harder to read than the question box (owner, 2026-11-23). Statuses and notes stay small. */
+/* What is read is the size of what is typed and of the rows in the menu (17px on a phone, 16px with a mouse): at the small
+   size the answers were harder to read than the question box (owner, 2026-11-23). Statuses and notes stay small. */
 .msg .text {
   font-size: var(--read);
   line-height: 1.6;
@@ -970,7 +982,7 @@ main:focus,
 }
 /* "Thinking" is a status: as small as the floor allows, muted, with quiet dots. */
 .msg.pending .text {
-  font-size: var(--meta);
+  font-size: var(--ui);
   color: var(--quiet);
 }
 /* The working line: the sparkle turns in the brand colour in front of what Shamwari is doing, then the seconds so far. */
@@ -1087,7 +1099,7 @@ main:focus,
 }
 .msg :is(.refusal, .error) h2,
 .msg.refusal h2 {
-  font-size: var(--meta);
+  font-size: var(--ui);
 }
 .msg > .btn,
 .msg > a.btn {
@@ -1113,7 +1125,7 @@ main:focus,
   gap: var(--gap-floor);
 }
 .msg-actions .btn {
-  font-size: var(--meta);
+  font-size: var(--ui);
 }
 /* Copy, Share, Save: icon-only squares with no border or fill at rest; the words are their accessible name and tooltip.
    On touch each is a full 45px target (the floor is never lowered there); with a mouse they are drawn small (28px, over the
@@ -1163,7 +1175,7 @@ main:focus,
 }
 .rate-reasons {
   flex-basis: 100%;
-  font-size: var(--fs-small);
+  font-size: var(--meta);
 }
 .rate-reasons[hidden] {
   display: none;
@@ -1173,7 +1185,7 @@ main:focus,
   color: var(--quiet);
 }
 .rate-thanks {
-  font-size: var(--fs-small);
+  font-size: var(--meta);
 }
 /* On a phone the two words keep a line of their own, so the thanks never pushes the buttons out from under a thumb. */
 @media (max-width: 40rem) {
@@ -1330,7 +1342,7 @@ summary > .cite-title {
   border-color: var(--destructive-text);
 }
 
-/* A formatted answer (markdown.ts): blocks 7px apart, headings one step above it, code and tables in their own box. */
+/* A formatted answer (markdown.ts): blocks 7px apart, headings its own size in bold, code and tables in their own box. */
 .msg .text.md {
   white-space: normal;
 }
@@ -1349,11 +1361,6 @@ summary > .cite-title {
 }
 .md > .md-h:first-child {
   margin-block-start: 0;
-}
-.md .md-h1,
-.md .md-h2 {
-  font-size: var(--fs-h4);
-  line-height: 1.35;
 }
 .md ul,
 .md ol {
@@ -1567,8 +1574,6 @@ html[data-offline-mode] #mode-chip {
 }
 .model-chip > .i {
   flex: none;
-  inline-size: 1em;
-  block-size: 1em;
   color: currentColor;
 }
 .model-head { justify-content: space-between; }
@@ -1644,7 +1649,7 @@ html[data-offline-mode] #mode-chip {
   background: var(--card);
   color: var(--foreground);
   box-shadow: 0 8px 24px color-mix(in oklab, var(--foreground) 14%, transparent);
-  font-size: var(--meta);
+  font-size: var(--ui);
 }
 .menu:popover-open {
   position: fixed;
@@ -1690,7 +1695,7 @@ html[data-offline-mode] #mode-chip {
   border-bottom: 1px solid var(--line);
   border-radius: 0;
   background: transparent;
-  font-size: var(--meta);
+  font-size: var(--ui);
 }
 .palette input:focus-visible {
   outline: none;
@@ -2110,7 +2115,7 @@ html[data-offline-mode] #mode-chip {
   /* Honor the shared Bundu accessibility floor until the shell's caption and spacing exception is reconciled upstream. */
   [data-slot='bottom-nav-group'] { gap: var(--gap-floor); }
   /* The label clips what does not fit, so its line must hold the tail of a j, p or g. */
-  [data-slot='bottom-nav-label'] { font-size: var(--meta); line-height: 1.45; }
+  [data-slot='bottom-nav-label'] { font-size: var(--ui); line-height: 1.45; }
   .dock { padding-block-end: var(--gap-floor); container-type: inline-size; }
   #thread { min-height: 0; }
   .composer { gap: var(--gap-floor); padding: var(--gap-floor); }
@@ -2167,7 +2172,7 @@ html[data-offline-mode] #mode-chip {
 .attach-name { font-weight: 600; }
 .attach-open, .attach-remove { grid-column: 2; grid-row: 1 / span 2; }
 
-.stop-glyph { inline-size: 0.85rem; block-size: 0.85rem; border-radius: var(--radius-sm); background: currentColor; }
+.stop-glyph { inline-size: var(--icon-note); block-size: var(--icon-note); border-radius: var(--radius-sm); background: currentColor; }
 
 /* Workspace destinations scroll independently of the drawer. */
 main#main > [data-panel]:not([hidden]) {

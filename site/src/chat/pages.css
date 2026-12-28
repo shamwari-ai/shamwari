@@ -19,3 +19,6 @@
 }
 #devices > * + * { border-top: 1px solid var(--border); }
 [data-panel='profile'] h1:focus, [data-panel='settings'] h1:focus { outline: none; }
+/* Mzizi's profile parts draw icons at 17 and 21px; here they take the app's one icon scale (chat.css). The photo's stand-in fills
+   its circle, so it is left alone. */
+:is(#settings-page, #profile-page) svg[data-slot='icon']:not([data-slot='profile-photo'] > svg) { inline-size: var(--icon); block-size: var(--icon); }

@@ -143,7 +143,7 @@ test('mobile drawer reveals 85% behind the page, with the same toggle, footer ac
     });
     expect(sizes.text).toBe(sizes.body);
     expect(sizes.text).toBeGreaterThanOrEqual(17);
-    expect(sizes.icon).toBeCloseTo(sizes.text);
+    expect(sizes.icon, 'the size beside words, from the icon scale').toBe(20);
     expect(sizes.stroke).toBe(sizes.color);
   }
   expect(await drawer.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);

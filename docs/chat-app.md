@@ -102,9 +102,14 @@ Where the chat departs from the library, and why:
   `site/src/chat/fonts.ts` fetches both files from this origin after `load` (62 KB, cached for good). With data saving on,
   or on 2G, nothing is fetched and the device's font stays. JetBrains Mono is not loaded: monospace is only for code,
   keyboard keys and request ids, and the device's own is used.
-- **Text has roles, not just a floor** (issue #488). `--read` (18 px on touch, 17 px with a mouse) is what is read or
-  typed, `--ui` (17 / 16 px) names a control, `--meta` (15 px) says something about another thing. The floor's 14 px is
-  a minimum, so no role uses it.
+- **One text scale for the whole app** (issue #488). What is read, typed or pressed is 17 px on touch and 16 px with a
+  mouse (`--read` and `--ui`, the same size), and what says something about another thing is 15 px (`--meta`). A heading
+  inside an answer is that size in bold. Only titles are larger, in the serif. Mzizi's own parts follow it too, because
+  `body` points their `--fs-body` and `--fs-small` at the same two sizes. The floor's 14 px is a minimum, so nothing uses
+  it.
+- **One icon scale.** 16 px beside a note (`--icon-note`), 20 px beside words (`--icon`), 24 px alone in a bar
+  (`--icon-bar`): the sizes in Mzizi's icon guide, which `@bundu/ui` does not ship as tokens yet. An icon never takes the
+  size of the text beside it. `e2e/type-scale.spec.ts` reads every screen and fails on any other text or icon size.
 - **Profile and Settings are pages, and each thing they list has its own page.** They are two panels of the chat page
   (`#profile`, `#settings`), and the page inside is the rest of the address: `#profile/details`, `#settings/privacy`,
   `#settings/theme` and so on, so Back, a reload and a link all work and an answer in progress carries on. They are
