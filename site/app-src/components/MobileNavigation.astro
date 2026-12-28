@@ -5,7 +5,7 @@ const { showSkills } = Astro.props;
 const items: BottomNavItem[] = [
   { href: '#chat', label: en.navChat, icon: 'message', current: true },
   { href: '#projects', label: en.projects, icon: 'layers', current: false },
-  { href: '#artifacts', label: en.artifacts, icon: 'clipboard', current: false },
+  { href: '#artifacts', label: en.artifacts, icon: 'package', current: false },
   showSkills
     ? { href: '#plugins', label: en.navPlugins, icon: 'grid', current: false }
     : { href: '#settings-dialog', label: en.settings, icon: 'user', current: false },
