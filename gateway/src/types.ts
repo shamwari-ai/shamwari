@@ -41,17 +41,14 @@ export interface Env {
   /** Service binding to `shamwari-live` (workers/live): weather and our other services. Optional: chat works without it. */
   LIVE?: Fetcher;
 
-  /** Service binding to the Servers API's edge Worker (servers-api.ts). */
+  /** Service binding to the Servers API's edge Worker (servers-api.ts). The sink queue writes over it. */
   SERVERS_API?: Fetcher;
   /** "true" moves key verification and metering to the Servers API. Off by default. */
   SERVERS_API_ENABLED?: string;
   SERVERS_API_URL?: string;
   /** Secret. */
   SERVERS_API_TOKEN?: string;
-  /**
-   * Secret, `nyk_<id>.nys_<secret>`, with the scope `servers:shamwari`. Setting it sends the sink
-   * queue to the Servers API instead of Core.
-   */
+  /** Secret, for key verification and metering only (keys.ts). The sink needs no key. */
   SERVERS_API_INTERNAL_KEY?: string;
 
   /**
