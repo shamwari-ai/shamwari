@@ -49,7 +49,7 @@ export const STATUS: StatusItem[] = [
   {
     state: 'building',
     title: 'Shamwari Chat',
-    body: 'The installable web workspace at shamwari.ai/chat/ brings together conversations, projects and artifacts. Sign-in and cited answers have been observed in owner testing; broader availability and end-to-end release evidence are not yet verified. Shona and Ndebele wording still needs native review.',
+    body: 'The installable web workspace at shamwari.ai/chat/ brings together conversations, projects and artifacts. Version 0.8.27 includes searchable artifacts and expandable previews. Sign-in and cited answers have been observed in owner testing; release evidence for production persistence, broader availability and complete end-to-end workflows is not yet verified. Shona and Ndebele wording still needs native review.',
     issues: [83, 430, 451, 453, 456],
   },
   {

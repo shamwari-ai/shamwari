@@ -331,6 +331,21 @@ behaviour; the geometry tests moved with it. Screenshots (light and dark; 390, 1
 - **Not built yet, on purpose:** thumbs up/down (nothing
   stores feedback), read aloud (no Shona/Ndebele text to speech), and the "+" attach and microphone buttons (the next piece).
 
+## Mobile drawer and update card (2026-12-28)
+
+This layout supersedes the historical drawer geometry above. The page slides right to reveal the sidebar underneath:
+approximately 85% of the mobile viewport, capped so the top toggle remains usable on narrow screens and at enlarged
+text settings. Desktop uses a 25% sidebar. The same top control opens and closes the drawer; swipe left on the page,
+tap outside or press Escape to close. Reduced-motion preferences are respected.
+
+The sidebar header has a search icon that reveals search on demand. The footer keeps the profile/settings action and
+New chat available while history scrolls. User messages use a subdued, theme-aware primary tint. The update prompt
+uses shared spacing and centered button labels; update behavior is unchanged.
+
+Browser coverage includes responsive geometry, touch gestures, text scaling, focus, accessibility and the update
+prompt. Per-project colors and a persisted profile photo remain separate work. The shared component contract remains
+with Mzizi.
+
 ## Attachments, phase 1: on this device only (2026-11-12)
 
 A "+" at the left of the composer opens a menu with **Upload a file** (skills are turned on in the Skills tab; a shortcut here is a follow-up), and a
