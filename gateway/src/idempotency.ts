@@ -83,8 +83,10 @@ const doneKey = (k: string) => `${k}:d`;
 
 /**
  * KV is a convenience here, not a dependency: a KV error, or a KV that does not
- * answer in time, is logged and the request runs unprotected, because a retry-safety feature must never make a
- * request less reliable than sending no key.
+ * answer in time, is logged and the request runs unprotected, because a
+ * retry-safety feature must never make a request less reliable than sending no
+ * key. A marker written after the limit is harmless: a stored answer is read
+ * before it, and it expires on its own.
  */
 export async function begin(kv: KVNamespace, k: string, fp: string): Promise<Begin> {
   try {
