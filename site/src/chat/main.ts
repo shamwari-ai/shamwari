@@ -41,6 +41,8 @@ if (apiBase) {
 if ('serviceWorker' in navigator) {
   let updatePending = false;
   const pageBuild = document.querySelector<HTMLMetaElement>('meta[name="shamwari-build"]')?.content;
+  // "v0.4.0+3 · 1a2b3c4d": the last part says which app this is. The same app deployed again under a later number is not an update.
+  const fingerprint = (label: string) => label.split(' · ').pop();
   const note = document.getElementById('update-note')!;
   const updateNow = note.querySelector<HTMLButtonElement>('[data-slot="update-prompt-update"]')!;
   updateNow.id = 'update-now';
@@ -134,7 +136,7 @@ if ('serviceWorker' in navigator) {
       for (const el of document.querySelectorAll('[data-current-version]')) el.textContent = current;
       for (const el of document.querySelectorAll<HTMLElement>('[data-current-version-line]')) el.hidden = false;
       // A suspended PWA may miss controllerchange. Compare the actual HTML build with its controller.
-      if (worker === navigator.serviceWorker.controller && pageBuild && pageBuild !== running) {
+      if (worker === navigator.serviceWorker.controller && pageBuild && fingerprint(pageBuild) !== fingerprint(running)) {
         offeredVersion = running;
         if (!updatePending) handleTakeover();
         if (!updatePending) offer(); // first claim of a stale document
