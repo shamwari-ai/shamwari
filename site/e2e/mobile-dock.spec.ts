@@ -72,7 +72,7 @@ for (const theme of ['light', 'dark'] as const) {
   });
 }
 
-test('chat controls and sidebar glyphs match the 24px Mzizi mobile nav', async ({ page }) => {
+test('icon-only chat controls match the 24px mobile nav; sidebar glyphs match their row text', async ({ page }) => {
   await openChat(page);
   const size = async (selector: string) => page.locator(selector).first().evaluate((el) => {
     const style = getComputedStyle(el);
@@ -81,5 +81,6 @@ test('chat controls and sidebar glyphs match the 24px Mzizi mobile nav', async (
   const navGlyph = await size('[data-slot="bottom-nav-item"] [data-slot="icon"]');
   expect(navGlyph).toEqual(['24px', '24px']);
   expect(await size('#plus .i')).toEqual(navGlyph);
-  expect(await size('.side-primary .side-icon')).toEqual(navGlyph);
+  const sidebarFont = await page.locator('.side-primary .side-row').first().evaluate((el) => getComputedStyle(el).fontSize);
+  expect(await size('.side-primary .side-icon')).toEqual([sidebarFont, sidebarFont]);
 });

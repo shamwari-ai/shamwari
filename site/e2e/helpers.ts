@@ -47,6 +47,12 @@ export async function makeProject(page: Page, name: string) {
 export async function openSection(page: Page, name: 'Chat' | 'Projects' | 'Artifacts' | 'Plugins') {
   await openChats(page);
   await page.locator('.side-primary').getByRole('button', { name }).click();
+  // Projects, Artifacts and Plugins are workspace panels: selecting one closes
+  // the reveal drawer. Measure the settled panel, not its translated position
+  // during the exit animation. Chat keeps the drawer open.
+  if (name !== 'Chat' && await page.evaluate(() => matchMedia('(max-width: 63.999rem)').matches)) {
+    await closeChats(page);
+  }
 }
 
 /** Open the drawer that lists the chats kept on this device. */
@@ -68,7 +74,7 @@ export async function closeChats(page: Page) {
     const main = document.querySelector('[data-slot="app-main"]') as HTMLElement | null;
     const side = document.querySelector('#chat-sidebar') as HTMLElement | null;
     // Done: the page is reachable, and the drawer has left the screen (display: none once its exit has finished).
-    return !!main && !main.inert && !document.documentElement.dataset.drawer && !!side && getComputedStyle(side).display === 'none';
+    return !!main && !main.inert && !document.documentElement.dataset.drawer && !!side && getComputedStyle(side).display === 'none' && Math.abs(main.getBoundingClientRect().left) < 0.5;
   });
 }
 

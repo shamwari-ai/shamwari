@@ -32,8 +32,8 @@
   --box: var(--radius-lg);
   /* 20px, not the 14px floor: at the floor the words sat against the glass on a phone (owner, 2026-11-23). */
   --page-inset: max(1.25rem, env(safe-area-inset-left), env(safe-area-inset-right));
-  /* One sidebar width, as the slide-over on a phone and as the column from 64rem, so crossing 64rem does not jump. */
-  --side-w: 17.5rem;
+  /* Expanded drawer reveals 60% of a phone, or one quarter of a laptop. */
+  --side-w: 60vw;
   --rail-w: 5rem; /* the sidebar collapsed to icons: 52px of room between the 14px page insets, enough for a 49px control */
   --col: 46rem;
 }
@@ -91,8 +91,19 @@ ol {
 }
 @layer chat-defaults {
   a { color: inherit; }
-  /* Icon.astro defaults to 1em for inline text. Shared shell sizes win. */
-  [data-slot='icon'] { width: 1em; height: 1em; }
+  /* Mzizi Icon: one global rule for text glyphs, including those cloned into
+     dynamic content. The shared shell's navigation roles win in its layer.
+     Control-only glyphs follow the shared shell's 24px navigation scale. */
+  [data-slot='icon'] {
+    inline-size: 1em;
+    block-size: 1em;
+    flex-shrink: 0;
+    color: inherit;
+  }
+  :is(.icon-btn, .bar-icon, .bar-action, .send-round, .row-more, .jump-latest) > [data-slot='icon'] {
+    inline-size: min(1.5rem, 32px);
+    block-size: min(1.5rem, 32px);
+  }
 }
 kbd,
 code,
@@ -136,12 +147,6 @@ svg {
   padding-inline: var(--inset-floor);
   border-radius: var(--radius-sm);
   background: var(--card);
-}
-/* Match the 24px glyph in Mzizi's shared mobile BottomNav. */
-.i,
-.side-icon {
-  inline-size: 1.5rem;
-  block-size: 1.5rem;
 }
 .down {
   transform: rotate(90deg);
@@ -332,7 +337,7 @@ html[data-view='pending'] dialog {
 [data-slot='app-sidebar'] {
   position: fixed;
   inset: var(--chat-viewport-top, 0px) auto auto 0;
-  width: min(var(--side-w), 86vw);
+  width: var(--side-w);
   height: var(--chat-viewport-height, 100dvh);
   max-height: none;
   margin: 0;
@@ -343,7 +348,7 @@ html[data-view='pending'] dialog {
   color: var(--foreground);
   flex-direction: column;
   overflow: hidden;
-  font-size: var(--fs-small);
+  font-size: var(--fs-body);
 }
 [data-slot='app-sidebar']:popover-open {
   display: flex;
@@ -352,27 +357,42 @@ html[data-view='pending'] dialog {
   background: var(--scrim);
 }
 @media (max-width: 63.999rem) {
+  /* Keep the native popover for focus, Escape and light-dismiss. Reveal it
+     in sync with the page's movement rather than covering the page. */
+  [data-slot='app-main'] {
+    transform: translateX(0);
+  }
+  [data-slot='app-shell']:has([data-slot='app-sidebar']:popover-open) [data-slot='app-main'] {
+    transform: translateX(var(--side-w));
+  }
   [data-slot='app-sidebar'] {
-    transform: translateX(-100%);
+    clip-path: inset(0 100% 0 0);
+    transform: translate(calc(-1 * var(--inset-floor)), var(--gap-floor));
+    opacity: 0;
   }
   [data-slot='app-sidebar']:popover-open {
+    clip-path: inset(0);
     transform: none;
+    opacity: 1;
   }
-  .side-toggle {
-    display: none;
-  }
+  .side-toggle { display: none; }
   @media (prefers-reduced-motion: no-preference) {
+    [data-slot='app-main'] { transition: transform 200ms ease; }
     [data-slot='app-sidebar'],
     [data-slot='app-sidebar']::backdrop {
       transition:
         transform 200ms ease,
+        opacity 200ms ease,
+        clip-path 200ms ease,
         background-color 200ms ease,
         display 200ms allow-discrete,
         overlay 200ms allow-discrete;
     }
     @starting-style {
       [data-slot='app-sidebar']:popover-open {
-        transform: translateX(-100%);
+        clip-path: inset(0 100% 0 0);
+        transform: translate(calc(-1 * var(--inset-floor)), calc(-1 * var(--gap-floor)));
+        opacity: 0;
       }
       [data-slot='app-sidebar']:popover-open::backdrop {
         background-color: transparent;
@@ -381,6 +401,7 @@ html[data-view='pending'] dialog {
   }
 }
 @media (min-width: 64rem) {
+  :root { --side-w: 25vw; }
   [data-slot='app-sidebar'] {
     position: relative;
     inset: auto;
@@ -470,7 +491,7 @@ html[data-view='pending'] dialog {
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--quiet);
-  font-size: var(--fs-small);
+  font-size: var(--fs-body);
   font-weight: 400;
   line-height: 1.3;
   text-decoration: none;
@@ -500,7 +521,8 @@ html[data-view='pending'] dialog {
   border-radius: var(--radius-full);
   font-family: var(--mono);
   font-size: var(--fs-small);
-  white-space: nowrap;
+  white-space: normal;
+  text-align: end;
 }
 .side-filter {
   inline-size: 100%;
@@ -518,6 +540,7 @@ html[data-view='pending'] dialog {
   cursor: default;
 }
 summary.chats-title {
+  font-size: var(--fs-body);
   cursor: pointer;
   border-radius: var(--radius-sm);
 }
@@ -526,8 +549,6 @@ summary.chats-title::-webkit-details-marker {
 }
 /* Mzizi's chevron, not a text triangle: down when the group is open, right when it is folded. */
 .chats-chev {
-  inline-size: 1rem;
-  block-size: 1rem;
   margin-inline-start: auto;
   flex: none;
 }
@@ -634,7 +655,7 @@ details:not([open]) > summary .chats-chev {
   padding-inline: var(--gap-floor);
   border-radius: var(--radius-full);
   color: var(--quiet);
-  font-size: var(--fs-small);
+  font-size: var(--fs-body);
 }
 .side-tabs [aria-selected='true'] {
   background: var(--fill-on);
@@ -897,12 +918,6 @@ main:focus,
 .msg.pending .text {
   font-size: var(--fs-small);
   color: var(--quiet);
-}
-/* Mzizi's glyphs in the answers (render.ts `glyph`): drawn at the size of the words beside them, in their colour. */
-.gl {
-  inline-size: 1rem;
-  block-size: 1rem;
-  flex: none;
 }
 /* The working line: the sparkle turns in the brand colour in front of what Shamwari is doing, then the seconds so far. */
 .run {
@@ -1925,12 +1940,6 @@ html[data-offline-mode] #mode-chip {
   box-shadow: 0 1px 2px color-mix(in oklab, var(--foreground) 6%, transparent), 0 4px 16px color-mix(in oklab, var(--foreground) 6%, transparent);
 }
 
-/* The status chip's close: Mzizi's own X, at the chip's small size. */
-.chip-x .chip-x-i {
-  inline-size: 0.875rem;
-  block-size: 0.875rem;
-}
-
 /* Shared Mzizi shell components. Only their positioning changes in a chat: both
    stand in normal flow so they never cover the message composer or the thread. */
 [data-slot='app-shell']:has([data-slot='mzizi-bottom-nav']) [data-slot='app-main'] { padding-bottom: 0; }
@@ -1962,11 +1971,16 @@ html[data-offline-mode] #mode-chip {
 }
 [data-slot='mzizi-bottom-nav'], .side-close-foot { display: none; }
 @media (max-width: 63.999rem) {
+  .side-head, .chats { padding-inline: var(--inset-floor); }
+  .side-row { overflow-wrap: anywhere; }
+  .side-row > span { min-width: 0; }
+  .side-row.side-disabled { flex-wrap: wrap; }
+  .side-disabled .side-chip { margin-inline-start: 0; }
   .side-close-foot {
     display: flex;
     flex: none;
     margin-block-start: var(--gap-floor);
-    padding: var(--gap-floor) var(--page-inset) max(var(--gap-floor), env(safe-area-inset-bottom));
+    padding: var(--gap-floor) var(--inset-floor) max(var(--gap-floor), env(safe-area-inset-bottom));
     border-top: 1px solid var(--line);
   }
   .side-foot { padding-block-end: var(--gap-floor); }

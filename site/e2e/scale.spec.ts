@@ -63,7 +63,7 @@ for (const pointer of ['touch', 'mouse'] as const) {
   });
 }
 
-test('the sidebar is the same width as the drawer, so crossing 64rem does not make it jump', async ({ page }) => {
+test('the drawer is 60% on a smaller screen and the sidebar is 25% from 64rem', async ({ page }) => {
   await page.setViewportSize({ width: 1000, height: 800 });
   await openChat(page);
   await openChats(page);
@@ -72,7 +72,8 @@ test('the sidebar is the same width as the drawer, so crossing 64rem does not ma
   await page.setViewportSize({ width: 1100, height: 800 });
   await openChat(page);
   const column = (await page.locator('#chat-sidebar').boundingBox())!.width;
-  expect(Math.abs(drawer - column), `drawer ${drawer}px, column ${column}px`).toBeLessThanOrEqual(1);
+  expect(drawer).toBeCloseTo(600, 0);
+  expect(column).toBeCloseTo(275, 0);
 });
 
 // A conversation, not just the home screen: a question, its answer with a source, and the message's own actions.
