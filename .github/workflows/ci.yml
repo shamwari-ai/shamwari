@@ -3,12 +3,10 @@ name: CI
 on:
   push:
     branches: [main]
+  # Every pull request, whatever it targets. A stacked pull request targets the branch below it, and a filter on
+  # branch names silently gives it zero checks when that branch is called something else (#479 sat on fix/* that way
+  # and was first tested ten hours after it was opened).
   pull_request:
-    # Not just main. Stacked pull requests target the branch below them in
-    # the stack, and a filter of [main] silently gives every layer but the
-    # bottom one zero checks — the failure looks like a green PR, which is
-    # the worst shape for it to take.
-    branches: [main, "claude/**"]
   # Merge queue. A queued pull request is re-tested on a temporary
   # gh-readonly-queue/* branch, and that run only starts if the workflow
   # listens for this event. Without it every queued PR waits on checks that
@@ -67,8 +65,9 @@ jobs:
             # The gateway's tests read some of the docs (the status and sign-in pages) and two files
             # from core/ (the usage-field list and main.py), so those count.
             echo "gateway=$(hit '^(gateway/|core/|docs/|skills/)')"
-            # Core's end-to-end contract runs the gateway Worker against Core.
-            echo "core=$(hit '^(core/|gateway/|scripts/|db/|\.github/workflows/deploy\.yml)')"
+            # Core's end-to-end contract runs the gateway Worker against Core. Its tests also read the two
+            # production workflows (core/test_deploy_workflow.py).
+            echo "core=$(hit '^(core/|gateway/|scripts/|db/|\.github/workflows/(deploy|smoke-production)\.yml)')"
             echo "docs_site=$(hit '^docs-site/')"
             echo "site=$(hit '^(site/|docs/|skills/)')"
             echo "app=$(hit '^(site/|skills/)')"
@@ -253,11 +252,11 @@ jobs:
         working-directory: site
 
   app:
-    name: Chat app (build, check, unit, e2e)
+    name: Chat app (build, check, unit)
     needs: changes
     if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
@@ -284,6 +283,31 @@ jobs:
       # Chat client against the gateway mock, the strings, the sign-in providers.
       - name: Unit tests
         run: npm run test:app
+        working-directory: site
+
+  # The browser tests are most of the wait on a chat change (3.4 of 3.9 minutes in one job), and the merge queue runs
+  # them again, so they are split over three machines. Every test still runs, once. All three report even if one
+  # fails, and a shard stops after ten failures: past that it is one broken thing, not ten.
+  app-e2e:
+    name: Chat app e2e (${{ matrix.shard }}/3)
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+
+      - run: npm ci
         working-directory: site
 
       # End to end against the gateway mock, in a 360 px Android viewport:
@@ -316,7 +340,7 @@ jobs:
         working-directory: site
 
       - name: End-to-end tests
-        run: npm run e2e
+        run: npm run e2e -- --shard=${{ matrix.shard }}/3 --max-failures=10
         timeout-minutes: 15
         working-directory: site
 
