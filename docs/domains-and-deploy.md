@@ -226,8 +226,8 @@ is gated; it is never automatic.
    and Core deploy the same way, through their own platform connections (owner decision,
    2026-11-13, shamwari-ai/shamwari#266: no deploy secrets in GitHub): **Cloudflare Workers
    Builds for `shamwari-gateway`** and **Fly's GitHub deployment for `shamwari-core`**. Neither
-   is gated on CI; `main` only moves through the merge queue, and step 5 checks both `/health`
-   addresses afterwards. The
+   is gated on CI; `main` only moves through the merge queue, and step 5 checks the gateway's `/health`
+   address afterwards. The
    owner's one-time steps for both are in docs/core-fly-runbook.md, Deploy. Until they are
    done, the gateway and Core are deployed by hand
    (`.github/workflows/deploy.yml` is the manual break-glass version and needs secrets
@@ -235,7 +235,8 @@ is gated; it is never automatic.
 5. **Smoke:** `smoke-production.yml` checks production for up to 18 minutes: `/chat/`
    unauthenticated is a 302 to `/auth/login`; `/lite/` is a 301 to `/chat/` with its query; `/chat/disclaimer/`,
    `/chat/manifest.webmanifest`, `/chat/sw.js` and `/lite/sw.js` are 200; a `/chat/_astro/*.js` script named in
-   `sw.js` is 401 without a session; `www.shamwari.ai` is 200; and `/auth/login`, followed through every redirect, does not end on
+   `sw.js` is 401 without a session; `www.shamwari.ai` is 200; `/health` is 200 on the gateway,
+   the Servers API and the GitHub App, and the Servers API's `/ready` says `ready`; and `/auth/login`, followed through every redirect, does not end on
    `redirect-uri-invalid` (the WorkOS redirect address is registered; docs/chat-signin.md). It also runs every 30 minutes. On failure it opens an
    issue (or comments on the one that is open).
 

@@ -4,7 +4,7 @@
 # list of the shared Mukoko Account app (another session or script can overwrite it, and then sign-in lands on
 # accounts.mukoko.com/redirect-uri-invalid). On failure it opens an issue (or comments on the open one) so the owner hears
 # about it. Rollback: Workers & Pages, the Worker, Deployments, roll back to the previous version (see docs/domains-and-deploy.md);
-# See the affected Cloudflare Worker's deployments; never roll back to retired Fly infrastructure.
+# for the gateway, the same place. Core's old Fly host is retired, so nothing here checks it or rolls back to it.
 name: Smoke production
 
 on:
