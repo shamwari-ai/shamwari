@@ -71,12 +71,12 @@ const showSkills = skillsEnabled(import.meta.env.PUBLIC_CHAT_SKILLS);
         <ul class="side-list">
           <li><button type="button" class="side-row" data-section="chat" aria-current="page"><Icon name="message" class="side-icon" /><span data-i18n="navChat">{en.navChat}</span></button></li>
           <li><button type="button" class="side-row" data-section="projects"><Icon name="folder" class="side-icon" /><span data-i18n="projects">{en.projects}</span></button></li>
-          <li><span class="side-row side-disabled" aria-disabled="true"><Icon name="workflow" class="side-icon" /><span data-i18n="navFactory">{en.navFactory}</span><span class="side-chip" data-i18n="comingSoon">{en.comingSoon}</span></span></li>
-          <li><button type="button" class="side-row" data-section="tasks"><Icon name="list" class="side-icon" /><span>Tasks</span></button></li>
-          <li><button type="button" class="side-row" data-section="artifacts"><Icon name="package" class="side-icon" /><span data-i18n="artifacts">{en.artifacts}</span></button></li>
+          <li><span class="side-row side-disabled" aria-disabled="true"><Icon name="hammer" class="side-icon" /><span data-i18n="navFactory">{en.navFactory}</span><span class="side-chip" data-i18n="comingSoon">{en.comingSoon}</span></span></li>
+          <li><button type="button" class="side-row" data-section="tasks"><Icon name="list-checks" class="side-icon" /><span>Tasks</span></button></li>
+          <li><button type="button" class="side-row" data-section="artifacts"><Icon name="files" class="side-icon" /><span data-i18n="artifacts">{en.artifacts}</span></button></li>
           {showSkills
-            ? (<li><button type="button" class="side-row" data-section="plugins"><Icon name="grid" class="side-icon" /><span data-i18n="navPlugins">{en.navPlugins}</span></button></li>)
-            : (<li><span class="side-row side-disabled" aria-disabled="true"><Icon name="grid" class="side-icon" /><span data-i18n="navPlugins">{en.navPlugins}</span><span class="side-chip" data-i18n="comingSoon">{en.comingSoon}</span></span></li>)}
+            ? (<li><button type="button" class="side-row" data-section="plugins"><Icon name="puzzle" class="side-icon" /><span data-i18n="navPlugins">{en.navPlugins}</span></button></li>)
+            : (<li><span class="side-row side-disabled" aria-disabled="true"><Icon name="puzzle" class="side-icon" /><span data-i18n="navPlugins">{en.navPlugins}</span><span class="side-chip" data-i18n="comingSoon">{en.comingSoon}</span></span></li>)}
         </ul>
       </nav>
       {/* One chat's own menu in the list (its "..."): pin, project, delete. Inside the drawer, so opening it keeps the drawer open. */}
