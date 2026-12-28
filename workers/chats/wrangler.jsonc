@@ -1,0 +1,21 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "shamwari-chats",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-08-01",
+  // Private: only the gateway reaches it, over a service binding. test/config.test.ts fails if it gains an address.
+  "workers_dev": false,
+  "preview_urls": false,
+  // Never a chat or a sign-in: the code logs a status and nothing more, and query strings are left out.
+  "observability": { "enabled": true, "redact_query_string": true },
+
+  "services": [
+    {
+      "binding": "SERVERS_API",
+      "service": "nyuchi-servers-api-edge",
+      // Who is calling, in place of a key: the Servers API opens the person's own chats to this caller, and nothing else.
+      // Only somebody who can deploy to this Cloudflare account can set it.
+      "props": { "caller": "shamwari-chats" },
+    },
+  ],
+}

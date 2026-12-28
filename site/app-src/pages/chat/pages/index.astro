@@ -370,6 +370,7 @@ const themes = [
       <div data-page="settings/privacy">
         <ProfileTabs label="t:settings" tabs={settingsTabs} current={privacy.href}>
           <SettingsGroup title="t:yourChats" description="t:savedHere" rows>
+            {mukoko && <div id="follow-row" hidden><SettingsRow label="t:followTitle" description="t:offlineModeOff" icon="smartphone" href="#settings/saved-chats" /></div>}
             <SettingsRow label="t:saveChats" description="t:saveChatsLine" icon="download" href="#settings/save-chats" />
             <SettingsRow label="t:deleteHistory" description="t:deleteLine" icon="trash" tone="danger" href="#settings/delete-history" />
           </SettingsGroup>
@@ -379,6 +380,34 @@ const themes = [
           </SettingsGroup>
         </ProfileTabs>
       </div>
+      {
+        mukoko && (
+          <div data-page="settings/saved-chats">
+            <ProfileTabs label="t:settings" tabs={settingsTabs} current={privacy.href} section={from('followTitle', privacy, 'followHelp')}>
+              <SettingsGroup title="t:followTitle" hideTitle>
+                <div class="page-stack">
+                  <button type="button" id="follow" role="switch" aria-checked="false" class="btn offline-switch" disabled>
+                    <span>t:followSwitch</span>
+                    <span class="offline-state" aria-hidden="true">t:offlineModeOff</span>
+                  </button>
+                  <p class="note" role="status" id="follow-state"></p>
+                  <div class="page-stack" id="follow-here" hidden>
+                    <p></p>
+                    <button type="button" id="follow-add" class="btn">t:followAdd</button>
+                  </div>
+                  <div class="page-stack" id="follow-left" hidden>
+                    <p>t:followLeft</p>
+                    <button type="button" id="follow-delete" class="btn danger">t:followDelete</button>
+                  </div>
+                  <p>t:followPrivate</p>
+                  <p>t:followDeletes</p>
+                  <p>t:followShared</p>
+                </div>
+              </SettingsGroup>
+            </ProfileTabs>
+          </div>
+        )
+      }
       <div data-page="settings/save-chats">
         <ProfileTabs label="t:settings" tabs={settingsTabs} current={privacy.href} section={from('saveChats', privacy, 'saveChatsHelp')}>
           <SettingsGroup title="t:saveChats" hideTitle>
@@ -394,6 +423,7 @@ const themes = [
           <SettingsGroup title="t:deleteHistory" hideTitle>
             <div class="page-stack">
               <p data-fill="chats-here"></p>
+              <p id="delete-both" hidden>t:deleteBoth</p>
               <button type="button" id="delete-history" class="btn danger">t:deleteNow</button>
             </div>
           </SettingsGroup>

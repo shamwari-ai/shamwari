@@ -175,6 +175,7 @@ export const sn: Strings = {
   answerSaved: 'Yachengetwa pana Zvakachengetwa',
   removeArtifact: 'Bvisa',
   deleteChat: 'Dzima hurukuro',
+  deleteSavedChatConfirm: 'Delete this chat from your account and all your devices?',
   deleteChatConfirm: 'Dzima hurukuro iyi pafoni iyi here?',
   deleteProject: 'Dzima purojekiti',
   deleteProjectConfirm: 'Dzima purojekiti iyi here? Hurukuro dzayo dzinoramba dziripo.',

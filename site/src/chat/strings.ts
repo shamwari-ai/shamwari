@@ -175,6 +175,7 @@ export const en = {
   answerSaved: 'Saved to Artifacts',
   removeArtifact: 'Remove',
   deleteChat: 'Delete chat',
+  deleteSavedChatConfirm: 'Delete this chat from your account and all your devices?',
   deleteChatConfirm: 'Delete this chat from this device?',
   deleteProject: 'Delete project',
   deleteProjectConfirm: 'Delete this project? Its chats are kept.',

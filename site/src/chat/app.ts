@@ -25,6 +25,8 @@ import { contextFor, memoryChars, newId, openSwitchableStore, titleOf, type Arti
 import { LANGUAGES, isLanguage, loadStrings } from './strings';
 import type { Language, AskErrorKind, Scope } from './types';
 import { setBusy } from './busy';
+import { changeSaved, savedState } from './saved-state';
+import type { Sync } from './sync';
 import { showMenuBeside } from './place-menu';
 import { applyTheme } from './theme';
 import type { AuthMode } from './auth-mode';
@@ -160,6 +162,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     } catch {
       $('#toast').textContent = strings().storageFailed;
     }
+    if (store.key && savedState(store.key).on) void sync()?.then((k) => k?.soon());
   };
 
   /**
@@ -413,6 +416,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     setLanguage: (next: Language) => void setLanguage(next),
     deleteHistory: () => deleteHistory(),
     signOut: (alsoDelete: boolean) => signOut(alsoDelete),
+    sync,
     chats: async () => (await listThreads()).filter((t) => t.messages.length),
     whenOf: (at: number) => whenOf(at),
     openChat: (id: string) => void openThread(id),
@@ -452,7 +456,10 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   /** A chat, project or saved answer has changed. */
   const refreshPages = () => void pagesCode?.then((p) => p?.refresh());
   /** Another person, or nobody: the name on the card goes at once. */
-  const forgetProfile = () => void pagesCode?.then((p) => p?.forget());
+  const forgetProfile = () => {
+    void pagesCode?.then((p) => p?.forget());
+    void syncCode?.then((k) => k?.forget());
+  };
   // The badge in the top bar (shown only while offline mode is on) opens the page with the switch.
   document.getElementById('offline-badge')?.addEventListener('click', () => showSection('settings', true, 'offline'));
   /** The reveal drawer keeps the same top toggle reachable; the remaining page controls are inert. */
@@ -522,6 +529,42 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     closeDrawer();
     threadEl.focus({ preventScroll: true });
   };
+
+  // ---- chats that follow the person's account (chat/sync.ts, loaded after the chat; off until they turn it on) ----------
+  let syncCode: Promise<Sync | null> | null = null;
+  function sync(): Promise<Sync | null> | null {
+    if (auth.kind !== 'mukoko') return null;
+    return (syncCode ??= import('./sync')
+      .then((k) =>
+        k.createSync({
+          apiBase: opts.apiBase,
+          canAsk: () => auth.signedIn() && navigator.onLine && !offlineMode,
+          key: () => auth.ensureKey(),
+          renew: () => auth.refresh(),
+          store,
+          turn: () => `${epoch}.${store.generation}`,
+          threads: listThreads,
+          drop: async (t) => {
+            t.messages = [];
+            live.delete(t.id);
+            void store.removeFilesOf(t.id).catch(() => undefined);
+            await store.remove(t.id);
+            if (t === thread) thread = fresh();
+          },
+          changed: (ids) => {
+            if (ids.has(thread.id) || ids.has(renderedThread!)) rebuild();
+            void renderHistory();
+          },
+          told: () => void pagesCode?.then((p) => p?.drawSaved()),
+        }),
+      )
+      .catch(() => {
+        syncCode = null; // no network: the next chance tries again
+        return null;
+      }));
+  }
+  /** See what the person's other devices did. */
+  const syncLook = (now = false) => void sync()?.then((k) => k?.look(now));
 
   // ---- the drawer's sections: Chat, Projects, Artifacts, Plugins ------------------------------------------
   type Section = 'chat' | 'projects' | 'tasks' | 'artifacts' | 'plugins' | 'profile' | 'settings';
@@ -663,7 +706,13 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       $('#toast').textContent = strings().deleteWait; // its answer would bring it back
       return false;
     }
-    if (!confirm(strings().deleteChatConfirm)) return false;
+    if (!confirm(t.synced ? strings().deleteSavedChatConfirm : strings().deleteChatConfirm)) return false;
+    // Written down before anything else, so it reaches the account even when there is no connection now. A chat that may
+    // still be on its way there counts too.
+    if (store.key && (t.synced || (savedState(store.key).on && t.place !== 'device'))) {
+      changeSaved(store.key, (x) => void x.deletes.push(t.id));
+      void sync()?.then((k) => k?.soon());
+    }
     live.delete(t.id);
     void store.removeFilesOf(t.id).catch(() => undefined); // its attachments go with it
     const wasOpen = t.id === thread.id;
@@ -1634,7 +1683,11 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   /** The Delete history page asks first (pages.ts). */
   async function deleteHistory() {
     attach.clear();
+    // In the account as well, once it has ever been used from here. Signing out with delete clears this device only.
+    const inAccount = store.key && savedState(store.key).on !== undefined;
+    if (inAccount) changeSaved(store.key!, (x) => (x.wipe = true));
     await deleteMessagesFromDevice();
+    if (inAccount) void sync()?.then((k) => k?.soon());
     showSection('chat');
     $('#toast').textContent = strings().deleted;
     input.focus();
@@ -1715,12 +1768,14 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     online();
     retryMs = RETRY_FIRST_MS;
     void flush();
+    syncLook(true);
   });
   addEventListener('offline', online);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible' || !navigator.onLine) return;
     void signals.opened(); // an installed app can stay open for days: a new day is a new visit
     void flush();
+    syncLook();
   });
 
   // ---- offline mode ---------------------------------------------------------------------------------------
@@ -1745,7 +1800,10 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       // Back to normal: a session is renewed, and a question that was queued BEFORE the mode went on resumes its retry.
       // A question written IN the mode is not sent by this: it waits for the person's own "Send now".
       void (auth.kind === 'mukoko' ? auth.refresh() : Promise.resolve(true)).then(() => {
-        if (!offlineMode && navigator.onLine && auth.signedIn()) void flush();
+        if (!offlineMode && navigator.onLine && auth.signedIn()) {
+          void flush();
+          syncLook(true);
+        }
       });
     }
     syncOfflineMode();
@@ -1839,6 +1897,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     if (navigator.onLine && !offlineMode) setTimeout(() => void loadPages().then((p) => (offlineMode ? undefined : p?.prepare(pagesHost))), 1500); // after the chat itself, ready for Settings
     void signals.opened();
     if (navigator.onLine && !offlineMode && hasQueued([thread, ...saved])) void flush();
+    if (auth.signedIn() && navigator.onLine && !offlineMode) setTimeout(() => syncLook(), 1500); // after the chat itself
   };
   if (auth.kind === 'mukoko') {
     // One silent renewal at start (the session cookie, if there is one, becomes a

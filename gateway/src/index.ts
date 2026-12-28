@@ -59,6 +59,7 @@ import { recordResponse } from './metrics';
 import { countedTokens, countUsage, estimateTokens, exceeded, hasAllowance, readUsage, retryAfterSeconds, type Usage } from './allowance';
 import { planOf, RECHECK_MS } from './plan';
 import { serversApiReady } from './ready';
+import { isSavedChatsPath, savedChats } from './saved-chats';
 
 export { PersonUsage } from './allowance';
 
@@ -526,6 +527,10 @@ const worker = {
         console.error('usage counter failed', String(e));
         return json({ error: 'usage_unavailable' }, 503, { 'Retry-After': '5' });
       }
+    }
+    if (isSavedChatsPath(url.pathname)) {
+      const authed = await authenticate(req, env);
+      return authed.ok ? savedChats(req, env, authed) : authFailure(authed);
     }
     if (url.pathname === '/v1/ground/context' && req.method === 'POST') {
       return groundContext(req, env, ctx);

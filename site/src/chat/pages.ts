@@ -6,6 +6,7 @@ import { chatText, saveText } from './chat-text';
 import { applyStrings, lookup } from './i18n';
 import { PAGE_STRINGS, type PageStrings } from './page-strings';
 import type { Store } from './store';
+import type { Sync } from './sync';
 import { LANGUAGES, type Strings } from './strings';
 import { applyTheme, savedTheme } from './theme';
 import type { Language } from './types';
@@ -35,6 +36,8 @@ export interface PagesHost extends Omit<WorkHost, 'store'> {
   setLanguage(lang: Language): void;
   deleteHistory(): Promise<void>;
   signOut(alsoDelete: boolean): Promise<void>;
+  /** Chats that follow the account. Null without a Mukoko account, or when that part could not be loaded. */
+  sync(): Promise<Sync | null> | null;
 }
 
 const SECTIONS = [...WORK, 'profile', 'settings'] as const;
@@ -106,6 +109,11 @@ function bind(): void {
   on('#delete-history', 'click', () => void host.deleteHistory());
   on('#signout-confirm', 'click', () => void host.signOut(find<HTMLInputElement>('#signout-delete')?.checked ?? false));
   on('#devices-retry', 'click', () => void drawDevices());
+  on('#follow', 'click', () => void host.sync()?.then((k) => (k?.status().on ? k.turnOff() : k?.turnOn())));
+  on('#follow-add', 'click', () => void host.sync()?.then((k) => k?.addAll()));
+  on('#follow-delete', 'click', () => {
+    if (confirm(words().followDeleteConfirm)) void host.sync()?.then((k) => k?.deleteFromAccount());
+  });
   on('#save-chats', 'click', async () => {
     const s = words();
     const chats = (await host.store.list()).filter((t) => t.messages.length);
@@ -189,6 +197,7 @@ export function sync(): void {
   drawApp();
   drawUsage();
   void drawCounts();
+  void drawSaved();
   if (host.canAsk() && !person.email && !person.name) void readPerson();
 }
 
@@ -235,6 +244,34 @@ async function drawCounts(): Promise<void> {
   } catch {
     /* the store could not be read: the chat itself says so */
   }
+}
+
+/** Whether chats are saved in the account, and what that changes in what these pages say. */
+export async function drawSaved(): Promise<void> {
+  if (!host || !filled) return;
+  const it = (await host.sync())?.status();
+  const s = words();
+  const offered = !!it?.available || !!it?.on;
+  const row = find('#follow-row');
+  if (row) row.hidden = !offered;
+  // The lines that say where chats are kept.
+  for (const [here, both] of [['savedHere', 'savedBoth'], ['storedHere', 'keptBoth']] as const) {
+    all(`:is([data-t="${here}"], [data-t="${both}"])`).forEach((el) => (el.textContent = s[(el.dataset.t = it?.on ? both : here)]));
+  }
+  find('#delete-both')!.hidden = !it?.on;
+  const toggle = find<HTMLButtonElement>('#follow');
+  if (!it || !toggle) return;
+  setLine('#settings/saved-chats', it.on ? s.offlineModeOn : s.offlineModeOff);
+  toggle.disabled = !offered;
+  toggle.setAttribute('aria-checked', String(it.on));
+  toggle.querySelector('.offline-state')!.textContent = it.on ? s.offlineModeOn : s.offlineModeOff;
+  const state = find('#follow-state')!;
+  const said = !offered ? s.notKnown : !it.on ? '' : it.state === 'busy' ? s.followBusy : it.state === 'waiting' || !host.canAsk() ? s.followWaiting : it.onlyHere ? '' : s.followDone;
+  if (state.textContent !== said) state.textContent = said;
+  const here = find('#follow-here')!;
+  here.hidden = !it.on || !it.onlyHere;
+  here.querySelector('p')!.textContent = it.onlyHere === 1 ? s.followHereOne : s.followHere.replace('{n}', String(it.onlyHere));
+  find('#follow-left')!.hidden = it.on || !it.inAccount;
 }
 
 // ---- the person ------------------------------------------------------------------------------------------------------

@@ -121,6 +121,10 @@
     "EMBEDDING_MODEL": "@cf/baai/bge-m3",
     "GROUND_TOP_K": "6",
     "AUTH_CACHE_TTL": "60",
+    // Saved chats that follow a person's account (src/saved-chats.ts, #179). Off until the owner says yes. "on" for
+    // everyone, or sha256:<hex of a person id>, comma separated, to try it with those people first. It also needs the
+    // binding { "binding": "CHATS", "service": "shamwari-chats" } in "services", once that Worker is live (workers/README.md).
+    "SAVED_CHATS": "off",
     // Browser origins that may call the chat endpoint (src/cors.ts): the Shamwari
     // Chat web app. Exact match, never "*".
     "CORS_ORIGINS": "https://shamwari.ai",

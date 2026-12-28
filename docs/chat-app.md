@@ -199,7 +199,8 @@ use `plainText()`, so the clipboard and a WhatsApp message get plain words. Refs
 
 ## Data decisions
 
-- **History is local only; the server keeps a service record, not content.**
+- **History is local only; the server keeps a service record, not content.** (Chats that follow the account are
+  built and off for everyone: `docs/saved-chats.md`.)
   Conversations are kept in IndexedDB on the device and the app never syncs them
   anywhere. "New chat" starts an empty thread; "Delete history" wipes the
   database. Owner decision (2026-10-31): for the `pwa` channel the gateway keeps

@@ -142,6 +142,11 @@ review, like the other Ndebele rules.
 seven-hour, weekly and monthly windows, and when each starts again. Amounts are
 in `usage-limits.json`. See [docs/usage-limits.md](../docs/usage-limits.md).
 
+### Saved chats: `/v1/conversations`
+
+A signed-in person's own chats, kept by the private Worker `shamwari-chats`. Off unless `SAVED_CHATS` says otherwise, and
+then it answers 404. The rules and how to turn it on: `docs/saved-chats.md`.
+
 ### Listing the models: `GET /v1/models`
 
 `GET /v1/models` returns the ids a caller may put in `model`, in OpenAI's list

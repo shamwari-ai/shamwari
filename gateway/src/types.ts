@@ -79,6 +79,14 @@ export interface Env {
    */
   CORS_ORIGINS?: string;
 
+  /**
+   * Whether a signed-in person may keep chats in their account (src/saved-chats.ts). "on" for everyone, or
+   * a comma-separated list of `sha256:` of person ids to try it with. Anything else is off.
+   */
+  SAVED_CHATS?: string;
+  /** The Worker that keeps them (workers/chats/). Bound once that Worker is live. */
+  CHATS?: Fetcher;
+
   EMBEDDING_MODEL: string;
   GROUND_TOP_K: string;
   AUTH_CACHE_TTL: string;
