@@ -28,7 +28,8 @@ test('when a new release takes over, a popup says so with Update now and Later, 
     navigator.serviceWorker.dispatchEvent(new Event('controllerchange'));
   });
   await expect(toast).toBeVisible();
-  await expect(toast).toContainText('A new version of Shamwari is available.');
+  await expect(toast).toContainText('A new Shamwari is ready');
+  await expect(toast).toContainText('Your chats stay as they are.');
   await expect(toast.getByRole('button', { name: 'Update now' })).toBeVisible();
   // In view, it waits for the person: the page has not reloaded.
   await page.waitForTimeout(500);

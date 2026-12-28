@@ -38,7 +38,7 @@ const showSkills = skillsEnabled(import.meta.env.PUBLIC_CHAT_SKILLS);
   <link rel="canonical" href="https://shamwari.ai/chat/" />
   <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
   <link rel="icon" type="image/png" href="/favicon.png" sizes="256x256" />
-  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <link rel="apple-touch-icon" href="/chat/icons/apple-touch-icon.png" />
   {/* The browser bar takes the page's own colour in each scheme (the page background token). */}
   <meta name="theme-color" content="#f3f3f1" media="(prefers-color-scheme: light)" />
   <meta name="theme-color" content="#0e0d0c" media="(prefers-color-scheme: dark)" />
@@ -70,7 +70,7 @@ const showSkills = skillsEnabled(import.meta.env.PUBLIC_CHAT_SKILLS);
       <nav class="side-primary" aria-label={en.sections} data-i18n-attr="aria-label:sections">
         <ul class="side-list">
           <li><button type="button" class="side-row" data-section="chat" aria-current="page"><Icon name="message" class="side-icon" /><span data-i18n="navChat">{en.navChat}</span></button></li>
-          <li><button type="button" class="side-row" data-section="projects"><Icon name="layers" class="side-icon" /><span data-i18n="projects">{en.projects}</span></button></li>
+          <li><button type="button" class="side-row" data-section="projects"><Icon name="folder" class="side-icon" /><span data-i18n="projects">{en.projects}</span></button></li>
           <li><span class="side-row side-disabled" aria-disabled="true"><Icon name="workflow" class="side-icon" /><span data-i18n="navFactory">{en.navFactory}</span><span class="side-chip" data-i18n="comingSoon">{en.comingSoon}</span></span></li>
           <li><button type="button" class="side-row" data-section="tasks"><Icon name="list" class="side-icon" /><span>Tasks</span></button></li>
           <li><button type="button" class="side-row" data-section="artifacts"><Icon name="package" class="side-icon" /><span data-i18n="artifacts">{en.artifacts}</span></button></li>
@@ -106,7 +106,7 @@ const showSkills = skillsEnabled(import.meta.env.PUBLIC_CHAT_SKILLS);
         <nav class="side-nav" aria-label={en.settings} data-i18n-attr="aria-label:settings">
           <button type="button" id="open-settings" class="side-row side-account" aria-haspopup="dialog"><span class="avatar" aria-hidden="true"><Icon name="user" class="side-icon" /></span><span data-i18n="settings">{en.settings}</span><Icon name="chevrons-up-down" class="side-icon side-gear" /></button>
         </nav>
-        <button type="button" id="side-new" class="side-row"><Icon name="plus" class="side-icon" /><span data-i18n="newChat">{en.newChat}</span></button>
+        <button type="button" id="side-new" class="side-row"><Icon name="edit" class="side-icon" /><span data-i18n="newChat">{en.newChat}</span></button>
       </div>
   </aside>
 
@@ -126,8 +126,8 @@ const showSkills = skillsEnabled(import.meta.env.PUBLIC_CHAT_SKILLS);
       </div>
       <div class="bar-actions">
         <button type="button" id="open-palette" class="bar-action palette-btn" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K"><Icon name="terminal" class="i" /><span class="sr-only" data-i18n="commands">{en.commands}</span><kbd class="kbd" aria-hidden="true">Ctrl K</kbd></button>
-        <button type="button" id="offline-badge" class="bar-action offline-badge" hidden><Icon name="globe" class="i" /><span class="sr-only bar-label" data-i18n="offlineMode">{en.offlineMode}</span></button>
-        <span id="new-chat" class="contents"><button type="button" class="bar-action"><Icon name="plus" class="i" /><span class="sr-only bar-label" data-i18n="newChat">New chat</span></button></span>
+        <button type="button" id="offline-badge" class="bar-action offline-badge" hidden><Icon name="wifi-off" class="i" /><span class="sr-only bar-label" data-i18n="offlineMode">{en.offlineMode}</span></button>
+        <span id="new-chat" class="contents"><button type="button" class="bar-action"><Icon name="edit" class="i" /><span class="sr-only bar-label" data-i18n="newChat">New chat</span></button></span>
       </div>
     </header>
 
@@ -209,7 +209,7 @@ const showSkills = skillsEnabled(import.meta.env.PUBLIC_CHAT_SKILLS);
         <noscript>Shamwari Chat needs JavaScript to run. Your questions go only to the Shamwari API.</noscript>
         {/* The icons the answers are drawn with (render.ts `glyph`): Mzizi's own glyphs, cloned at run time, so no SVG path is ever
             written by hand in the script and none of it adds to the first-load JavaScript. */}
-        <template id="glyphs">{(['copy', 'upload', 'clipboard', 'check', 'list', 'search', 'shield', 'sparkles', 'book', 'sparkle', 'chevron-right'] as const).map((n) => <Icon name={n} class="gl" />)}</template>
+        <template id="glyphs">{(['copy', 'share-up', 'bookmark', 'check', 'list-ordered', 'search', 'shield', 'sparkles', 'book', 'sparkle', 'chevron-right', 'alert-circle', 'clock', 'smartphone', 'loader', 'eye'] as const).map((n) => <Icon name={n} class="gl" />)}</template>
       </div>
 
       {/* The prompt box, docked at the bottom. */}
@@ -218,6 +218,19 @@ const showSkills = skillsEnabled(import.meta.env.PUBLIC_CHAT_SKILLS);
             kept until the person answers. While the page is in view the update waits for them; in the background it
             applies by itself (main.ts, update-reload.ts). */}
         <UpdatePrompt />
+        {/* "Keep Shamwari close": offered from the second visit, once, until it is answered (install-card.ts). It wears the
+            update card's look. An iPhone has no install button for a page to press, so there it gives the three taps. */}
+        <div id="install-note" data-slot="mzizi-update-prompt" data-look="shell" data-state="closed" role="group" aria-labelledby="install-note-title">
+          <div data-slot="update-prompt-text">
+            <p id="install-note-title" data-slot="update-prompt-title" data-i18n="installTitle">{en.installTitle}</p>
+            <p id="install-note-body" data-slot="update-prompt-body" data-i18n="installBody">{en.installBody}</p>
+            <p id="install-note-ios" data-slot="update-prompt-body" data-i18n="installIos" hidden>{en.installIos}</p>
+          </div>
+          <div data-slot="update-prompt-actions">
+            <button type="button" id="install-yes" data-slot="update-prompt-update" data-i18n="install">{en.install}</button>
+            <button type="button" id="install-later" data-slot="update-prompt-later" data-i18n="updateLater">{en.updateLater}</button>
+          </div>
+        </div>
         <button type="button" id="jump-latest" class="jump-latest" hidden aria-label={en.jumpLatest} data-i18n-attr="aria-label:jumpLatest"><Icon name="arrow-right" class="i down" /></button>
         <section class="ask" aria-labelledby="ask-title">
           <h2 id="ask-title" class="sr-only" data-i18n="askRegion">Ask a question</h2>

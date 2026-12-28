@@ -159,6 +159,7 @@ describe('what is public', () => {
         '/chat/icons/icon-192.png',
         '/chat/icons/icon-512.png',
         '/chat/icons/maskable-512.png',
+        '/chat/icons/apple-touch-icon.png',
       ].sort(),
     );
     expect(isPublic('/chat/_astro/index.D2XOePsR.css')).toBe(true);

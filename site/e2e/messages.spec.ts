@@ -108,7 +108,7 @@ test('Copy, Share and Save are icon-only, borderless and unfilled, named by thei
   const row = page.locator('article.msg.bot:not(.pending) .msg-actions');
   await expect(row.getByRole('button')).toHaveText(['Copy answer', 'Share answer', 'Save answer']);
   // Only Mzizi's glyph is drawn; the words are the accessible name (visually hidden) and the tooltip. No border, no fill at rest.
-  for (const [i, [icon, name]] of [['copy', 'Copy answer'], ['upload', 'Share answer'], ['clipboard', 'Save answer']].entries()) {
+  for (const [i, [icon, name]] of [['copy', 'Copy answer'], ['share-up', 'Share answer'], ['bookmark', 'Save answer']].entries()) {
     const b = row.getByRole('button').nth(i);
     await expect(b).toHaveAccessibleName(name!);
     await expect(b).toHaveAttribute('title', name!);

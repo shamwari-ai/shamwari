@@ -5,6 +5,7 @@ import { isBusy, whenIdle } from './busy';
 import { checkForUpdate, reloadOnTakeover, startUpdateChecks } from './update-reload';
 import { applyTheme, savedTheme } from './theme';
 import { startFonts } from './fonts';
+import { hideInstallCard, startInstallCard } from './install-card';
 
 // A theme chosen in the command menu, before anything is drawn.
 applyTheme(savedTheme());
@@ -61,6 +62,7 @@ if ('serviceWorker' in navigator) {
   let reloadRequested = false;
   const offer = () => {
     updatePending = true;
+    hideInstallCard(); // one card at a time, and the update matters more
     note.dispatchEvent(new CustomEvent('update-prompt:show', { detail: { version: offeredVersion, currentVersion: pageBuild } }));
     const title = note.querySelector<HTMLElement>('[data-slot="update-prompt-title"]');
     if (title) {
@@ -68,11 +70,11 @@ if ('serviceWorker' in navigator) {
       title.textContent = locale().updateReady;
       document.getElementById('update-announcement')!.textContent = title.textContent;
     }
-    // The shared component's English body is replaced by the actual, language-neutral build IDs.
+    // The shared component's body names versions; a person needs to know what happens to their chats. The version is in Settings.
     const body = note.querySelector<HTMLElement>('[data-slot="update-prompt-body"]');
     if (body) {
-      body.textContent = offeredVersion ? (pageBuild ? `${pageBuild} → ${offeredVersion}` : offeredVersion) : '';
-      body.hidden = !offeredVersion;
+      body.dataset.i18n = 'updateBody';
+      body.textContent = locale().updateBody;
     }
     note.querySelector('[data-slot="update-prompt-text"]')?.append(waitLine);
     waitLine.textContent = locale().updateWait;
@@ -186,31 +188,4 @@ if ('serviceWorker' in navigator) {
   });
 }
 
-// Android/Chrome offers install through this event; iOS has no equivalent, and
-// people there use Share, then Add to Home Screen. The button sits in plain view
-// (not inside Settings), is never shown to someone already running the installed
-// app, and goes away only when the install really happens: a dismissed dialog
-// spends the event, and the browser offers a fresh one later.
-interface InstallEvent extends Event {
-  prompt(): Promise<void>;
-}
-const installBtn = document.querySelector<HTMLButtonElement>('#install');
-const standalone = matchMedia('(display-mode: standalone)').matches;
-let offered: InstallEvent | null = null;
-addEventListener('beforeinstallprompt', (e) => {
-  e.preventDefault();
-  if (!installBtn || standalone) return;
-  offered = e as InstallEvent;
-  installBtn.hidden = false;
-});
-installBtn?.addEventListener('click', () => {
-  if (!offered) return;
-  const ev = offered;
-  offered = null;
-  installBtn.hidden = true; // until the browser offers again
-  void ev.prompt();
-});
-addEventListener('appinstalled', () => {
-  offered = null;
-  if (installBtn) installBtn.hidden = true;
-});
+startInstallCard();

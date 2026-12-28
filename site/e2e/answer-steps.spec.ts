@@ -30,7 +30,7 @@ test('once answered: one folded line, and opened it shows the kind of question, 
   await expect(steps).not.toHaveAttribute('open', '');
   const summary = steps.locator('summary');
   await expect(summary).toHaveText(/How this was answered/);
-  await expect(summary.locator('svg').first()).toHaveAttribute('data-icon', 'list');
+  await expect(summary.locator('svg').first()).toHaveAttribute('data-icon', 'list-ordered');
   await expect(summary.locator('.chev svg')).toHaveAttribute('data-icon', 'chevron-right');
   // Above the answer's words, as a work log reads.
   const [stepsTop, textTop] = await page.locator(ANSWER).evaluate((el) => [el.querySelector('.steps')!, el.querySelector('.text, .md')!].map((e) => e.getBoundingClientRect().top));

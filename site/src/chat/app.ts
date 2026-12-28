@@ -1159,7 +1159,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
                   updatePendingText(pending, text);
                   const question = nodes.get(m.id);
                   // A streamed response is evidence that something came back; a sent request alone is not.
-                  if (text && question) setMessageReceipt(question, '👀', strings().receiptStarted);
+                  if (text && question) setMessageReceipt(question, 'eye', strings().receiptStarted);
                 }
               },
             },
