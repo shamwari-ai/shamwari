@@ -22,7 +22,7 @@ export interface SkillsHost {
   store: Pick<Store, 'skills' | 'putSkill' | 'removeSkill'>;
   strings: () => Strings;
   /** Open a page: `go('plugins', 'edit/new')`. */
-  go: (section: 'projects' | 'plugins', item?: string) => void;
+  go: (section: 'projects' | 'tasks' | 'plugins', item?: string) => void;
   /** The skills picked in the open chat: one that is deleted here is no longer picked there. */
   onInChat: () => readonly string[];
   setOnInChat: (ids: string[]) => Promise<void>;
