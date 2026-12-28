@@ -1,10 +1,10 @@
 import { expect, test } from '@playwright/test';
-import { ask, newChat, openChat, openChats } from './helpers';
+import { ask, listRow, makeProject, newChat, openChat, openChats } from './helpers';
 
 // The shell's console behaviours: history grouped by day with a muted time, search, the title in the top bar, copy under a
 // reply, and a send button that waits for text.
 
-test('history is grouped by day, one line per chat with its time, and Search narrows it', async ({ page }) => {
+test('history is grouped by day, one line per chat with its time, and Search finds what was said', async ({ page }) => {
   await openChat(page);
   await ask(page, 'What does the Constitution say about equality?');
   await expect(page.locator('.cite').first()).toBeVisible();
@@ -20,14 +20,28 @@ test('history is grouped by day, one line per chat with its time, and Search nar
   for (const h of await rows.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height))) expect(h).toBeLessThanOrEqual(50);
   await expect(page.locator('#history-list button.chat-row[aria-current="true"]')).toHaveCount(1);
 
+  // Search is a page of its own: a chat's name, or anything said in it, and nothing is sent while typing.
+  await makeProject(page, 'Searched homes');
+  await openChats(page);
   await page.locator('#side-search').click();
-  await page.locator('#side-filter').fill('searched');
-  await expect(rows).toHaveCount(1);
-  await expect(rows.first()).toContainText('searched');
-  await page.locator('#side-filter').fill('zzzz');
-  await expect(page.locator('#chats-empty')).toHaveText('No chats match.');
-  await page.locator('#side-filter').press('Escape');
-  await expect(rows).toHaveCount(2);
+  const box = page.getByRole('searchbox', { name: 'What are you looking for?' });
+  await expect(box).toBeFocused();
+  await expect(page.locator('#found-chats')).toBeHidden();
+  const sent: string[] = [];
+  page.on('request', (r) => sent.push(r.url()));
+  await box.fill('SEARCHED');
+  await expect(listRow(page, 'found-chats', 'Is it legal to be searched?')).toBeVisible();
+  await expect(listRow(page, 'found-projects', 'Searched homes')).toBeVisible();
+  await expect(page.locator('#search-status')).toHaveText('2 results');
+  await box.fill('discrimination'); // only in an answer
+  await expect(page.locator('#found-chats a').first()).toContainText('discrimination');
+  await box.fill('maize'); // a skill or a chat, or nothing: never an error
+  await box.fill('zzzz');
+  await expect(page.locator('#search-status')).toHaveText('Nothing matches.');
+  expect(sent.filter((u) => !/\/chat\/_astro\/|\.js$/.test(u))).toEqual([]);
+  await box.fill('searched');
+  await page.locator('#found-chats a').first().click();
+  await expect(page.locator('#thread article.msg.user')).toContainText('searched');
 });
 
 test('the chat title is the page heading and shows in the top bar once there is a chat', async ({ page }) => {

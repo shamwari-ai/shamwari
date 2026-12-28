@@ -68,6 +68,22 @@ const themes = [
 ---
 
 <Translated>
+  <div data-into="search">
+    <div data-slot="mzizi-profile-page-layout" data-look="profile">
+      <PageHead id="search-heading" title="t:search" line="t:searchLine" />
+      <div data-page="search">
+        <ProfileTabs tabs={[]}>
+          <label class="page-search"><Icon name="search" /><input type="search" id="search-all" autocomplete="off" placeholder="t:searchAll" aria-label="t:searchAll" /></label>
+          <p id="search-status" class="note" role="status"></p>
+          <SettingsGroup title="t:chats" rows><div id="found-chats" class="page-rows" /></SettingsGroup>
+          <SettingsGroup title="t:projects" rows><div id="found-projects" class="page-rows" /></SettingsGroup>
+          <SettingsGroup title="t:artifacts" rows><div id="found-artifacts" class="page-rows" /></SettingsGroup>
+          <SettingsGroup title="t:skillsTab" rows><div id="found-skills" class="page-rows" /></SettingsGroup>
+        </ProfileTabs>
+      </div>
+    </div>
+  </div>
+
   <div data-into="projects">
     <div data-slot="mzizi-profile-page-layout" data-look="profile">
       <PageHead id="projects-heading" title="t:projects" line="t:projectsLine"><a class="btn primary" href="#projects/new">t:newProject</a></PageHead>

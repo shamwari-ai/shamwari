@@ -58,15 +58,9 @@ const showSkills = skillsEnabled(import.meta.env.PUBLIC_CHAT_SKILLS);
   <aside id="chat-sidebar" popover aria-label={en.yourChats} data-slot="app-sidebar">
     <div class="side-head" data-slot="sidebar-head">
       <a href="/chat/" class="brand" aria-label="Shamwari"><img src="/apple-touch-icon.png" alt="" width="20" height="20" /><span class="wordmark">Shamwari</span></a>
-      <button type="button" id="side-search" class="icon-btn" aria-expanded="false" aria-controls="side-filter-wrap" aria-label={en.searchChats} data-i18n-attr="aria-label:searchChats"><Icon name="search" class="i" /></button>
+      <button type="button" id="side-search" class="icon-btn" data-section="search" aria-label={en.search} data-i18n-attr="aria-label:search"><Icon name="search" class="i" /></button>
     </div>
     <div class="chats" data-slot="sidebar-body">
-      <ul class="side-list side-actions" aria-label={en.searchChats}>
-        <li id="side-filter-wrap" hidden>
-          <label class="sr-only" for="side-filter" data-i18n="searchChats">{en.searchChats}</label>
-          <input id="side-filter" type="search" class="side-filter" autocomplete="off" data-i18n-attr="placeholder:searchChats" placeholder={en.searchChats} />
-        </li>
-      </ul>
       <nav class="side-primary" aria-label={en.sections} data-i18n-attr="aria-label:sections">
         <ul class="side-list">
           <li><button type="button" class="side-row" data-section="chat" aria-current="page"><Icon name="message" class="side-icon" /><span data-i18n="navChat">{en.navChat}</span></button></li>
@@ -143,7 +137,7 @@ const showSkills = skillsEnabled(import.meta.env.PUBLIC_CHAT_SKILLS);
     <main id="main" tabindex="-1">
       {/* Every page but the chat itself (src/chat/pages.ts). They are all built from the same Mzizi parts, in one file that is fetched
           when one is first opened (app-src/pages/chat/pages); until then this is what shows. */}
-      {([['projects', 'projects', en.projects], ['tasks', 'tasks', en.tasks], ['artifacts', 'artifacts', en.artifacts], ['plugins', 'navPlugins', en.navPlugins], ['profile', 'yourProfile', en.yourProfile], ['settings', 'settings', en.settings]] as const).map(([name, key, words]) => (
+      {([['search', 'search', en.search], ['projects', 'projects', en.projects], ['tasks', 'tasks', en.tasks], ['artifacts', 'artifacts', en.artifacts], ['plugins', 'navPlugins', en.navPlugins], ['profile', 'yourProfile', en.yourProfile], ['settings', 'settings', en.settings]] as const).map(([name, key, words]) => (
         <section id={`${name}-page`} data-panel={name} aria-labelledby={`${name}-heading`} hidden>
           <h1 id={`${name}-heading`} tabindex="-1" data-i18n={key}>{words}</h1>
           <div data-page-failed hidden>

@@ -445,7 +445,6 @@ html[data-view='pending'] dialog {
   overscroll-behavior: contain;
   scroll-padding-block-start: var(--gap-floor);
 }
-.side-actions:not(:has(li:not([hidden]))) { display: none; }
 .side-list {
   display: flex;
   flex-direction: column;
@@ -512,9 +511,6 @@ html[data-view='pending'] dialog {
   font-size: var(--meta);
   white-space: normal;
   text-align: end;
-}
-.side-filter {
-  inline-size: 100%;
 }
 .chats-title,
 .side-date {
@@ -1788,7 +1784,7 @@ summary > .cite-title {
     padding: 0;
   }
   /* Drawn away, still in the page: each button keeps its accessible name. */
-  html:is([data-side='closed'], [data-artifact-panel]) :is(.side-head .wordmark, .side-row > span:not(.avatar), .side-gear, .side-scroll, #side-filter-wrap, .chats-title) {
+  html:is([data-side='closed'], [data-artifact-panel]) :is(.side-head .wordmark, .side-row > span:not(.avatar), .side-gear, .side-scroll, .chats-title) {
     position: absolute;
     inline-size: 1px;
     block-size: 1px;

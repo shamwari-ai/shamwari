@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ask, openChat } from './helpers';
+import { begin, ask, openChat } from './helpers';
 
 // "Keep Shamwari close": the card is offered once, from the second visit, and a "Later" is remembered.
 
@@ -52,6 +52,7 @@ test('an iPhone gets the taps instead of an install button, and an update takes 
   await expect(card).toContainText('tap Share, then Add to Home Screen, then Add');
   await expect(card.getByRole('button', { name: 'Install app' })).toBeHidden();
   expect(await card.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await begin(page);
   await page.evaluate(() => navigator.serviceWorker.dispatchEvent(new Event('controllerchange')));
   await expect(page.locator('#update-note')).toBeVisible();
   await expect(card).toBeHidden();
