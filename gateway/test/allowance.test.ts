@@ -225,12 +225,13 @@ describe('through the gateway', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.stubGlobal('fetch', async (input: string | URL | Request) => {
       const u = String(input instanceof Request ? input.url : input);
-      if (u.startsWith('https://jwks.example')) return Response.json({ keys: [jwk] });
-      if (u.includes('gateway.ai.cloudflare.com')) {
+      const { hostname } = new URL(u);
+      if (hostname === 'jwks.example') return Response.json({ keys: [jwk] });
+      if (hostname === 'gateway.ai.cloudflare.com') {
         modelCalls++;
         return upstream();
       }
-      if (u.startsWith('https://core.example')) coreCalls.push(u);
+      if (hostname === 'core.example') coreCalls.push(u);
       if (u.includes('/ground/search')) return Response.json({ chunks: [], hit: false, scope: 'platform' });
       return Response.json({ total_tokens: 0 });
     });
