@@ -198,6 +198,7 @@ export const nd: Strings = {
   example3: 'Imakethe eseduze eMasvingo ikuphi?',
   settings: 'Izilungiso',
   yourProfile: 'Iphrofayili yakho',
+  pageFailed: 'This page could not be loaded. Try again when you are online.',
   about: 'Mayelana',
   settingsData: 'Idatha kule foni',
   settingsConnection: 'Ukuxhumana',

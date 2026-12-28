@@ -52,9 +52,7 @@ for (const pointer of ['touch', 'mouse'] as const) {
             expect(await underTheFloor(page, floor), 'drawer open').toEqual([]);
             await page.keyboard.press('Escape');
           }
-          if (wide) await page.locator('#open-settings').click(); // the sidebar is a column here: no drawer to open first
-          else await openAccount(page);
-          await expect(page.locator('#settings-dialog')).toBeVisible();
+          await openAccount(page);
           expect(await underTheFloor(page, floor), 'settings open').toEqual([]);
           expect(await page.evaluate(() => document.documentElement.scrollWidth), 'settings does not scroll sideways').toBeLessThanOrEqual(width);
         });

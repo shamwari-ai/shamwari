@@ -3,6 +3,7 @@ import { LANGUAGES } from './strings';
 import { authModeOf } from './auth-mode';
 import { isBusy, whenIdle } from './busy';
 import { checkForUpdate, reloadOnTakeover, startUpdateChecks } from './update-reload';
+import { setAppState } from './app-state';
 import { applyTheme, savedTheme } from './theme';
 import { startFonts } from './fonts';
 import { hideInstallCard, startInstallCard } from './install-card';
@@ -15,23 +16,6 @@ applyTheme(savedTheme());
 // someone else's server.
 const apiBase = document.querySelector<HTMLMetaElement>('meta[name="shamwari-api"]')?.content;
 
-// The language choice is a radio group: every language is in view at once, one tap each (no list to open).
-const group = document.querySelector<HTMLElement>('#lang');
-if (group) {
-  for (const [code, { label }] of Object.entries(LANGUAGES)) {
-    const row = document.createElement('label');
-    row.className = 'radio-row';
-    row.lang = code;
-    const input = document.createElement('input');
-    input.type = 'radio';
-    input.name = 'lang';
-    input.value = code;
-    const text = document.createElement('span');
-    text.textContent = label;
-    row.append(input, text);
-    group.append(row);
-  }
-}
 // Mukoko unless the build asked for the developer-key screen by name (chat/auth-mode.ts).
 const authMode = authModeOf(document.querySelector<HTMLMetaElement>('meta[name="shamwari-auth"]')?.content);
 if (apiBase) {
@@ -127,10 +111,6 @@ if ('serviceWorker' in navigator) {
     waitLine.hidden = true;
     document.getElementById('update-announcement')!.textContent = '';
   });
-  // "Check for updates" in Settings: the answer is one of the status lines under it, in the page's language.
-  const showUpdateStatus = (which: string) => {
-    for (const el of document.querySelectorAll<HTMLElement>('[data-update-status]')) el.hidden = el.dataset.updateStatus !== which;
-  };
   // The release this page is running ("v0.3.1 · 1a2b3c4d"), shown in Settings, so a person can tell which they have.
   const showCurrent = (worker: ServiceWorker | null | undefined) => {
     if (!worker) return;
@@ -139,8 +119,7 @@ if ('serviceWorker' in navigator) {
       ch.port1.close();
       const running = String(e.data);
       const current = pageBuild || running;
-      for (const el of document.querySelectorAll('[data-current-version]')) el.textContent = current;
-      for (const el of document.querySelectorAll<HTMLElement>('[data-current-version-line]')) el.hidden = false;
+      setAppState({ version: current });
       // A suspended PWA may miss controllerchange. Compare the actual HTML build with its controller.
       if (worker === navigator.serviceWorker.controller && pageBuild && fingerprint(pageBuild) !== fingerprint(running)) {
         offeredVersion = running;
@@ -165,24 +144,18 @@ if ('serviceWorker' in navigator) {
         });
         addEventListener('pageshow', () => showCurrent(navigator.serviceWorker.controller));
         startUpdateChecks(reg, { document, setInterval: (fn, ms) => setInterval(fn, ms) });
-        const button = document.getElementById('check-update') as HTMLButtonElement | null;
-        if (button) {
-          button.hidden = false;
-          button.addEventListener('click', () => {
-            button.disabled = true;
+        // "Check for updates" in Settings (pages.ts shows the answer).
+        setAppState({
+          check: () => {
             if (updatePending) {
-              showUpdateStatus('updating');
+              setAppState({ update: 'updating' });
               offer();
-              button.disabled = false;
               return;
             }
-            showUpdateStatus('checking');
-            void checkForUpdate(reg).then((result) => {
-              showUpdateStatus(updatePending ? 'updating' : result);
-              button.disabled = false;
-            });
-          });
-        }
+            setAppState({ update: 'checking' });
+            void checkForUpdate(reg).then((result) => setAppState({ update: updatePending ? 'updating' : result }));
+          },
+        });
       })
       .catch(() => {
         /* no service worker (private mode, old WebView): the app still works online */

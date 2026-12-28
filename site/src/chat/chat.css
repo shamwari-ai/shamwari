@@ -284,7 +284,6 @@ input[type='checkbox'] {
 .note,
 .small,
 .toast,
-.settings-hint,
 .version-line {
   font-size: var(--meta);
   color: var(--quiet);
@@ -1682,7 +1681,6 @@ html[data-offline-mode] #mode-chip {
   flex-direction: column;
 }
 .palette::backdrop,
-.settings-dialog::backdrop,
 .sheet::backdrop {
   background: var(--scrim);
 }
@@ -1740,7 +1738,6 @@ html[data-offline-mode] #mode-chip {
 
 /* ---- dialogs ------------------------------------------------------------------------------------------------------- */
 
-.settings-dialog,
 .sheet {
   padding: 0;
   border: 1px solid var(--line);
@@ -1763,50 +1760,6 @@ html[data-offline-mode] #mode-chip {
 .artifact-text {
   white-space: pre-wrap;
   line-height: var(--leading-floor);
-}
-.settings-dialog {
-  inline-size: 100vw;
-  max-inline-size: none;
-  block-size: 100dvh;
-  max-block-size: none;
-  margin: 0;
-  border: 0;
-  border-radius: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-@media (min-width: 40rem) {
-  .settings-dialog {
-    inline-size: min(32rem, calc(100vw - 2 * var(--inset-floor)));
-    block-size: auto;
-    max-block-size: 85dvh;
-    margin: auto;
-    border: 1px solid var(--line);
-    border-radius: var(--box);
-  }
-}
-.settings-head {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--gap-floor);
-  padding: calc(var(--gap-floor) / 2) var(--page-inset);
-  border-bottom: 1px solid var(--line);
-  background: var(--card);
-}
-.settings-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--inset-floor);
-  padding: var(--inset-floor) var(--page-inset);
-}
-.settings-section {
-  display: flex;
-  flex-direction: column;
-  gap: var(--gap-floor);
 }
 /* A language is a row with the radio drawn over the whole row, so the whole row is the hit region. */
 .radio-row {
@@ -2022,7 +1975,7 @@ html[data-offline-mode] #mode-chip {
 .row-more {
   background: var(--surface);
 }
-:where(.menu, .slash-menu, .palette, .sheet, .settings-dialog, .settings-head) {
+:where(.menu, .slash-menu, .palette, .sheet) {
   background: var(--popover);
 }
 
