@@ -68,8 +68,8 @@ export function reloadOnTakeover(hadController: boolean, deps: ReloadDeps): () =
   };
 }
 
-/** Every 10 minutes: sw.js is a few KB, fetched no-cache, so a check is cheap and a release reaches an open tab soon. */
-export const UPDATE_CHECK_EVERY_MS = 10 * 60 * 1000;
+/** Every two minutes in the foreground: sw.js is a few KB, fetched no-cache, so a check is cheap and a release reaches an open tab soon. */
+export const UPDATE_CHECK_EVERY_MS = 2 * 60 * 1000;
 
 export type UpdateCheck = 'latest' | 'updating' | 'failed';
 
@@ -88,7 +88,7 @@ export async function checkForUpdate(reg: Pick<ServiceWorkerRegistration, 'updat
 }
 
 /**
- * Ask for a newer worker now, whenever the tab comes back to the front, and every 10 minutes. The browser fetches sw.js
+ * Ask for a newer worker now, whenever the tab comes back to the front, and every two minutes while visible. The browser fetches sw.js
  * itself (served no-cache, and registered with updateViaCache: 'none'), so a check is never answered from a stale copy.
  */
 export function startUpdateChecks(
@@ -104,5 +104,7 @@ export function startUpdateChecks(
   env.document.addEventListener('visibilitychange', () => {
     if (env.document.visibilityState === 'visible') check();
   });
-  env.setInterval(check, UPDATE_CHECK_EVERY_MS);
+  env.setInterval(() => {
+    if (env.document.visibilityState === 'visible') check();
+  }, UPDATE_CHECK_EVERY_MS);
 }

@@ -1916,6 +1916,21 @@ html[data-offline-mode] .mode-chip {
 #update-note[data-state='closed'] { display: none; }
 #update-note [data-slot='update-prompt-body'] { color: var(--quiet); }
 #update-note button { min-height: var(--ctl); }
+#update-note [data-slot='update-prompt-update']:enabled,
+#update-note #update-now:enabled {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  border-color: transparent;
+  font-weight: 600;
+}
+#update-note #update-now:enabled:hover {
+  background: color-mix(in oklab, var(--primary) 90%, var(--primary-foreground));
+  color: var(--primary-foreground);
+}
+#update-note #update-now:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
 [data-slot='mzizi-bottom-nav'], .side-close-foot { display: none; }
 @media (max-width: 63.999rem) {
   .side-close-foot {
