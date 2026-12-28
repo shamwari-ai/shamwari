@@ -113,7 +113,7 @@ export function initSkills(root: Document, host: SkillsHost): { refresh(): void 
   const platform = radio('platform');
   const scopeSet = h('fieldset', { class: 'skill-scope', id: 'skill-scope' }, scopeLegend, h('div', { class: 'radio-group' }, personal.row, platform.row));
 
-  const formTitle = h('h3', { id: 'skill-form-title', class: 'chats-title' });
+  const formTitle = h('h2', { id: 'skill-form-title', class: 'chats-title' });
   const formError = h('p', { class: 'small bad', id: 'skill-form-error', role: 'alert', hidden: true });
   const save = h('button', { type: 'submit', class: 'btn primary', id: 'skill-save' });
   const cancel = h('button', { type: 'button', class: 'btn', id: 'skill-cancel' });
