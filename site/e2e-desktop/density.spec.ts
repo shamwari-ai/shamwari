@@ -163,7 +163,7 @@ test('hierarchy: New chat is a plain row, the round send button is the one fille
   await page.locator('#q').fill('hello');
   await expect(page.locator('#send')).toBeEnabled();
   expect(await bg('#send'), 'Send fills in once there is text').not.toBe(muted);
-  expect(await page.locator('#send').evaluate((el) => getComputedStyle(el).borderTopLeftRadius), 'a round button').toBe('50%');
+  expect(await page.locator('#send').evaluate((el) => Number.parseFloat(getComputedStyle(el).borderTopLeftRadius) * 2 >= el.getBoundingClientRect().width), 'a round button').toBe(true);
 });
 
 test('clutter is gone: the version line is in Settings (not the drawer foot) and Install is in Settings (not above the composer)', async ({ page }) => {
