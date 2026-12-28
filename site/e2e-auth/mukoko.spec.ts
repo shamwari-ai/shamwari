@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { backToChat, closeChats, openAccount, openChats } from '../e2e/helpers';
+import { iconsOnScreen, sizesOnScreen } from '../e2e/type-scale';
 
 // Mukoko sign-in (WorkOS access token) against a STAND-IN for the session Worker and
 // the mock gateway. The flag is a build setting and is off in the normal build.
@@ -502,6 +503,30 @@ test.describe('the usage page (docs/usage-limits.md)', () => {
     await page.goBack();
     await expect(usage).toContainText('50% used');
     expect(keys).toHaveLength(2);
+  });
+
+  test('Usage and Devices keep to the one text scale and icon scale (e2e/type-scale.spec.ts holds every other screen to it)', async ({ page }) => {
+    const lastActiveAt = new Date().toISOString();
+    await steer(page, {
+      session: true,
+      tokens: [tokenFor('user-A')],
+      devices: [
+        { id: 'session_1', browser: 'Safari', os: 'iPhone', form: 'phone', current: true, lastActiveAt },
+        { id: 'session_2', browser: 'Chrome', os: 'Windows', form: 'desktop', current: false, lastActiveAt },
+      ],
+    });
+    await page.route(`${MOCK}/v1/usage`, (route) =>
+      route.request().method() === 'OPTIONS' ? route.fulfill({ status: 204, headers: cors }) : route.fulfill({ json: report, headers: cors }),
+    );
+    await open(page);
+    for (const [at, ready] of [['profile/usage', 'glm-5.3'], ['settings/devices', 'Chrome on Windows']] as const) {
+      await page.evaluate((hash) => void (location.hash = hash), at);
+      await expect(page.locator(`[data-page="${at}"]`)).toContainText(ready);
+      const { '17px': _main, '15px': _note, ...other } = await sizesOnScreen(page);
+      expect(other, at).toEqual({});
+      const { '16px': _small, '20px': _icon, '24px': _bar, ...odd } = await iconsOnScreen(page);
+      expect(odd, `icons, ${at}`).toEqual({});
+    }
   });
 
   test('when it cannot be read the page says so, and Try again reads it', async ({ page }) => {
