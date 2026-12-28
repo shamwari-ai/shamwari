@@ -47,3 +47,24 @@ test('"Update now" reloads the page', async ({ page }) => {
   await page.waitForSelector('html[data-ready="true"]');
   expect(await page.evaluate(() => (window as unknown as { stay?: boolean }).stay)).toBeUndefined();
 });
+
+for (const scheme of ['light', 'dark'] as const) {
+  test('the update prompt has centered, padded actions at 320px (' + scheme + ')', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await page.emulateMedia({ colorScheme: scheme });
+    await openChat(page);
+    await page.evaluate(() => navigator.serviceWorker.dispatchEvent(new Event('controllerchange')));
+    for (const action of await page.locator('#update-note button').all()) {
+      await expect(action).toBeVisible();
+      const style = await action.evaluate((el) => {
+        const c = getComputedStyle(el);
+        return { align: c.justifyContent, textAlign: c.textAlign, padding: parseFloat(c.paddingInlineStart), height: el.getBoundingClientRect().height };
+      });
+      expect(style.align).toBe('center');
+      expect(style.textAlign).toBe('center');
+      expect(style.padding).toBeGreaterThanOrEqual(14);
+      expect(style.height).toBeGreaterThanOrEqual(45);
+    }
+    expect(await page.locator('#update-note').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  });
+}
