@@ -161,7 +161,7 @@ svg {
   padding: 0 var(--inset-floor);
   border: 1px solid var(--line);
   border-radius: var(--radius-full);
-  background: transparent;
+  background: var(--container);
   color: var(--foreground);
   font-size: var(--fs-small);
   line-height: 1.3;
@@ -169,7 +169,7 @@ svg {
   white-space: normal;
 }
 :where(.btn):hover {
-  background: var(--fill);
+  background: var(--overlay);
 }
 .btn.primary {
   border-color: transparent;
@@ -181,10 +181,12 @@ svg {
 }
 .btn.link {
   border-color: transparent;
+  background: transparent;
   padding-inline: var(--gap-floor);
   color: var(--quiet);
 }
 .btn.link:hover {
+  background: var(--container);
   color: var(--foreground);
 }
 /* The suggested prompts and the first-run languages are Mzizi's pills; nothing else is. */
