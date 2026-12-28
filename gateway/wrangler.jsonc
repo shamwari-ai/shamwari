@@ -66,6 +66,8 @@
   // paths are not being relied on enough to be worth keeping.
   "triggers": { "crons": ["0 6 * * 1"] },
 
+  "services": [{ "binding": "SERVERS_API", "service": "nyuchi-servers-api-edge" }],
+
   "queues": {
     "producers": [{ "binding": "SINK", "queue": "shamwari-sink" }],
     "consumers": [
@@ -126,6 +128,8 @@
     // Servers API. Off until that service exists and the owner says so. When
     // on, set SERVERS_API_URL here and SERVERS_API_TOKEN as a secret. Contract:
     // docs/servers-api-contract.md. If on but unconfigured, auth fails closed.
+    // Leave it off for now: the live Servers API has no ledger, so it answers these routes 503.
+    // The sink queue does not wait for it (SERVERS_API_INTERNAL_KEY below).
     "SERVERS_API_ENABLED": "false",
 
     // WorkOS sign-in for people (docs/chat-signin.md). None of these is a secret. The
@@ -156,5 +160,5 @@
   // wrangler secret put:
   //   SHAMWARI_CORE_TOKEN shared with Core
   //   SERVERS_API_TOKEN   only when SERVERS_API_ENABLED is true
-  //   SERVERS_API_INTERNAL_KEY  likewise (x-nyuchi-internal-key second factor)
+  //   SERVERS_API_INTERNAL_KEY  sends the sink queue to the Servers API instead of Core
 }

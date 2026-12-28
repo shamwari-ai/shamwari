@@ -8,6 +8,15 @@ issue, under #83.
 The Servers API implementation is **off by default** (`SERVERS_API_ENABLED=false`).
 Core and the sink queue remain the live path until the owner turns it on.
 
+**Do not turn it on yet (checked 2026-12-28).** The live Servers API has no ledger
+configured, so it answers all three routes below with 503. Also, its bearer tokens last
+an hour: `keys.ts` still reads a fixed `SERVERS_API_TOKEN`, and has to use the token
+exchange in `gateway/src/servers-api.ts` first.
+
+**The sink does not wait for this.** With `SERVERS_API_INTERNAL_KEY` set, the queue
+consumer writes to `POST /v1/shamwari/sink`, which needs only MongoDB. Usage events are
+then stored, but not counted towards a monthly cap until a rollup can read them.
+
 Keys belong in the ledger's `platform.api_keys`, not Mongo. Nyuchi-Doris is
 search and analytics and is never on this read path.
 

@@ -1,27 +1,28 @@
+import { serversApiReady, serversPost } from './servers-api';
 import type { Env, SinkMessage } from './types';
 
 /**
- * Queue consumer. Batches up to 100 and hands them to Core, which owns the
- * data-layer connection (the Servers API over the private network). The Worker
- * holds no Servers API key or token.
+ * Queue consumer. Batches up to 100 and hands them to the Servers API, which
+ * owns the database, once its key is set (servers-api.ts). Until then they go to
+ * Core, as before.
  *
  * The Atlas Data API was removed in September 2025 and the native driver is
  * not production-hardened in Workers, so the Worker never talks to Mongo.
- * A Core outage produces a queue backlog, not a failed user request.
+ * An outage there produces a queue backlog, not a failed user request.
  *
  * Two kinds of failure, treated differently:
  *
  *  - Transient (a 5xx, 429, a refused credential, a missing route, or no answer at
  *    all): throw. The queue retries whatever has not been acknowledged, five times,
- *    then the DLQ. Nothing is lost, and a Core outage becomes a backlog.
+ *    then the DLQ. Nothing is lost, and an outage becomes a backlog.
  *  - Permanent (400, 409, 413, 422: a poison or conflicting document): retrying cannot
  *    help, and sending the whole batch of up to 100 to the DLQ would park 99 good
  *    documents with it. The batch is split in half until the bad document is alone;
  *    the good ones are stored and acknowledged, and the bad one is acknowledged too,
  *    after logging its identifiers. There is no queue binding to park it elsewhere, so
  *    it is dropped and the log line is the record.
- *  - If EVERY document in a batch of more than one is refused, that is a fault (a
- *    Core/API mismatch), not poison. Nothing is dropped: it throws, so the batch is
+ *  - If EVERY document in a batch of more than one is refused, that is a fault (an
+ *    API mismatch), not poison. Nothing is dropped: it throws, so the batch is
  *    retried and then reaches the DLQ as it always did.
  */
 
@@ -35,7 +36,7 @@ type Entry = { msg: Msg; collection: string; doc: Record<string, unknown> };
 const SAFE_ID = /^[A-Za-z0-9_.:-]{1,64}$/;
 const safe = (v: unknown): string => (typeof v === 'string' && SAFE_ID.test(v) ? v : 'unknown');
 
-/** Core relays the Servers API's RFC 9457 `error` member as `detail.error` (or `error`). */
+/** The Servers API's RFC 9457 `error` member; Core relays it as `detail.error`. */
 function errorCode(text: string): string {
   try {
     const body = JSON.parse(text) as { error?: unknown; detail?: { error?: unknown } };
@@ -72,7 +73,7 @@ export async function drain(batch: MessageBatch<SinkMessage>, env: Env): Promise
 type Parked = { entry: Entry; status: number; error: string };
 
 /** Stores what it can, acknowledging as it goes; collects permanently refused documents. */
-/** How long one /sink/bulk write may take before the batch is given back to the queue. */
+/** How long one write may take before the batch is given back to the queue. */
 export const SINK_TIMEOUT_MS = 15_000;
 
 async function send(database: string, entries: Entry[], env: Env, parked: Parked[]): Promise<void> {
@@ -80,17 +81,19 @@ async function send(database: string, entries: Entry[], env: Env, parked: Parked
   const collections: Record<string, Record<string, unknown>[]> = {};
   for (const e of entries) (collections[e.collection] ??= []).push(e.doc);
 
-  const res = await fetch(`${env.CORE_URL}/sink/bulk`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${env.SHAMWARI_CORE_TOKEN}`,
-    },
-    body: JSON.stringify({ database, collections }),
-    // A Core that accepts the connection and never answers must not hold the queue consumer: cut
-    // off, the batch throws and the queue tries it again later, as for a 5xx.
-    signal: AbortSignal.timeout(SINK_TIMEOUT_MS),
-  });
+  // An API that accepts the connection and never answers must not hold the queue consumer: cut
+  // off, the batch throws and the queue tries it again later, as for a 5xx.
+  const res = serversApiReady(env)
+    ? await serversPost(env, '/v1/shamwari/sink', { database, collections }, SINK_TIMEOUT_MS)
+    : await fetch(`${env.CORE_URL}/sink/bulk`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${env.SHAMWARI_CORE_TOKEN}`,
+        },
+        body: JSON.stringify({ database, collections }),
+        signal: AbortSignal.timeout(SINK_TIMEOUT_MS),
+      });
 
   if (res.ok) {
     for (const e of entries) e.msg.ack();
