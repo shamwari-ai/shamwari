@@ -1,7 +1,10 @@
 name: PR title
 
+# The same file as in shamwari-gateway and shamwari-core, where this check runs. On `pull_request`, GitHub refused to start
+# it here on nearly every pull request from 2026-12-04 (startup_failure, no job, no log), whichever action it called.
+# `pull_request_target` is safe here because nothing is checked out: the job only reads the title.
 on:
-  pull_request:
+  pull_request_target:
     types: [opened, edited, reopened, synchronize]
 
 concurrency:
@@ -10,8 +13,6 @@ concurrency:
 
 permissions: {}
 
-# The organisation's shared check, as in shamwari-gateway and shamwari-core. The copy that was here called a third-party
-# action directly and GitHub refused to start it on every pull request from 2026-12-04 (startup_failure, no job, no log).
 jobs:
   lint:
     permissions:
