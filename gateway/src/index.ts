@@ -58,6 +58,7 @@ import {
 import { recordResponse } from './metrics';
 import { countedTokens, countUsage, estimateTokens, exceeded, hasAllowance, readUsage, retryAfterSeconds, type Usage } from './allowance';
 import { planOf, RECHECK_MS } from './plan';
+import { serversApiReady } from './ready';
 
 export { PersonUsage } from './allowance';
 
@@ -501,6 +502,11 @@ const worker = {
         version: '1.0.0',
         mind: env.MIND_AVAILABLE === 'true',
       });
+    }
+    // Whether the service that holds people's data answers too (src/ready.ts). Public, like /health: yes or no, nothing else.
+    if (url.pathname === '/ready' && req.method === 'GET') {
+      const ready = await serversApiReady(env);
+      return json({ status: ready ? 'ready' : 'not_ready' }, ready ? 200 : 503, { 'Cache-Control': 'no-store' });
     }
     // The model ids a caller may name (src/models.ts). Authenticated like the rest
     // of /v1, but not metered and not quota-checked: listing costs nothing to serve.

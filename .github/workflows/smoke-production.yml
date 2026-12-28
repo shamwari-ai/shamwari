@@ -66,14 +66,16 @@ jobs:
             # Public Cloudflare services only. The private Core admission/transport
             # needs a separate authenticated contract probe through the gateway (#451);
             # a green public smoke does not assert that private path is ready.
-            for u in https://api.shamwari.ai/health https://api.nyuchiservers.com/health https://github.shamwari.ai/health; do
+            for u in https://api.shamwari.ai/health https://github.shamwari.ai/health; do
               c=$(code "$u"); [ "$c" = 200 ] || fail "$u: got $c, want 200"
             done
             # The Servers API owns persistent Shamwari data. Require readiness,
             # not just a listening Worker. A malformed or non-ready response fails.
-            ready=$(curl -fsS --max-time 20 https://api.nyuchiservers.com/ready) || ready=""
+            # Asked through the gateway, which reaches it over its private link: the public
+            # address has bot protection, which answers GitHub's machines with a challenge page.
+            ready=$(curl -fsS --max-time 20 https://api.shamwari.ai/ready) || ready=""
             if ! printf '%s' "$ready" | jq -e '.status == "ready"' >/dev/null 2>&1; then
-              fail "https://api.nyuchiservers.com/ready: expected ready response"
+              fail "https://api.shamwari.ai/ready: the Servers API is not ready"
             fi
             # Sign-in must reach the hosted sign-in page. Follow every redirect from /auth/login: if WorkOS does not have
             # https://shamwari.ai/callback registered for the Mukoko Account app, the chain ends on
