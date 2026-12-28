@@ -14,6 +14,7 @@ const config = JSON.parse(
   migrations?: { tag: string; new_sqlite_classes?: string[] }[];
   routes?: { pattern: string; custom_domain?: boolean }[];
   analytics_engine_datasets?: { binding: string; dataset: string }[];
+  services?: { binding: string; service: string; props?: Record<string, unknown> }[];
   ai_search?: { binding: string; instance_name: string }[];
 };
 
@@ -63,5 +64,15 @@ describe('wrangler.jsonc production vars', () => {
   it('leaves AI Search off and unbound until the public-docs instance exists', () => {
     expect(config.vars.AI_SEARCH).toBe('off');
     expect(config.ai_search ?? []).toEqual([]);
+  });
+});
+
+describe('the Servers API binding', () => {
+  it('names this gateway, which is all that lets it call without a key', () => {
+    expect(config.services).toContainEqual({
+      binding: 'SERVERS_API',
+      service: 'nyuchi-servers-api-edge',
+      props: { caller: 'shamwari-gateway' },
+    });
   });
 });

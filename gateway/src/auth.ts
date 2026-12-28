@@ -66,8 +66,8 @@ export async function authenticate(req: Request, env: Env): Promise<AuthResult> 
 /**
  * The signed-in person's own WorkOS access token, already verified by authenticate(), for this request only.
  * It is passed to the Nyuchi API so the API acts with that person's own base access (owner, 2026-11-23: access
- * is through the person's WorkOS session, not a single service key). Undefined for an API key: no person is
- * behind it. Never cached, logged, stored or sent anywhere but the Nyuchi API.
+ * is through the person's WorkOS session, not a single service key), and to the Servers API for that person's own
+ * plan (plan.ts). Undefined for an API key: no person is behind it. Never cached, logged, stored or sent anywhere else.
  */
 export function personSessionToken(req: Request, auth: AuthContext): string | undefined {
   if (auth.keyType !== WORKOS_KEY_TYPE) return undefined;

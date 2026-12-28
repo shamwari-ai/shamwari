@@ -22,7 +22,7 @@ import { planOf } from '../src/plan';
 import { resetJwksCache } from '../src/workos';
 import type { Env, SinkMessage } from '../src/types';
 
-vi.mock('../src/plan', () => ({ planOf: vi.fn() }));
+vi.mock('../src/plan', () => ({ planOf: vi.fn(), RECHECK_MS: 15_000 }));
 
 const at = (iso: string) => Date.parse(iso);
 
@@ -296,6 +296,18 @@ describe('through the gateway', () => {
     expect(modelCalls).toBe(0);
     // Someone else is not stopped.
     expect((await ask(env, 'person_b')).status).toBe(200);
+  });
+
+  it('reads the plan again before stopping someone, who may have just moved to a bigger one', async () => {
+    const env = makeEnv();
+    upstream = answer(limits.plans.free.seven_hours, 0);
+    await ask(env, 'person_a');
+    await settle();
+    vi.mocked(planOf).mockClear();
+    vi.mocked(planOf).mockImplementation(async (_env, _auth, _signIn, atMost) => (atMost === undefined ? 'free' : 'plus'));
+    expect((await ask(env, 'person_a')).status).toBe(200);
+    // With the sign-in they asked with, and not only an id.
+    expect(vi.mocked(planOf).mock.calls.every(([, auth, signIn]) => auth.ownerEntityId === 'person_a' && signIn!.split('.').length === 3)).toBe(true);
   });
 
   it('stops no one whose plan is not known, and does not call them Free', async () => {
