@@ -2,6 +2,7 @@ import { developerKey } from './auth';
 import type { Attach } from './attach';
 import { mukokoAuth } from './auth-mukoko';
 import { createClient } from './client';
+import { chooseModel } from './model-picker';
 import { readStoredUser, rememberUser, subjectOf, userKeyOf } from './user';
 import { applyStrings, currentLanguage, hasSavedLanguage, saveLanguage } from './i18n';
 import {
@@ -305,6 +306,10 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     const mode = offlineMode ? 'offline' : personalOn ? 'personal' : 'general';
     document.documentElement.dataset.mode = mode;
     $('#mode-text').textContent = mode === 'offline' ? s.offlineMode : mode === 'personal' ? s.skillPersonal : s.skillGeneral;
+    $('#selected-model').textContent = thread.model?.label ?? s.modelAutomatic;
+    // The personal-scope path never invokes a hosted model.
+    for (const id of ['#choose-model', '#plus-model']) $<HTMLButtonElement>(id).disabled = personalOn;
+
   };
   const syncSkills = () => {
     skillsUi?.refresh();
@@ -950,7 +955,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
           : {};
       let res: Awaited<ReturnType<typeof client.ask>> = withSkills
         ? await client.ask(
-            { messages: contextFor(th.messages, m, saveData() ? CONTEXT_SAVER : CONTEXT), scope: m.scope === 'community' ? 'community' : GENERAL, ...withSkills },
+            { messages: contextFor(th.messages, m, saveData() ? CONTEXT_SAVER : CONTEXT), scope: m.scope === 'community' ? 'community' : GENERAL, ...(!m.ownInformation && m.model ? { model: m.model } : {}), ...withSkills },
             {
               idempotencyKey: key,
               signal: stopper.signal,
@@ -1136,6 +1141,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
         if (on.skills.length && !on.ownInformation) m.skills = on.skills;
         if (on.ownInformation) m.ownInformation = true;
       }
+      if (!m.ownInformation && thread.model) m.model = thread.model.id;
       // Files and voice notes are written to this device with the question and go no further: only `clean` is ever sent.
       const added = attach.take();
       if (added.length) {
@@ -1338,6 +1344,29 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     };
     button.addEventListener('click', loadThenRepeat, true);
   }
+  // The catalog is private and may change: no fetch on startup or in offline mode, and no shared account cache.
+  const openModelPicker = async () => {
+    if (personalOn || !auth.signedIn()) return;
+    const held = thread;
+    const started = epoch;
+    $('#plus-menu').hidePopover();
+    try {
+      if (held !== thread || started !== epoch || !auth.signedIn()) return;
+      await chooseModel({
+        client, strings, selected: held.model, offline: offlineMode || !navigator.onLine,
+        choose(selection) {
+          if (held !== thread || started !== epoch || !auth.signedIn()) return;
+          if (selection) held.model = selection;
+          else delete held.model;
+          syncMode();
+          if (held.messages.length) void save(held);
+        },
+      });
+    } catch {
+      $('#toast').textContent = strings().modelUnavailable;
+    }
+  };
+  for (const id of ['#choose-model', '#plus-model']) $(id).addEventListener('click', () => void openModelPicker());
   const autosize = () => {
     setBusy('draft', input.value.trim() !== ''); // text in the question box is not reloaded away by a release
     form.toggleAttribute('data-draft', input.value.length > 0);
@@ -1372,8 +1401,14 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   // On a touch device, moving focus off the input on pointerdown can dismiss
   // the keyboard and move the dock before the subsequent click lands.
   document.addEventListener('pointerdown', (e) => {
-    if (e.pointerType !== 'touch' || document.activeElement !== input || !(e.target instanceof Element)) return;
-    if (e.target.closest('#composer button, #empty [data-example]')) e.preventDefault();
+    if (!(e.target instanceof Element)) return;
+    // Focusing a compact mobile composer control can expand the bar before click and move its target.
+    // Add and recording manage their own state; keyboard focus still expands the composer.
+    if (matchMedia('(max-width: 63.999rem)').matches && e.target.closest('#plus, #mic')) {
+      e.preventDefault();
+      return;
+    }
+    if (e.pointerType === 'touch' && document.activeElement === input && e.target.closest('#composer button, #empty [data-example]')) e.preventDefault();
   });
   input.addEventListener('input', autosize);
   input.addEventListener('keydown', (e) => {

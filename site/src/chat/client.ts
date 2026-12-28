@@ -314,7 +314,38 @@ export function createClient(config: ClientConfig) {
     return once(req, opts);
   }
 
-  return { ask };
+  /** Fetch only on demand, with the same authenticated session as chat. Never infer availability from a model name. */
+  async function models(signal: AbortSignal): Promise<Result<unknown>> {
+    const once = async (): Promise<Result<unknown>> => {
+      const key = await config.getKey();
+      if (!key) return fail('unauthorized');
+      const controller = new AbortController();
+      const stop = () => controller.abort();
+      signal.addEventListener('abort', stop, { once: true });
+      if (signal.aborted) stop();
+      const timer = setTimeout(stop, config.timeoutMs ?? 45_000);
+      try {
+        const res = await doFetch(`${base}/v1/models`, {
+          signal: controller.signal,
+          cache: 'no-store',
+          headers: { Authorization: `Bearer ${key}`, 'X-Shamwari-Channel': 'pwa' },
+        });
+        const body: unknown = await res.json().catch(() => null);
+        if (!res.ok) return classify(res.status, body, res.headers);
+        return body === null ? fail('unknown', res.status) : { ok: true, value: body };
+      } catch {
+        return fail('offline');
+      } finally {
+        signal.removeEventListener('abort', stop);
+        clearTimeout(timer);
+      }
+    };
+    const first = await once();
+    if (!first.ok && first.error.status === 401 && !signal.aborted && await config.onUnauthorized?.()) return once();
+    return first;
+  }
+
+  return { ask, models };
 }
 
 export type Client = ReturnType<typeof createClient>;
