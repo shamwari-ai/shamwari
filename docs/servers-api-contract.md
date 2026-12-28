@@ -15,6 +15,8 @@ an hour, and `keys.ts` still reads a fixed `SERVERS_API_TOKEN`.
 **The sink does not wait for this, and needs no key.** The queue consumer writes to
 `POST /v1/shamwari/sink` over the `SERVERS_API` service binding. The binding's `props` say
 who is calling, and the Servers API opens that one route to it. Usage events are stored, but not counted towards a monthly cap until a rollup can read them.
+The sink refuses a trainable record that is personal or from a restricted model, but it does not
+check consent, so the consumer refuses a trainable record without `trainingConsent: true` itself.
 
 Keys belong in the ledger's `platform.api_keys`, not Mongo. Nyuchi-Doris is
 search and analytics and is never on this read path.

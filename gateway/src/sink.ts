@@ -54,8 +54,10 @@ export async function drain(batch: MessageBatch<SinkMessage>, env: Env): Promise
   }
 
   for (const [database, entries] of Object.entries(byDb)) {
-    const parked: Parked[] = [];
-    await send(database, entries, env, parked);
+    // Core refuses these itself; the Servers API does not look at consent, so ask here.
+    const parked: Parked[] = env.SERVERS_API ? entries.filter(lacksConsent).map(noConsent) : [];
+    const allowed = parked.length > 0 ? entries.filter((e) => !lacksConsent(e)) : entries;
+    await send(database, allowed, env, parked);
     if (parked.length === 0) continue;
     if (parked.length === entries.length && entries.length > 1) {
       throw new Error(`sink ${parked[0]!.status}: every document in the batch was refused`);
@@ -71,6 +73,15 @@ export async function drain(batch: MessageBatch<SinkMessage>, env: Env): Promise
 }
 
 type Parked = { entry: Entry; status: number; error: string };
+
+/**
+ * Storing a conversation is not consent to train on it. A row marked trainable must itself
+ * say that the person agreed; anything but an explicit true is no. This is the second check,
+ * after the one that wrote the row (index.ts), and works from the stored record alone.
+ */
+const lacksConsent = ({ doc }: Entry): boolean =>
+  doc.trainingEligible === true && doc.trainingConsent !== true;
+const noConsent = (entry: Entry): Parked => ({ entry, status: 400, error: 'missing_training_consent' });
 
 /** Stores what it can, acknowledging as it goes; collects permanently refused documents. */
 /** How long one write may take before the batch is given back to the queue. */

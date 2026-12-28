@@ -212,4 +212,31 @@ describe('over the Servers API binding', () => {
     await expect(drain(b.batch, s.live)).rejects.toThrow('sink 401');
     expect(b.acked).toEqual([]);
   });
+
+  it('never sends a trainable record that does not carry consent, and stores the rest', async () => {
+    const s = servers();
+    const b = batch([
+      doc('plain'),
+      doc('agreed', { trainingEligible: true, trainingConsent: true }),
+      doc('absent', { trainingEligible: true }),
+      doc('refused', { trainingEligible: true, trainingConsent: false }),
+      doc('mangled', { trainingEligible: true, trainingConsent: 'yes' }),
+    ]);
+    await drain(b.batch, s.live);
+
+    const sent = JSON.parse(String(s.sink.mock.calls[0]![1].body)) as { collections: { conversations: Doc[] } };
+    expect(sent.collections.conversations.map((d) => d.requestId)).toEqual(['plain', 'agreed']);
+    expect(b.acked).toHaveLength(5);
+    const lines = log.mock.calls.flat().join('\n');
+    expect(lines).toContain('error=missing_training_consent');
+    expect(lines).not.toContain('PRIVATE TEXT');
+  });
+
+  it('treats a batch where every record lacks consent as a fault, and drops nothing', async () => {
+    const s = servers();
+    const b = batch([doc('r1', { trainingEligible: true }), doc('r2', { trainingEligible: true })]);
+    await expect(drain(b.batch, s.live)).rejects.toThrow('every document in the batch was refused');
+    expect(b.acked).toEqual([]);
+    expect(s.sink).not.toHaveBeenCalled();
+  });
 });
