@@ -2045,7 +2045,7 @@ html[data-offline-mode] #mode-chip {
   .composer { gap: var(--gap-floor); padding: var(--gap-floor); }
   .composer:focus-within { outline-offset: 0; }
   #q { padding-inline: var(--gap-floor); min-width: 0; }
-  #q::placeholder { white-space: nowrap; }
+  #q::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .composer-bar { gap: var(--gap-floor); flex-wrap: wrap; }
   /* One row on a phone, so Send never drops to a line of its own: the names of the two choices give way, the round buttons
      never do. On the narrowest phones the model leaves the row; it is in the "+" menu. With enlarged text (the widths are in
@@ -2056,7 +2056,13 @@ html[data-offline-mode] #mode-chip {
   .composer-bar > .mode-chip > span:not(.sr-only) { overflow: hidden; text-overflow: ellipsis; }
   .composer-bar > :is(.bar-icon, .send-round) { flex: none; }
   }
-  @container (min-width: 17rem) and (max-width: 20rem) {
+  @container (min-width: 17rem) and (max-width: 24rem) {
+  .composer-bar > .model-chip > .i { display: none; }
+  }
+  @container (min-width: 17rem) and (max-width: 21rem) {
+  .composer-bar > .mode-chip { padding-inline: 0; } /* mzizi-spacing-exempt: words between round buttons, whose own room keeps them apart */
+  }
+  @container (min-width: 17rem) and (max-width: 19rem) {
   .composer-bar > .model-chip { display: none; }
   }
   .mode-chip { border-color: transparent; }
@@ -2068,7 +2074,7 @@ html[data-offline-mode] #mode-chip {
     border-radius: var(--radius-full);
   }
   .composer:not(:focus-within):not([data-draft]):not(:has(.status-chips > :not([hidden]), #attach-list:not([hidden]))) .composer-bar { display: contents; }
-  .composer:not(:focus-within):not([data-draft]):not(:has(.status-chips > :not([hidden]), #attach-list:not([hidden]))) #q { grid-column: 2; grid-row: 1; overflow: hidden; }
+  .composer:not(:focus-within):not([data-draft]):not(:has(.status-chips > :not([hidden]), #attach-list:not([hidden]))) #q { grid-column: 2; grid-row: 1; overflow: hidden; padding-inline: 0; }
   .composer:not(:focus-within):not([data-draft]):not(:has(.status-chips > :not([hidden]), #attach-list:not([hidden]))) #plus { grid-column: 1; grid-row: 1; }
   .composer:not(:focus-within):not([data-draft]):not(:has(.status-chips > :not([hidden]), #attach-list:not([hidden]))) #mic { grid-column: 3; grid-row: 1; }
   .composer:not(:focus-within):not([data-draft]):not(:has(.status-chips > :not([hidden]), #attach-list:not([hidden]))) :is(#send, #stop-current) { grid-column: 4; grid-row: 1; }
