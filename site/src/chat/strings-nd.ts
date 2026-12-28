@@ -265,6 +265,13 @@ export const nd: Strings = {
   upgrade: 'Engeza imali',
   retryIn: 'Zama futhi emva kwe',
   seconds: 'amasekhondi',
+  limitUsed: {
+    seven_hours: 'Usuqedile umkhawulo wakho walawa mahola angu-7.',
+    week: 'Usuqedile umkhawulo wakho waleli viki.',
+    month: 'Usuqedile umkhawulo wakho wale nyanga.',
+  },
+  limitResets: 'Uzaqala futhi',
+  limitKept: 'Izingxoxo zakho zisekhona.',
   whatWentWrong: 'Okungahambanga kuhle',
   requestId: 'I-ID yesicelo',
   failureSteps: { 'ai-gateway': 'AI Gateway', 'workers-ai': 'Workers AI', core: 'Core', worker: 'Shamwari API', gateway: 'Shamwari API' },

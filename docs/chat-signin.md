@@ -146,6 +146,9 @@ through the custom domain `accounts.mukoko.com` (app **Mukoko Account**), and wh
 - **Signed-in people are never Mind training material.** `trainingEligible` is false for a WorkOS
   caller whatever the model, because nobody has asked them (the same rule as SMS and USSD).
   `conversationTrainable` in `gateway/src/index.ts` is the one place that says so.
+- **Limits are per plan and counted by the gateway itself** (docs/usage-limits.md), not from Core's rollup.
+  `WORKOS_MONTHLY_TOKEN_CAP` must still be a positive integer, but it applies only where the `PERSON_USAGE` counter is not
+  bound. The next point is about that older check; the counter fails open too.
 - **The quota check fails open** (existing behaviour, written for paying key holders): if the
   rollup cannot be read the request is served. For these free people that means the cap is not
   enforced while the rollup is failing. The gateway now logs `quota rollup failed, cap not

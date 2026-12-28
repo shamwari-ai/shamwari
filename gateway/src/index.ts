@@ -47,6 +47,9 @@ import type { AppliedSkill } from './skills';
 import { fromError, InferenceFailed, publicReasons } from './failure';
 import { boundMessages, MAX_MESSAGE_CHARS } from './limits';
 import { recordResponse } from './metrics';
+import { countUsage, estimateTokens, exceeded, hasAllowance, readUsage, retryAfterSeconds } from './allowance';
+
+export { PersonUsage } from './allowance';
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body, null, 2), {
@@ -102,6 +105,28 @@ async function overQuota(env: Env, auth: AuthContext): Promise<boolean> {
     // not enforced while it lasts, so say so (no identifier, no content in the line).
     console.warn('quota rollup failed, cap not enforced', String(e));
     return false;
+  }
+}
+
+/**
+ * The 429 for a signed-in person whose plan's allowance is used up, or null. It says which
+ * window and when it starts again, so the app can tell the person and not only refuse them.
+ * Fails open like the cap above: a counter that cannot be read must not stop anyone.
+ */
+async function overAllowance(env: Env, auth: AuthContext): Promise<Response | null> {
+  try {
+    const { plan, windows } = await readUsage(env, auth);
+    // Not known is not Free: a paying member must not be stopped at the Free amounts (plan.ts).
+    const over = plan === null ? null : exceeded(windows);
+    if (!over) return null;
+    return json(
+      { error: 'quota_exceeded', tier: auth.tier, plan, window: over.window, resets_at: over.resets_at },
+      429,
+      { 'Retry-After': String(retryAfterSeconds(over.resets_at)) },
+    );
+  } catch (e) {
+    console.warn('usage counter failed, limits not enforced', String(e));
+    return null;
   }
 }
 
@@ -203,8 +228,9 @@ async function admit(
   const authed = await authenticate(req, env);
   if (!authed.ok) return { ok: false, response: authFailure(authed) };
   const auth = authed.auth;
-  const quota = async (): Promise<Response | null> =>
-    (await overQuota(env, auth))
+  const quota = async (): Promise<Response | null> => {
+    if (hasAllowance(env, auth)) return overAllowance(env, auth);
+    return (await overQuota(env, auth))
       ? json(
           {
             error: 'quota_exceeded',
@@ -214,6 +240,7 @@ async function admit(
           429,
         )
       : null;
+  };
   // A retry of an answered request is replayed without a quota check, so the
   // chat endpoint defers it until it knows the request is new.
   if (!deferQuota) {
@@ -461,6 +488,18 @@ const worker = {
       if (!authed.ok) return authFailure(authed);
       return json(modelList(env));
     }
+    // What a signed-in person has used and what is left (src/allowance.ts). Reading it costs them nothing.
+    if (url.pathname === '/v1/usage' && req.method === 'GET') {
+      const authed = await authenticate(req, env);
+      if (!authed.ok) return authFailure(authed);
+      if (!hasAllowance(env, authed.auth)) return json({ error: 'usage_not_available' }, 404);
+      try {
+        return json(await readUsage(env, authed.auth), 200, { 'Cache-Control': 'private, no-store' });
+      } catch (e) {
+        console.error('usage counter failed', String(e));
+        return json({ error: 'usage_unavailable' }, 503, { 'Retry-After': '5' });
+      }
+    }
     if (url.pathname === '/v1/ground/context' && req.method === 'POST') {
       return groundContext(req, env, ctx);
     }
@@ -676,8 +715,18 @@ const worker = {
         return asWanted(extractiveResponse(ctx, env, { ...rung, degraded: true }));
       }
 
+      // Once per answer: a stopped stream is counted when it stops, and may still finish here afterwards.
+      // A cached answer costs nothing, so it takes nothing from the person's allowance.
+      let counted = false;
+      const count = (served: { model: string; cacheHit: boolean }, tokens: number) => {
+        if (counted) return;
+        counted = true;
+        if (!served.cacheHit) ctx.waitUntil(countUsage(env, auth, served.model, tokens));
+      };
+
       const finishGeneration = (served: typeof result) => {
         const latencyMs = Date.now() - started;
+        count(served, served.inputTokens + served.outputTokens || estimateTokens(inferMessages, served.text));
 
         const now = new Date().toISOString();
         const sink: SinkMessage[] = [
@@ -856,6 +905,10 @@ const worker = {
         assembledStream = new Promise<string>((resolve) => {
           resolveAssembled = resolve;
         });
+        // What has been sent so far, for an answer that is stopped or breaks off part way: the model
+        // was still paid for it.
+        let sent = '';
+        const countPartial = () => count(live!, estimateTokens(inferMessages, sent));
         const stream = new ReadableStream<Uint8Array>({
           async start(controller) {
             const send = (chunk: unknown) => controller.enqueue(encodeSse(sseData(chunk)));
@@ -866,6 +919,7 @@ const worker = {
                   send(chatChunk(requestId, model, created, { tool_calls: piece.tool_calls }, null));
                 }
                 if (piece.text) {
+                  sent += piece.text;
                   send(chatChunk(requestId, model, created, { content: piece.text }, null));
                 }
               });
@@ -880,6 +934,7 @@ const worker = {
               resolveAssembled(JSON.stringify(payload, null, 2));
             } catch (e) {
               live.cancel();
+              countPartial();
               console.error('chat stream failed', requestId, String(e));
               send({ error: { message: 'The answer stream ended before it finished.', type: 'server_error' } });
               controller.enqueue(encodeSse(SSE_DONE));
@@ -890,6 +945,7 @@ const worker = {
           },
           cancel() {
             live.cancel();
+            countPartial();
             resolveAssembled('');
           },
         });

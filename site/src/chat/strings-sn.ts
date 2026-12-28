@@ -265,6 +265,13 @@ export const sn: Strings = {
   upgrade: 'Wedzera mari',
   retryIn: 'Edza zvakare mushure me',
   seconds: 'masekonzi',
+  limitUsed: {
+    seven_hours: 'Mapedza muganhu wenyu wemaawa 7 aya.',
+    week: 'Mapedza muganhu wenyu wevhiki rino.',
+    month: 'Mapedza muganhu wenyu wemwedzi uno.',
+  },
+  limitResets: 'Uchatanga zvakare',
+  limitKept: 'Nhaurirano dzenyu dzichiripo.',
   whatWentWrong: 'Chakakanganisa',
   requestId: 'ID yechikumbiro',
   failureSteps: { 'ai-gateway': 'AI Gateway', 'workers-ai': 'Workers AI', core: 'Core', worker: 'Shamwari API', gateway: 'Shamwari API' },

@@ -90,6 +90,14 @@ export type AskErrorKind =
   | 'bad_request' // 400
   | 'unknown';
 
+/** The windows a plan's allowance is counted in (gateway/src/allowance.ts). */
+export type UsageWindow = 'seven_hours' | 'week' | 'month';
+export interface UsageLimit {
+  window: UsageWindow;
+  /** ISO time. */
+  resetsAt: string;
+}
+
 /** One step's reason for failing, as the gateway reports it (gateway/src/failure.ts), cleaned there and again here. */
 export interface FailureReason {
   /** ai-gateway, workers-ai, core or worker: which step said it. */
@@ -104,6 +112,8 @@ export interface AskError {
   status: number | null;
   retryAfterSec: number | null;
   upgradeUrl: string | null;
+  /** Which of the plan's limits is used up, and when it starts again. Only on a signed-in person's 429. */
+  limit?: UsageLimit;
   /** Why, from the gateway: shown in the app so a failure is never only "having trouble". Empty when it gave none. */
   reasons?: FailureReason[];
   /** The gateway's id for this request: what finds it in the logs. */

@@ -136,6 +136,12 @@ The keyword buckets are `en`, `sn` and `nd`. Each list is the hard-task words
 that escalate a turn. The Ndebele list is a draft pending native-speaker
 review, like the other Ndebele rules.
 
+### What a person has used: `GET /v1/usage`
+
+`GET /v1/usage` returns a signed-in person's plan, what they have used in the
+seven-hour, weekly and monthly windows, and when each starts again. Amounts are
+in `usage-limits.json`. See [docs/usage-limits.md](../docs/usage-limits.md).
+
 ### Listing the models: `GET /v1/models`
 
 `GET /v1/models` returns the ids a caller may put in `model`, in OpenAI's list

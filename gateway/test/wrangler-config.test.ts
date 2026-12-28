@@ -10,6 +10,8 @@ const config = JSON.parse(
     .replace(/,(\s*[}\]])/g, '$1'),
 ) as {
   vars: Record<string, string>;
+  durable_objects?: { bindings: { name: string; class_name: string }[] };
+  migrations?: { tag: string; new_sqlite_classes?: string[] }[];
   routes?: { pattern: string; custom_domain?: boolean }[];
   analytics_engine_datasets?: { binding: string; dataset: string }[];
   ai_search?: { binding: string; instance_name: string }[];
@@ -35,6 +37,11 @@ describe('wrangler.jsonc production vars', () => {
     for (const name of Object.keys(v)) {
       expect(name).not.toMatch(/TOKEN$|SECRET|PASSWORD|KEY$/);
     }
+  });
+
+  it('binds the per-person usage counter, on SQLite storage', () => {
+    expect(config.durable_objects?.bindings).toContainEqual({ name: 'PERSON_USAGE', class_name: 'PersonUsage' });
+    expect(config.migrations?.flatMap((m) => m.new_sqlite_classes ?? [])).toContain('PersonUsage');
   });
 
   it('keeps Mind off and Core on https', () => {

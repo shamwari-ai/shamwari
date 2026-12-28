@@ -7,6 +7,10 @@ export interface Env {
    * Optional: absent in local tests and when the dataset is not bound.
    */
   METRICS?: AnalyticsEngineDataset;
+  /** How often each plan limit is reached (src/allowance.ts): a plan and a window, no ids. Optional, like METRICS. */
+  LIMITS?: AnalyticsEngineDataset;
+  /** One counter per signed-in person (src/allowance.ts). Absent in local tests: people then keep the monthly cap. */
+  PERSON_USAGE?: DurableObjectNamespace;
   /**
    * Retrieval-only AI Search over public Shamwari docs (#428). Optional until
    * the `shamwari-docs` instance exists and is bound. Never used for generation.
@@ -64,7 +68,7 @@ export interface Env {
   WORKOS_AUDIENCE?: string;
   /** Defaults to https://api.workos.com/sso/jwks/{the first id in WORKOS_CLIENT_ID}. HTTPS only. */
   WORKOS_JWKS_URL?: string;
-  /** Monthly token cap per person. A positive integer; the owner sets it. */
+  /** Monthly token cap per person, used only where PERSON_USAGE is not bound. A positive integer. */
   WORKOS_MONTHLY_TOKEN_CAP?: string;
   /** Longest a token may have been valid, in seconds, whatever its `exp`. Default 3600. */
   WORKOS_MAX_TOKEN_AGE_SECONDS?: string;

@@ -9,7 +9,8 @@
  *    Unset means the Shamwari sites; set but empty means NO origins, so CORS can
  *    be switched off by configuration.
  *  - Only the chat endpoints (`/v1/chat/completions` and `/v1/responses`, which
- *    runs the same chat path) are touched: they alone answer a preflight and carry
+ *    runs the same chat path) and `/v1/usage`, which the usage page reads, are
+ *    touched: they alone answer a preflight and carry
  *    CORS headers on their responses. The ground, SMS and USSD endpoints and
  *    /health are exactly as before, so a page cannot read their responses.
  *  - No credentials: callers send a Bearer key in a header, not a cookie, so
@@ -33,14 +34,17 @@ const ALLOW_HEADERS = 'authorization, content-type, idempotency-key, x-shamwari-
 
 /**
  * Response headers the page may read. Without `Retry-After` a browser hides it,
- * so the app cannot say how long to wait (the gateway sends it on 503 and on the
- * in-progress 409, not on a quota 429). `Idempotent-Replayed` tells a caller that
+ * so the app cannot say how long to wait (the gateway sends it on 503, on the
+ * in-progress 409 and on a signed-in person's 429). `Idempotent-Replayed` tells a caller that
  * a retry was answered from the stored first answer rather than run again.
  */
 const EXPOSE_HEADERS = 'Retry-After, Idempotent-Replayed';
 
 /** The chat endpoint, and Open Responses, which is the same chat path in another wire shape. */
-export const CORS_PATHS = new Set(['/v1/chat/completions', '/v1/responses']);
+const POST_PATHS = new Set(['/v1/chat/completions', '/v1/responses']);
+/** What the signed-in person has used: read by the app's usage page. */
+const GET_PATHS = new Set(['/v1/usage']);
+export const CORS_PATHS = new Set([...POST_PATHS, ...GET_PATHS]);
 
 const normalise = (o: string): string => {
   // Strip trailing slashes with a linear scan; a /\/+$/ regex backtracks quadratically on a
@@ -79,7 +83,7 @@ export function preflight(req: Request, env: Pick<Env, 'CORS_ORIGINS'>): Respons
     status: 204,
     headers: {
       'Access-Control-Allow-Origin': origin,
-      'Access-Control-Allow-Methods': 'POST, OPTIONS',
+      'Access-Control-Allow-Methods': GET_PATHS.has(new URL(req.url).pathname) ? 'GET, OPTIONS' : 'POST, OPTIONS',
       'Access-Control-Allow-Headers': ALLOW_HEADERS,
       'Access-Control-Max-Age': '600',
       Vary: 'Origin',
