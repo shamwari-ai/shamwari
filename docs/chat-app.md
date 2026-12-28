@@ -334,8 +334,8 @@ behaviour; the geometry tests moved with it. Screenshots (light and dark; 390, 1
   The composer's container is its only edge; its focus ring is the container's.
 - **Row menu:** each chat in the list has its own "…" (pin, project, delete). With a mouse it shows over the time on hover and on focus;
   on touch it is always there, beside the row. One shared popover, inside the drawer so opening it does not close the drawer.
-- **Not built yet, on purpose:** thumbs up/down (nothing
-  stores feedback), read aloud (no Shona/Ndebele text to speech), and the "+" attach and microphone buttons (the next piece).
+- **Did this help:** "Helpful" and "Not helpful" under each answer, then one tap for why. Counts only, no text: `docs/product-signals.md`.
+- **Not built yet, on purpose:** read aloud (no Shona/Ndebele text to speech), and the "+" attach and microphone buttons (the next piece).
 
 ## Attachments, phase 1: on this device only (2026-11-12)
 

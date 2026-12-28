@@ -1,5 +1,6 @@
 import type { Strings } from './strings';
 import type { AttachmentMeta, StoredMessage } from './store';
+import { REASONS, type Rating, type Reason } from './signals';
 import type { Answer, AskErrorKind, Citation, FailureReason, Language, Scope } from './types';
 
 /**
@@ -162,12 +163,52 @@ export function plainText(raw: string): string {
     .trim();
 }
 
+export interface RateActions {
+  /** Keep and count the vote; undefined takes it back. */
+  vote(v: Rating | undefined): void;
+  reason(r: Reason | undefined): void;
+}
+
+/**
+ * "Did this help?" under an answer: two buttons in words, and after "Not helpful" one tap to say why. Nothing is typed, so
+ * nothing about the question can be sent. Pressing a pressed button takes it back. It is changed in place, never redrawn, so
+ * the screen reader does not read the answer out again.
+ */
+function renderRating(m: StoredMessage, s: Strings, on: RateActions): HTMLElement {
+  const toggle = (cls: string, label: string) => h('button', { type: 'button', class: `btn link rate ${cls}` }, label);
+  const up = toggle('rate-up', s.rateUp);
+  const down = toggle('rate-down', s.rateDown);
+  const why = REASONS.map((r) => ({ r, el: toggle('', s.rateReasons[r]) }));
+  const reasons = h('div', { class: 'rate-reasons', role: 'group', 'aria-label': s.rateWhy }, h('span', {}, s.rateWhy), ...why.map((w) => w.el));
+  const sync = () => {
+    up.setAttribute('aria-pressed', String(m.rating?.vote === 'up'));
+    down.setAttribute('aria-pressed', String(m.rating?.vote === 'down'));
+    for (const { r, el } of why) el.setAttribute('aria-pressed', String(m.rating?.reason === r));
+    reasons.hidden = m.rating?.vote !== 'down';
+  };
+  const vote = (v: Rating) => () => {
+    on.vote(m.rating?.vote === v ? undefined : v);
+    sync();
+  };
+  up.addEventListener('click', vote('up'));
+  down.addEventListener('click', vote('down'));
+  for (const { r, el } of why) {
+    el.addEventListener('click', () => {
+      on.reason(m.rating?.reason === r ? undefined : r);
+      sync();
+    });
+  }
+  sync();
+  return h('div', { class: 'rating', role: 'group', 'aria-label': s.rateLabel }, up, down, reasons);
+}
+
 export function renderAnswer(
   m: StoredMessage,
   a: Answer,
   s: Strings,
   lang: Language,
   onSave?: () => void,
+  onRate?: RateActions,
 ): HTMLElement {
   const save = onSave ? action('save-answer', 'clipboard', s.saveAnswer) : null;
   save?.addEventListener('click', onSave!);
@@ -218,7 +259,7 @@ export function renderAnswer(
           h('ul', {}, ...a.citations.map((c) => renderCitation(c, s, lang))),
         )
       : h('p', { class: 'note' }, s.noSources),
-    copy || save || share ? h('div', { class: 'msg-actions' }, copy, share, save) : null,
+    copy || save || share || onRate ? h('div', { class: 'msg-actions' }, copy, share, save, onRate ? renderRating(m, s, onRate) : null) : null,
   );
 }
 
