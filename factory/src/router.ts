@@ -32,11 +32,15 @@ export interface RouterDeps {
 }
 
 /**
- * The one place a workspace name is made, from the verified user id only.
- * Prefixed so a workspace name can never collide with any other object name.
+ * The default name preserves existing per-user Durable Object state.
+ * A project ID must come from a server-authorized project record, never from
+ * a browser header or an unchecked route parameter. Its object has separate
+ * durable storage and container lifecycle.
  */
-export function workspaceName(userId: string): string {
-  return `user:${userId}`;
+export function workspaceName(userId: string, authorizedProjectId?: string): string {
+  if (authorizedProjectId === undefined) return `user:${userId}`;
+  if (!authorizedProjectId.trim()) throw new Error("Project ID must not be empty");
+  return `project:${JSON.stringify([userId, authorizedProjectId])}`;
 }
 
 /** Never forwarded to the workspace: the session cookie and any credential the browser sent. */
