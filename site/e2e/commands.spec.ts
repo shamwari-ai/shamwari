@@ -22,6 +22,7 @@ async function personalSkill(page: Page, name: string, instructions: string) {
   await page.getByLabel('Instructions', { exact: true }).fill(instructions);
   await page.getByRole('button', { name: 'Save skill' }).click();
   await expect(page.locator('.skill-item', { hasText: name })).toBeVisible();
+  await openSection(page, 'Chat');
   await closeChats(page);
 }
 

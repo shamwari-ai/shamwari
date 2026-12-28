@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Request } from '@playwright/test';
-import { ask, newChat, openChat, openSection, underTheFloor } from './helpers';
+import { ask, closeChats, newChat, openChat, openSection, underTheFloor } from './helpers';
 
 // The Skills tab: Agent Skills (agentskills.io) written in a builder, imported and exported as SKILL.md, kept on this
 // device, and turned on chat by chat. Rule 1 (AGENTS.md): a personal-scope skill never leaves the device, and a question
@@ -91,10 +91,11 @@ test('RULE 1: with a personal skill on, the question goes as own_information and
   await page.getByRole('switch', { name: 'On in this chat: my-farm' }).click();
   await expect(page.getByRole('switch', { name: 'On in this chat: my-farm' })).toHaveAttribute('aria-checked', 'true');
   // The question box says what a personal skill means for the answer.
+  await openSection(page, 'Chat');
+  await closeChats(page);
   await expect(page.locator('#skills-note')).toBeVisible();
   await expect(page.locator('#skills-note')).toContainText('answers come from cited sources only');
 
-  await page.keyboard.press('Escape');
   await ask(page, 'When should I plant maize?');
   await expect.poll(() => sent.length).toBe(1);
   expect(sent[0]).toMatchObject({ own_information: true, scope: 'platform' });
@@ -105,8 +106,9 @@ test('RULE 1: with a personal skill on, the question goes as own_information and
   // Turned off: the next question is an ordinary one, and the personal question is not carried as its context.
   await openSkills(page);
   await page.getByRole('switch', { name: 'On in this chat: my-farm' }).click();
+  await openSection(page, 'Chat');
+  await closeChats(page);
   await expect(page.locator('#skills-note')).toBeHidden();
-  await page.keyboard.press('Escape');
   await ask(page, 'What is the news on maize prices?');
   await expect.poll(() => sent.length).toBe(2);
   expect(sent[1]).not.toHaveProperty('own_information');
@@ -120,7 +122,8 @@ test('a skill is on per chat: a new chat starts with none on', async ({ page }) 
   await openSkills(page);
   await build(page, 'short-answers', 'Keep answers short. Use for every answer.', 'Three sentences.');
   await page.getByRole('switch', { name: 'On in this chat: short-answers' }).click();
-  await page.keyboard.press('Escape');
+  await openSection(page, 'Chat');
+  await closeChats(page);
   await ask(page, 'first question');
   await expect.poll(() => sent.length).toBe(1);
   await newChat(page);
@@ -145,8 +148,9 @@ test('an imported SKILL.md is personal unless the person chooses otherwise; a ge
   const item = page.locator('.skill-item', { hasText: 'short-answers' });
   await expect(item.locator('.side-chip')).toHaveText('General');
   await item.getByRole('switch').click();
+  await openSection(page, 'Chat');
+  await closeChats(page);
   await expect(page.locator('#skills-note')).toHaveText('Skills on in this chat: 1.');
-  await page.keyboard.press('Escape');
   await ask(page, 'When should I plant maize?');
   await expect.poll(() => sent.length).toBe(1);
   expect(sent[0]).not.toHaveProperty('own_information');
@@ -205,8 +209,9 @@ test('published platform skills are listed, read-only, and sent with the questio
   await expect(item.getByRole('button', { name: 'Edit: zimbabwe-law-and-tax' })).toHaveCount(0);
   await expect(item.getByRole('button', { name: 'Delete: zimbabwe-law-and-tax' })).toHaveCount(0);
   await item.getByRole('switch', { name: 'On in this chat: zimbabwe-law-and-tax' }).click();
+  await openSection(page, 'Chat');
+  await closeChats(page);
   await expect(page.locator('#skills-note')).toHaveText('Skills on in this chat: 1.');
-  await page.keyboard.press('Escape');
   await ask(page, 'What does the Constitution say about equality?');
   await expect.poll(() => sent.length).toBe(1);
   expect(sent[0]).not.toHaveProperty('own_information');
