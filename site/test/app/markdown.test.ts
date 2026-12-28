@@ -296,10 +296,10 @@ describe("renderMarkdown: an answer is untrusted text and stays inert", () => {
         .replace(/^\s*\/\/.*$/gm, "");
       // One named exception: the Profile and Settings pages parse their own built file (/chat/pages/), in exactly this one line.
       if (f === "pages.ts") {
+        src = src.replace("new DOMParser().parseFromString(markup, 'text/html')", "");
         expect(src).toContain("await fetch('/chat/pages/', ");
         expect(src.match(/\bmarkup\b/g), "markup is set once, from that file").toHaveLength(1);
         expect(src).toContain("const markup = res.ok ? await res.text() : '';");
-        src = src.replace("new DOMParser().parseFromString(markup, 'text/html')", "");
       }
       expect(src, f).not.toMatch(
         /innerHTML|outerHTML|insertAdjacentHTML|setHTML|setHTMLUnsafe|srcdoc|document\.write|DOMParser|createContextualFragment|\beval\(|new Function/,
