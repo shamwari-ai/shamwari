@@ -1268,9 +1268,9 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
         }
         if (shown()) mount(m);
       } else {
-        const { kind, retryAfterSec, upgradeUrl, reasons, requestId } = res.error;
+        const { kind, retryAfterSec, upgradeUrl, reasons, requestId, limit } = res.error;
         m.status = 'failed';
-        m.error = { kind, retryAfterSec, upgradeUrl, reasons, requestId };
+        m.error = { kind, retryAfterSec, upgradeUrl, reasons, requestId, ...(limit ? { limit } : {}) };
         delete m.why;
         if (shown()) mount(m);
         if (kind === 'unauthorized') {

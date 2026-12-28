@@ -65,6 +65,13 @@ describe('ask()', () => {
     expect(r.ok === false && r.error.upgradeUrl).toBe('https://platform.shamwari.ai/billing');
   });
 
+  it('says which plan limit is used up and when it starts again, and only when the gateway says so', async () => {
+    const r = await withKey('sk_shamwari_mock_limit').ask(q('hello'));
+    expect(r.ok === false && r.error.limit).toEqual({ window: 'week', resetsAt: '2027-01-03T22:00:00.000Z' });
+    const plain = await withKey('sk_shamwari_mock_429').ask(q('hello'));
+    expect(plain.ok === false && plain.error.limit).toBeUndefined();
+  });
+
   it('is unauthorized without a key, without touching the network', async () => {
     let called = false;
     const c = createClient({ baseUrl: base, getKey: () => null, fetch: (async () => { called = true; return new Response(); }) as typeof fetch });

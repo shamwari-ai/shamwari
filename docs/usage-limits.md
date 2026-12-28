@@ -1,0 +1,84 @@
+# Usage and limits
+
+What a signed-in person can use, how it is counted, and what they see when it runs out.
+
+> **Counting is on; stopping is not.** A limit stops a person only when their plan is known, and the gateway cannot read
+> plans yet (below). Until then everyone is counted, shown the Free amounts, and answered.
+
+## The plans
+
+The plans are the ecosystem's own, the same in every Mukoko app: Free, Plus, Pro and Custom. They are defined in the
+Servers API and priced in the public product record (`GET https://api.nyuchi.com/v1/commerce/products`). Shamwari adds no
+tier. It only says how much of itself each plan includes, in model tokens (question, sources and answer together).
+The owner chose these amounts on 2026-12-28; they live in `gateway/usage-limits.json`:
+
+| Plan | 7 hours | Week      | Month     | Full answers a month | Most it can cost us a month |
+| ---- | ------- | --------- | --------- | -------------------- | --------------------------- |
+| Free | 60,000  | 240,000   | 600,000   | about 150            | about $1.30                 |
+| Plus | 160,000 | 640,000   | 1,600,000 | about 400            | about $3.50                 |
+| Pro  | 400,000 | 1,800,000 | 4,800,000 | about 1,200          | about $10.50                |
+
+A full answer with sources is taken as 4,000 tokens and just under 1 US cent on GLM-5.3. That rests on two measured
+answers, so check it against real use before relying on it. Custom is agreed one by one and has no amounts here yet.
+
+**No plan can be read yet.** The Servers API holds a person's plan (`GET /v1/events/me/plan`) but answers only a caller with an
+internal key beside the person's sign-in, and the gateway holds none. Not known is not Free: treating it so would stop a
+paying Plus or Pro member at the Free amounts. When the Servers API answers for the sign-in alone, `planOf` in
+`gateway/src/plan.ts` is the one place to change, and the limits begin to apply.
+
+### When to raise them
+
+The owner's plan (2026-12-28) is to start here and be more generous once there are enough people and paying members, if
+limits are reached too quickly. To raise an amount, change the number in `gateway/usage-limits.json` and release. To see how
+often each limit is reached, ask the Analytics Engine dataset `shamwari_limits`. It holds a plan and a window, nothing about
+who, and it counts while limits are not yet enforced (plan `unknown`, measured against the Free amounts):
+
+```sql
+SELECT blob1 AS plan, blob2 AS window, SUM(_sample_interval) AS times
+FROM shamwari_limits WHERE timestamp > NOW() - INTERVAL '30' DAY GROUP BY plan, window
+```
+
+## The windows
+
+- **7 hours** starts with a person's first question and ends seven hours later.
+- **Week** starts on Monday, **month** on the 1st, both at midnight in Harare (UTC+2).
+
+All three run at once. When more than one is used up, the person is told about the one that ends last.
+
+## How it is counted
+
+One Durable Object per person (`PersonUsage`, SQLite storage, not D1) adds up tokens and answers, by window and by model.
+It is addressed by a one-way hash of the person id. It never holds a question, an answer, a name or an id, and deletes
+itself a week after the month ends if the person has not come back. The usage events on the sink queue are still the durable
+record; they arrive too late to stop anything.
+
+- An answer is counted when it finishes. The one that crosses the line is given in full; the next is refused. Several
+  questions sent at the same moment can each get through.
+- A stopped answer is counted for what was sent, estimated at four characters to a token.
+- A cached answer, a cited passage given without a model, and a replayed retry take nothing.
+- If the counter cannot be reached, the person is answered and the limit is not enforced. The log says
+  `usage counter failed, limits not enforced`.
+
+API keys, SMS and USSD are not people and keep their own monthly cap.
+
+## What a person sees
+
+`GET /v1/usage`, with their own sign-in (`plan` is null while it is not known, and the amounts are Free's):
+
+```json
+{
+  "plan": "free",
+  "windows": [
+    { "window": "seven_hours", "used": 4000, "limit": 60000, "resets_at": "2026-12-28T21:30:00.000Z" },
+    { "window": "week", "used": 4000, "limit": 240000, "resets_at": "2027-01-03T22:00:00.000Z" },
+    { "window": "month", "used": 4000, "limit": 600000, "resets_at": "2026-12-31T22:00:00.000Z" }
+  ],
+  "models": [{ "model": "@cf/zai-org/glm-5.3", "answers": 1, "tokens": 4000 }]
+}
+```
+
+The chat app draws it with `site/src/chat/usage.ts`. An API key gets a 404 there.
+
+At a limit the chat endpoint answers 429 with `error: "quota_exceeded"`, `plan`, `window` and `resets_at`. `Retry-After` is
+never more than a day, because a longer one overflows a client's timer; `resets_at` is exact. The app says which limit was
+reached, when it starts again on the reader's own clock, and that their chats are still there.

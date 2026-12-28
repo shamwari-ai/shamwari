@@ -267,6 +267,13 @@ export const en = {
   upgrade: 'Add credit',
   retryIn: 'Try again in',
   seconds: 'seconds',
+  limitUsed: {
+    seven_hours: 'You have used your limit for these 7 hours.',
+    week: 'You have used your limit for this week.',
+    month: 'You have used your limit for this month.',
+  },
+  limitResets: 'It starts again',
+  limitKept: 'Your chats are still here.',
   whatWentWrong: 'What went wrong',
   requestId: 'Request ID',
   failureSteps: { 'ai-gateway': 'AI Gateway', 'workers-ai': 'Workers AI', core: 'Core', worker: 'Shamwari API', gateway: 'Shamwari API' },

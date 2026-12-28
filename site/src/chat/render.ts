@@ -451,6 +451,15 @@ export function renderWhy(reasons: FailureReason[] | undefined, requestId: strin
   );
 }
 
+/**
+ * When a limit starts again, on the reader's own clock: the day is always named, since it may be weeks off. Written the way
+ * their device writes the app's language ("Mon 4 Jan, 00:00" in Harare), not the way that language's largest country does.
+ */
+export function resetTime(iso: string, lang: string): string {
+  const own = navigator.languages?.find((l) => l.split('-')[0] === lang);
+  return new Date(iso).toLocaleString(own ?? (lang || 'en'), { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+}
+
 export function renderError(
   id: string,
   e: NonNullable<StoredMessage['error']>,
@@ -465,8 +474,9 @@ export function renderError(
       'div',
       { role: 'alert' },
       h('p', { class: 'who' }, s.shamwari),
-      h('p', { class: 'text' }, s.errors[e.kind as keyof Strings['errors']] ?? s.errors.unknown),
-      e.retryAfterSec ? h('p', { class: 'note' }, `${s.retryIn} ${e.retryAfterSec} ${s.seconds}.`) : null,
+      h('p', { class: 'text' }, e.limit ? s.limitUsed[e.limit.window] : (s.errors[e.kind as keyof Strings['errors']] ?? s.errors.unknown)),
+      e.limit ? h('p', { class: 'note' }, `${s.limitResets}: ${resetTime(e.limit.resetsAt, document.documentElement.lang)}. ${s.limitKept}`) : null,
+      e.retryAfterSec && !e.limit ? h('p', { class: 'note' }, `${s.retryIn} ${e.retryAfterSec} ${s.seconds}.`) : null,
       renderWhy(e.reasons, e.requestId, s),
     ),
   );
