@@ -63,7 +63,8 @@ for (const scheme of ['light', 'dark'] as const) {
       expect(style.align).toBe('center');
       expect(style.textAlign).toBe('center');
       expect(style.padding).toBeGreaterThanOrEqual(14);
-      expect(style.height).toBeGreaterThanOrEqual(45);
+      // The 45px floor, with the suite's 0.1px allowance: the browser can report 44.99997 for a 45px button.
+      expect(style.height).toBeGreaterThanOrEqual(44.9);
     }
     expect(await page.locator('#update-note').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   });
