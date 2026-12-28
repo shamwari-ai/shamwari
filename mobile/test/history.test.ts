@@ -68,6 +68,16 @@ describe('a plan that remembers the whole chat', () => {
     expect(contextFor(items(12), 'now', 'now').map((m) => m.content)).toEqual(['q8', 'a8', 'q9', 'a9', 'now']);
     expect(contextFor(items(0), 'now', 'now')).toHaveLength(BUDGET.maxContextMessages);
   });
+  it('keeps the same start for many questions once it is full', () => {
+    const all = items(200).slice(0, -1);
+    const long = Array.from({ length: 40 }, (_, n) => all.map((it) => ({ ...it, id: `${n}-${it.id}` }) as Item)).flat();
+    const starts = new Set<number>();
+    for (let n = 100; n <= long.length; n += 2) {
+      const asked = [...long.slice(0, n), q('now', 'now', true)];
+      starts.add(n - contextFor(asked, 'now', 'now').length);
+    }
+    expect(starts.size).toBeLessThan(35); // one start for each question would be 351
+  });
   it('never sends a question that needed the person\'s own information', () => {
     const own: Item[] = [q('1', 'one'), { kind: 'a', id: '1:a', answer: { ...answer('A1'), withoutOwnInformation: true } }, q('2', 'now', true)];
     expect(contextFor(own, '2', 'now')).toEqual([{ role: 'user', content: 'now' }]);

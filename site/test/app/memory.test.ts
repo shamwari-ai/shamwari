@@ -29,8 +29,14 @@ describe('what a question takes with it', () => {
 
   it('leaves out the oldest turns, never the question, when it does not fit', () => {
     const messages = [...chat(10), now];
-    expect(contextFor(messages, now, 6, { chars: 12 }).map((m) => m.content)).toEqual(['q8', 'a8', 'q9', 'a9', 'qnow']);
+    expect(contextFor(messages, now, 6, { chars: 12 }).map((m) => m.content)).toEqual(['q9', 'a9', 'qnow']);
     expect(contextFor(messages, now, 6, { chars: 1 }).map((m) => m.content)).toEqual(['qnow']);
+  });
+
+  it('keeps the same start for many questions once it is full, so the model has already seen it', () => {
+    const starts = new Set<string>();
+    for (let n = 100; n < 200; n++) starts.add(contextFor([...chat(n), now], now, 6, { chars: 300 })[0]!.content);
+    expect(starts.size).toBeLessThan(8); // one start for each question would be 100
   });
 
   it('never includes a question that needed the person\'s own information', () => {
@@ -45,8 +51,8 @@ describe('what a question takes with it', () => {
     const got = contextFor(messages, now, 6, { chars: 1000, summary: { text: 'So far.', through: '2' } });
     expect(got.map((m) => m.content).slice(1)).toEqual(['So far.', 'q3', 'a3', 'qnow']);
     // Too long again before the next summary: the summary stays, and the oldest exchange after it goes.
-    const tight = contextFor(messages, now, 6, { chars: 58, summary: { text: 'So far.', through: '1' } });
-    expect(tight.map((m) => m.content).slice(1)).toEqual(['So far.', 'q3', 'a3', 'qnow']);
+    const tight = contextFor([...chat(5), now], now, 6, { chars: 57, summary: { text: 'So far.', through: '1' } });
+    expect(tight.map((m) => m.content).slice(1)).toEqual(['So far.', 'q4', 'a4', 'qnow']);
     expect(contextFor(messages, now, 6, { chars: 1000, summary: { text: 'So far.', through: 'gone' } })).toHaveLength(9);
   });
 });
@@ -58,7 +64,7 @@ describe('shortening a chat that has outgrown the model', () => {
     expect(await shorten(thread(chat(20, { memoryChars: 1000 })), ask)).toBe(false);
     expect(asked).toHaveLength(0);
 
-    const th = thread(chat(20, { memoryChars: 60 }));
+    const th = thread(chat(20, { memoryChars: 99 }));
     expect(await shorten(th, ask)).toBe(true);
     expect(asked[0]).toMatchObject({ summarise: true });
     expect(asked[0]!.messages).toHaveLength((20 - KEEP_TURNS) * 2);
@@ -71,8 +77,18 @@ describe('shortening a chat that has outgrown the model', () => {
     ['a cited passage', { ok: true, value: answer('A law.', { inferencePath: 'extractive' }) }],
     ['refused', { ok: false, error: { kind: 'forbidden_scope', status: 403, retryAfterSec: null, upgradeUrl: null } }],
   ] as [string, Result<Answer>][])('does not use a summary that was %s', async (_, r) => {
-    const th = thread(chat(20, { memoryChars: 60 }));
+    const th = thread(chat(20, { memoryChars: 99 }));
     expect(await shorten(th, async () => r)).toBe(false);
     expect(th.summary).toBeUndefined();
+  });
+
+  it('asks once each time the chat fills up, not after every answer, when it fails', async () => {
+    const asked: ChatRequest[] = [];
+    const fail = async (req: ChatRequest): Promise<Result<Answer>> => (asked.push(req), { ok: true, value: answer('So', { truncated: true }) });
+    for (let n = 1; n <= 99; n++) await shorten(thread(chat(n, { memoryChars: 300 })), fail);
+    expect(asked.length).toBeGreaterThan(1);
+    expect(asked.length).toBeLessThan(5);
+    // Only what was still being sent, never the whole chat again.
+    for (const r of asked) expect(r.messages.reduce((n, m) => n + m.content.length, 0)).toBeLessThanOrEqual(300);
   });
 });
