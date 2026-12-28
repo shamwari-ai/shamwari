@@ -7,9 +7,9 @@ import { openAccount, openChat } from './helpers';
 test('Settings shows this build\'s version and "Check for updates" says it is the latest', async ({ page }) => {
   await openChat(page);
   await openAccount(page);
-  // "v0.4.0 · 1a2b3c4d" for a released build, "v0.4.0+ · 1a2b3c4d" for one newer than the last release, or the fingerprint
+  // "v0.4.0 · 1a2b3c4d" for a released build, "v0.4.0+3 · 1a2b3c4d" for the third merge after it, or the fingerprint
   // alone where no release could be found (scripts/release-version.mjs). Never a made-up number.
-  await expect(page.locator('[data-current-version]')).toHaveText(/^(v\d+\.\d+\.\d+\+? · )?[0-9a-f]{8}$/);
+  await expect(page.locator('[data-current-version]')).toHaveText(/^(v\d+\.\d+\.\d+(\+\d*)? · )?[0-9a-f]{8}$/);
   const check = page.locator('#check-update');
   await expect(check).toBeVisible();
   await check.click();
@@ -67,5 +67,40 @@ for (const scheme of ['light', 'dark'] as const) {
       expect(style.height).toBeGreaterThanOrEqual(44.9);
     }
     expect(await page.locator('#update-note').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  });
+}
+
+// Every merge deploys the app again, also one that changes nothing in it: the same app under a later release number is not an
+// update, and a different app is. The page is given a label of its own here; its worker reads the real one from its cache.
+for (const [what, relabel, shown] of [
+  ['the same app under a later release number is not offered as an update', (label: string) => `v99.0.0+1 · ${label.split(' · ').pop()}`, false],
+  ['a different app is offered as an update', () => 'v99.0.0+1 · 00000000', true],
+] as const) {
+  test(what, async ({ page }) => {
+    let label = '';
+    await page.route('**/chat/', async (route) => {
+      const res = await route.fetch();
+      const body = (await res.text()).replace(/(name="shamwari-build" content=")([^"]+)/, (_, before: string, real: string) => before + (label = relabel(real)));
+      await route.fulfill({ response: res, body });
+    });
+    await openChat(page);
+    expect(label).toContain('v99.0.0+1');
+    await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+    // The worker has answered with the build it holds, and the page has had time to compare.
+    const running = await page.evaluate(
+      () =>
+        new Promise<string>((done) => {
+          const ch = new MessageChannel();
+          ch.port1.onmessage = (e) => done(String(e.data));
+          navigator.serviceWorker.controller!.postMessage('version', [ch.port2]);
+        }),
+    );
+    expect(running).toMatch(/[0-9a-f]{8}$/);
+    expect(running).not.toContain('v99.0.0');
+    if (shown) await expect(page.locator('#update-note')).toBeVisible();
+    else {
+      await page.waitForTimeout(500);
+      await expect(page.locator('#update-note')).toBeHidden();
+    }
   });
 }

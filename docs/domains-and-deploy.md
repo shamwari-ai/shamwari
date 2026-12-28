@@ -216,8 +216,10 @@ is gated; it is never automatic.
 1. A PR merges to `main` through the queue.
 2. **Release:** the organisation's `bundu-release` GitHub App (installed across the organisation;
    nothing to configure in this repository) tags the merged commit `vX.Y.Z` and publishes the
-   GitHub release. Not every merge is a release. The chat app reads that tag at build time for the
-   version shown in Settings (`site/scripts/release-version.mjs`).
+   GitHub release. Not every merge is a release. The tag lands minutes after the build starts, so a build
+   names itself by the last release and the merges since: `v0.8.28+2` is the second merge after
+   v0.8.28 (`site/scripts/release-version.mjs`). A merge that changes nothing in the chat app
+   deploys it again but leaves `sw.js` as it was, so nobody is asked to update.
 3. **Main only:** the release moves `main`; the platforms (step 4) do the deploying.
 4. **Deploy:** when `main` updates, Workers Builds deploys `shamwari-site` (connected) and
    `shamwari-app` (once the owner connects it in the Cloudflare dashboard). The gateway Worker
