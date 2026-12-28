@@ -138,4 +138,37 @@ describe('recordResponse', () => {
     expect(pointHasForbiddenText(point, [PROMPT, answer, '15 percent'])).toBe(false);
     expect(JSON.stringify(point)).not.toContain('15 percent');
   });
+
+  const stream = async (chunks: string[]) => {
+    const writeDataPoint = vi.fn();
+    const env = { METRICS: { writeDataPoint } } as unknown as Env;
+    const enc = new TextEncoder();
+    const body = new ReadableStream<Uint8Array>({
+      start(c) {
+        for (const chunk of chunks) c.enqueue(enc.encode(chunk));
+        c.close();
+      },
+    });
+    const res = new Response(body, { status: 200, headers: { 'Content-Type': 'text/event-stream; charset=utf-8' } });
+    await recordResponse(env, '/v1/chat/completions', res, Date.now() - 5, 4);
+    return writeDataPoint.mock.calls[0]?.[0] as AnalyticsEngineDataPoint;
+  };
+
+  it('reads the closing chunk of a streamed answer, wherever the network split it, and never the text', async () => {
+    const meta = { tier: 'standard', scope: 'platform', grounded: true, cache_hit: false, inference_path: 'gateway', model_served: 'workers-ai/@cf/zai-org/glm-5.3' };
+    const whole =
+      `data: ${JSON.stringify({ choices: [{ delta: { content: `${PROMPT} "shamwari": {"tier":"premium"}` } }] })}\n\n` +
+      `data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: 'stop' }], usage: { prompt_tokens: 11, completion_tokens: 7 }, shamwari: meta })}\n\n` +
+      'data: [DONE]\n\n';
+    const point = await stream(whole.match(/[\s\S]{1,17}/g)!);
+    expect(point.blobs).toEqual(['/v1/chat/completions', meta.model_served, 'standard', '200', 'miss', 'platform', 'gateway', 'hit', 'ok']);
+    expect(point.doubles?.slice(2, 4)).toEqual([11, 7]);
+    expect(pointHasForbiddenText(point, [PROMPT])).toBe(false);
+  });
+
+  it('counts an answer that broke half way as an error, though its status line said 200', async () => {
+    const point = await stream(['data: {"choices":[{"delta":{"content":"The rate"}}]}\n\n', 'data: {"error":{"message":"The answer stream ended before it finished.","type":"server_error"}}\n\ndata: [DONE]\n\n']);
+    expect(point.blobs?.[3]).toBe('502');
+    expect(point.blobs?.[8]).toBe('error');
+  });
 });
