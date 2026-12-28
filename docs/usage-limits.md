@@ -59,11 +59,35 @@ record; they arrive too late to stop anything.
 - An answer is counted when it finishes. The one that crosses the line is given in full; the next is refused. Several
   questions sent at the same moment can each get through.
 - A stopped answer is counted for what was sent, estimated at four characters to a token.
+- Input the model provider had just seen counts at a fifth, which is about what it costs (see Long chats).
 - A cached answer, a cited passage given without a model, and a replayed retry take nothing.
 - If the counter cannot be reached, the person is answered and the limit is not enforced. The log says
   `usage counter failed, limits not enforced`.
 
 API keys, SMS and USSD are not people and keep their own monthly cap.
+
+## Long chats
+
+Plus and Pro have their whole chat remembered; Free and an unknown plan have the last few messages. The owner chose this on
+2026-12-28, with 400,000 tokens as the most a chat may hold before its older part is summarised. Both are in
+`gateway/usage-limits.json` (`memory`). A chat with Data Saver on sends two messages, on any plan.
+
+- **The device holds the chat.** Each answer says how much of it to send next time (`shamwari.memory_chars`, 0 for the last
+  few messages), so a change of plan takes effect with the next answer. The gateway checks the plan itself and cuts what
+  a plan does not include, whatever was sent.
+- **Shortening.** Past 360,000 tokens (which leaves room for the sources and the answer) the web chat asks for a summary of
+  all but the last ten exchanges: the same endpoint with `summarise: true`. The summary is kept on the device and sent in
+  place of what it covers. The person still sees every message. The phone app keeps a chat only while it is open, so it
+  leaves out the oldest exchanges instead.
+- **Rule 1.** A question that held the person's own information is never sent again as context, with its answer. The device
+  leaves out those the gateway answered from cited sources alone, and the gateway checks every earlier question again.
+- **Cost.** The prompt is ordered so that its start does not change: instructions, the chat, then this question's sources.
+  Measured on GLM-5.3 on 2026-12-28 with a chat of 103,000 tokens: the first call took 5.8 seconds with nothing already
+  seen; the next took 1.0 second with 99.9% already seen, at about a fifth of the cost. A chat left for a while is read in
+  full again, and counts in full: at 100,000 tokens that is most of a Plus plan's seven hours.
+- **When it is too slow.** If the model does not start in time, the last step answers from the last few messages.
+
+Tokens are estimated at three characters each when deciding what fits, which keeps Shona and Ndebele under the ceiling too.
 
 ## What a person sees
 

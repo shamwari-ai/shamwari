@@ -21,7 +21,7 @@ import {
   type ErrorActions,
   type QueueActions,
 } from './render';
-import { contextFor, newId, openSwitchableStore, titleOf, type Artifact, type Project, type StoredMessage, type Thread } from './store';
+import { contextFor, memoryChars, newId, openSwitchableStore, titleOf, type Artifact, type Project, type StoredMessage, type Thread } from './store';
 import { LANGUAGES, isLanguage, loadStrings } from './strings';
 import type { Language, AskErrorKind, Scope } from './types';
 import { tasksForProject } from './task';
@@ -1162,7 +1162,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
           : {};
       let res: Awaited<ReturnType<typeof client.ask>> = withSkills
         ? await client.ask(
-            { messages: contextFor(th.messages, m, saveData() ? CONTEXT_SAVER : CONTEXT), scope: m.scope === 'community' ? 'community' : GENERAL, ...(!m.ownInformation && m.model ? { model: m.model } : {}), ...withSkills },
+            { messages: saveData() ? contextFor(th.messages, m, CONTEXT_SAVER) : contextFor(th.messages, m, CONTEXT, { chars: memoryChars(th.messages), ...(th.summary ? { summary: th.summary } : {}) }), scope: m.scope === 'community' ? 'community' : GENERAL, ...(!m.ownInformation && m.model ? { model: m.model } : {}), ...withSkills },
             {
               idempotencyKey: key,
               signal: stopper.signal,
@@ -1237,6 +1237,19 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
           }
         }
         retryMs = RETRY_FIRST_MS;
+        // A chat that has outgrown the model is shortened now, not while the person waits for the next answer.
+        if (memoryChars(th.messages) && !saveData()) {
+          void import('./memory')
+            .then((k) => k.shorten(th, (req) => client.ask(req)))
+            .then(async (done) => {
+              // The chat may have been closed, reopened and added to since: put the summary on it as it is now.
+              const now = thread.id === th.id ? thread : (await listThreads()).find((t) => t.id === th.id);
+              if (!done || !now || startedIn !== epoch) return;
+              now.summary = th.summary!;
+              await save(now);
+            })
+            .catch(() => undefined);
+        }
       } else if (TRANSIENT.includes(res.error.kind)) {
         // Only a try made while the browser says it is online counts. Tries made
         // while truly offline are expected to fail and must not use up the allowance.

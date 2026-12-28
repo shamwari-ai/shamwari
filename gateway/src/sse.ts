@@ -56,11 +56,20 @@ export function sseDataLines(event: string): string {
     .join('\n');
 }
 
+/** `prompt_tokens_details.cached_tokens`, or 0 when the provider does not say. */
+export function cachedTokensOf(usage: unknown): number {
+  const n = (usage as { prompt_tokens_details?: { cached_tokens?: unknown } } | null | undefined)?.prompt_tokens_details
+    ?.cached_tokens;
+  return typeof n === 'number' && n > 0 ? n : 0;
+}
+
 export interface UpstreamDelta {
   text: string;
   finishReason: string | null;
   inputTokens?: number;
   outputTokens?: number;
+  /** How much of the input the provider had already seen, when it says. */
+  cachedTokens?: number;
   /** OpenAI streamed tool-call fragments, forwarded on the factory path. */
   toolCalls?: unknown[];
   role?: string;
@@ -105,7 +114,8 @@ export function parseUpstreamDelta(data: string): UpstreamDelta | 'done' | null 
     const usage = j.usage && typeof j.usage === 'object' ? (j.usage as Record<string, unknown>) : null;
     const inputTokens = typeof usage?.prompt_tokens === 'number' ? usage.prompt_tokens : undefined;
     const outputTokens = typeof usage?.completion_tokens === 'number' ? usage.completion_tokens : undefined;
-    return { text, finishReason, inputTokens, outputTokens, toolCalls, role };
+    const cachedTokens = cachedTokensOf(usage);
+    return { text, finishReason, inputTokens, outputTokens, ...(cachedTokens ? { cachedTokens } : {}), toolCalls, role };
   } catch {
     return null;
   }

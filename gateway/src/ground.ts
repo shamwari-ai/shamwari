@@ -26,7 +26,10 @@ export const BASE = `You are Shamwari, an AI companion built in Zimbabwe.
 
 export interface GroundResult {
   chunks: GroundChunk[];
+  /** The instructions with this question's sources after them. */
   systemPrompt: string;
+  /** The same sources on their own, or empty: a long chat puts them after its history (memory.ts). */
+  sources: string;
   hit: boolean;
   /**
    * Core could not be reached. Distinct from a miss: "Ground has nothing on
@@ -87,7 +90,7 @@ export async function ground(
   const { scope, destination } = decision;
   const lastUser = [...messages].reverse().find((m) => m.role === 'user');
   if (!lastUser) {
-    return { chunks: [], systemPrompt: BASE, hit: false, unavailable: false, coreNeedsOwnInformation: false };
+    return { chunks: [], systemPrompt: BASE, sources: '', hit: false, unavailable: false, coreNeedsOwnInformation: false };
   }
 
   // RULE 1, IN THE LEAK PATH.
@@ -229,7 +232,7 @@ export async function ground(
   chunks = [...chunks, ...fromSites, ...fromDocs.filter((c) => !c.source_url || !seen.has(c.source_url))];
 
   if (chunks.length === 0) {
-    return { chunks: [], systemPrompt: BASE, hit: false, unavailable, coreNeedsOwnInformation: coreNeeds };
+    return { chunks: [], systemPrompt: BASE, sources: '', hit: false, unavailable, coreNeedsOwnInformation: coreNeeds };
   }
 
   const context = chunks
@@ -240,6 +243,7 @@ export async function ground(
       return `[${i + 1}] ${cite}${eff}${link}\n${c.content}`;
     })
     .join('\n\n');
+  const sources = `--- SOURCES ---\n${context}\n--- END SOURCES ---`;
 
   return {
     chunks,
@@ -247,6 +251,7 @@ export async function ground(
     unavailable: false,
     coreNeedsOwnInformation: coreNeeds,
     // Called "sources", the word the instructions use: the model never sees our internal name for them.
-    systemPrompt: `${BASE}\n\n--- SOURCES ---\n${context}\n--- END SOURCES ---`,
+    systemPrompt: `${BASE}\n\n${sources}`,
+    sources,
   };
 }
