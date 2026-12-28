@@ -1,10 +1,12 @@
 ---
 name: zimbabwe-law-and-tax
-description: "Cite Zimbabwean law, tax and policy from the sources in the prompt. Use when a question asks what an Act, Statutory Instrument, tax rule or official notice says."
+description: "Cite Zimbabwean law, tax and policy from official sources. Use when a question asks what an Act, Statutory Instrument, tax rule or official notice says."
 license: Apache-2.0
 metadata:
   author: shamwari
-  version: "1.0"
+  version: "1.1"
+  title: "Zimbabwe law and tax"
+  when: "law, laws, lawful, unlawful, legal, legally, illegal, constitution*, statute*, statutory instrument*, act of parliament, labour act, finance act, companies act, regulation*, court, courts, tax, taxes, taxed, taxation, taxable, vat, paye, imtt, customs, import duty, zimra, reserve bank, rbz, monetary policy, *mutemo, *mitemo, *mutero, *mitero, *bumbiro*, *mthetho*, *mthelo"
 ---
 
 # Zimbabwe law and tax citations

@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Request } from '@playwright/test';
-import { ask, closeChats, newChat, openChat, openSection, underTheFloor } from './helpers';
+import { ask, closeChats, newChat, openChat, openSection, pickSkill, underTheFloor } from './helpers';
 
 // The Skills tab: Agent Skills (agentskills.io) written in a builder, imported and exported as SKILL.md, kept on this
 // device, and turned on chat by chat. Rule 1 (AGENTS.md): a personal-scope skill never leaves the device, and a question
@@ -68,7 +68,7 @@ test('the builder checks the fields live against the spec, and saves a valid ski
   const item = page.locator('.skill-item', { hasText: 'short-answers' });
   await expect(item).toBeVisible();
   await expect(item.locator('.side-chip')).toHaveText('Personal');
-  await expect(item.getByRole('switch', { name: 'On in this chat: short-answers' })).toBeFocused();
+  await expect(item.getByRole('button', { name: 'Export: short-answers' })).toBeFocused();
 
   // Same name again: refused.
   await page.locator('#skill-new').click();
@@ -88,11 +88,10 @@ test('RULE 1: with a personal skill on, the question goes as own_information and
   await openChat(page);
   await openSkills(page);
   await build(page, 'my-farm', 'Facts about my farm. Use for farming questions.', 'My farm is 4 hectares near Masvingo. SECRET-FARM-DETAIL');
-  await page.getByRole('switch', { name: 'On in this chat: my-farm' }).click();
-  await expect(page.getByRole('switch', { name: 'On in this chat: my-farm' })).toHaveAttribute('aria-checked', 'true');
-  // The question box says what a personal skill means for the answer.
   await openSection(page, 'Chat');
   await closeChats(page);
+  await pickSkill(page, 'my-farm');
+  // The question box says what a personal skill means for the answer.
   await expect(page.locator('#skills-note')).toBeVisible();
   await expect(page.locator('#skills-note')).toContainText('answers come from cited sources only');
 
@@ -104,10 +103,7 @@ test('RULE 1: with a personal skill on, the question goes as own_information and
   expect(JSON.stringify(sent[0])).not.toContain('my-farm');
 
   // Turned off: the next question is an ordinary one, and the personal question is not carried as its context.
-  await openSkills(page);
-  await page.getByRole('switch', { name: 'On in this chat: my-farm' }).click();
-  await openSection(page, 'Chat');
-  await closeChats(page);
+  await page.getByRole('button', { name: 'Turn off' }).click();
   await expect(page.locator('#skills-note')).toBeHidden();
   await ask(page, 'What is the news on maize prices?');
   await expect.poll(() => sent.length).toBe(2);
@@ -121,9 +117,9 @@ test('a skill is on per chat: a new chat starts with none on', async ({ page }) 
   await openChat(page);
   await openSkills(page);
   await build(page, 'short-answers', 'Keep answers short. Use for every answer.', 'Three sentences.');
-  await page.getByRole('switch', { name: 'On in this chat: short-answers' }).click();
   await openSection(page, 'Chat');
   await closeChats(page);
+  await pickSkill(page, 'short-answers');
   await ask(page, 'first question');
   await expect.poll(() => sent.length).toBe(1);
   await newChat(page);
@@ -147,10 +143,10 @@ test('an imported SKILL.md is personal unless the person chooses otherwise; a ge
   await page.getByRole('button', { name: 'Save skill' }).click();
   const item = page.locator('.skill-item', { hasText: 'short-answers' });
   await expect(item.locator('.side-chip')).toHaveText('General');
-  await item.getByRole('switch').click();
   await openSection(page, 'Chat');
   await closeChats(page);
-  await expect(page.locator('#skills-note')).toHaveText('Skills on in this chat: 1.');
+  await pickSkill(page, 'short-answers');
+  await expect(page.locator('#skills-note')).toHaveText('Skill: short-answers');
   await ask(page, 'When should I plant maize?');
   await expect.poll(() => sent.length).toBe(1);
   expect(sent[0]).not.toHaveProperty('own_information');
@@ -196,22 +192,22 @@ test('edit, export as SKILL.md, and delete', async ({ page }) => {
   page.once('dialog', (d) => void d.accept());
   await item.getByRole('button', { name: 'Delete: short-answers' }).click();
   await expect(item).toHaveCount(0);
-  await expect(page.locator('.skill-item', { hasText: 'zimbabwe-law-and-tax' })).toBeVisible();
+  await expect(page.locator('.skill-item', { hasText: 'Zimbabwe law and tax' })).toBeVisible();
 });
 
-test('published platform skills are listed, read-only, and sent with the question when turned on', async ({ page }) => {
+test('published platform skills are listed, read-only, and sent with the question when picked', async ({ page }) => {
   const sent = chatRequests(page);
   await openChat(page);
   await openSkills(page);
-  const item = page.locator('.skill-item', { hasText: 'zimbabwe-law-and-tax' });
+  const item = page.locator('.skill-item', { hasText: 'Zimbabwe law and tax' });
   await expect(item).toBeVisible();
   await expect(item.locator('.side-chip')).toHaveText('From Shamwari');
-  await expect(item.getByRole('button', { name: 'Edit: zimbabwe-law-and-tax' })).toHaveCount(0);
-  await expect(item.getByRole('button', { name: 'Delete: zimbabwe-law-and-tax' })).toHaveCount(0);
-  await item.getByRole('switch', { name: 'On in this chat: zimbabwe-law-and-tax' }).click();
+  await expect(item.getByRole('button', { name: 'Edit: Zimbabwe law and tax' })).toHaveCount(0);
+  await expect(item.getByRole('button', { name: 'Delete: Zimbabwe law and tax' })).toHaveCount(0);
   await openSection(page, 'Chat');
   await closeChats(page);
-  await expect(page.locator('#skills-note')).toHaveText('Skills on in this chat: 1.');
+  await pickSkill(page, 'Zimbabwe law and tax');
+  await expect(page.locator('#skills-note')).toHaveText('Skill: Zimbabwe law and tax');
   await ask(page, 'What does the Constitution say about equality?');
   await expect.poll(() => sent.length).toBe(1);
   expect(sent[0]).not.toHaveProperty('own_information');
@@ -220,6 +216,35 @@ test('published platform skills are listed, read-only, and sent with the questio
   expect(skills[0]!.name).toBe('zimbabwe-law-and-tax');
   expect(skills[0]!.description).toMatch(/Cite Zimbabwean law/);
   expect(skills[0]!.instructions).toContain('Shamwari cites the instrument');
+});
+
+test('Shamwari picks its own skill from the question: nothing is picked first, and the question says which it was', async ({ page }) => {
+  const sent = chatRequests(page);
+  await openChat(page);
+  await ask(page, 'When should I plant maize?');
+  await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0]).not.toHaveProperty('skills');
+  await expect(page.locator('article.msg.user .part')).toHaveCount(0);
+  await expect(page.locator('article.msg.bot:not(.pending)')).toHaveCount(1);
+  await ask(page, 'What tax do I pay on a second-hand car?');
+  await expect.poll(() => sent.length).toBe(2);
+  expect((sent[1] as { skills: { name: string }[] }).skills.map((k) => k.name)).toEqual(['zimbabwe-law-and-tax']);
+  expect(sent[1]).not.toHaveProperty('own_information');
+  await expect(page.locator('article.msg.user .part')).toHaveText('Skill: Zimbabwe law and tax');
+  await expect(page.locator('#skills-note'), 'the box keeps nothing: only a skill picked with "/" stays').toBeHidden();
+});
+
+test('a skill of the person\'s own is never picked for them, whatever the question says', async ({ page }) => {
+  const sent = chatRequests(page);
+  await openChat(page);
+  await openSkills(page);
+  await build(page, 'my-farm', 'Facts about my farm. Use for maize.', 'SECRET-FARM-DETAIL');
+  await openSection(page, 'Chat');
+  await closeChats(page);
+  await ask(page, 'How is the maize on my-farm?');
+  await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0]).not.toHaveProperty('own_information');
+  expect(JSON.stringify(sent[0])).not.toContain('SECRET-FARM-DETAIL');
 });
 
 test('the Skills tab meets the Bundu floor: the list, and the builder open with an error showing', async ({ page }) => {

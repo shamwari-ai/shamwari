@@ -378,8 +378,9 @@ with Mzizi.
 
 ## Attachments, phase 1: on this device only (2026-11-12)
 
-A "+" at the left of the composer opens a menu with **Upload a file** (skills are turned on in the Skills tab; a shortcut here is a follow-up), and a
-microphone records a **voice note**. Both stay on this device and go nowhere: adding, recording and removing make no network request
+A "+" at the left of the composer opens **Add context** (2026-12-28: a sheet from the bottom of a phone, a menu over the box from 40rem) with **Add
+files**, whose own words say that files stay here and are not read yet, and **Plugins**, which opens the "/" list. On a phone the file chooser
+itself offers the photo library, the camera and files, so there is no separate button for each. A microphone records a **voice note**. Both stay on this device and go nowhere: adding, recording and removing make no network request
 (`e2e/attach.spec.ts` watches every request), and what is sent with the question is its text and nothing about the attachment.
 
 - **Where they live:** until the question is sent they are in memory only (up to 4 per question, 10 MB each, a voice note up to
@@ -440,9 +441,13 @@ a build with `PUBLIC_CHAT_SKILLS=false` leaves it out and Plugins goes back to a
   so it can move to the person's Bundu Cell (proposed, `siafuDB/cell`, owned by another team) without being reshaped. Deleting chat
   history does not delete skills; the person deletes them in the tab. Syncing skills to the person's server-side profile is **not built**
   (a follow-up), and neither is Cell.
-- **On or off, per chat.** "On in this chat" is a switch on each skill (up to 3 at once); a new chat starts with none on. The chat's skill
-  ids are kept on the thread; each question records which platform skills were on when it was asked, so a retry sends the same ones. A
-  line above the question box says which are on.
+- **Which skill a question gets** (owner, 2026-12-28: "the skills selection should be automatic"). Shamwari picks from its own skills by
+  itself, on the device: each published SKILL.md lists the words that call for it in `metadata.when`, and `chat/skill-fit.ts` matches the
+  question against them, in English, Shona and Ndebele. A short follow-up is read with the question before it. The question says which skill
+  it was given ("Skill: Zimbabwe law and tax") and a retry sends the same one. "/" in the message box picks any skill on purpose, for the
+  chat, until its chip is closed; at most 3 go with one question. A skill the person wrote or imported is **never** picked for them: a
+  personal one stops the AI model from being asked at all, so that is theirs to choose. There is no switch in the Skills tab any more.
+  The words are a first list: a fluent Shona and a fluent Ndebele reader should check them.
 - **Rule 1.** A personal-scope skill never leaves the device. A question asked while one is on is marked `ownInformation`; its request
   carries `own_information: true` and **no skill text at all** (`chat/skills.ts`), and the gateway treats it exactly as a question its
   own rules flag: personal scope, no edge embedding, no completion, only the cited Ground passage, and Core is told
@@ -457,9 +462,9 @@ a build with `PUBLIC_CHAT_SKILLS=false` leaves it out and Plugins goes back to a
   and Ndebele files (the fallback those files already use for Plugins, Skills and MCP) except Cancel, Delete and Name, which reuse words the
   files already have. A native speaker should write the rest.
 - **Published platform skills** (#435): `skills/zimbabwe-law-and-tax`, `skills/shona-ndebele-drafting` and
-  `skills/shamwari-api-and-opencode`. They appear in the Skills tab as "From Shamwari", can be turned on and exported, and cannot
+  `skills/shamwari-api-and-opencode`. They appear in the Skills tab as "From Shamwari", can be picked and exported, and cannot
   be edited or deleted there. Tests: `site/test/app/platform-skills.test.ts`, `gateway/test/platform-skills.test.ts`.
-- **Not built yet:** a Skills entry in the "+" menu; sync to the profile; skill resources beyond `SKILL.md`
+- **Not built yet:** sync to the profile; skill resources beyond `SKILL.md`
   (`scripts/`, `references/`, `assets/` are not read, and a skill's `allowed-tools` grants nothing: Lite runs no tools).
 - **Budget:** the first load went from 49,316 to about 50,800 bytes gzipped of the 51,200 R2 budget (the new English strings, the
   record type and the skill path in the send code); the builder and the SKILL.md reader load only when the Plugins section is opened.
@@ -475,17 +480,18 @@ design language of OpenCode's web app was taken (no code, no assets): dense, qui
   bottom. Hairline borders and the small radius; no cards around messages and no bubble around the answer. The person's turn
   is a compact tinted block; the answer is plain text.
 - **Parts.** Sources are one line each under a quiet "Sources" label (› Source, the section, Open source), opening to the
-  detail; the skills a question went with are a monospace part line under it ("Skills on in this chat: 2.", or that a personal
+  detail; the skills a question went with are a monospace part line under it ("Skill: Zimbabwe law and tax", or that a personal
   skill was on). Monospace is used only for metadata (times, the kind of question, keys, hints).
-- **The prompt box.** "+" (attach), the **mode chip** (General, Personal while a personal skill is on, Offline mode while that is
-  on), the microphone and Send. The chip only shows the state and opens the skill commands; it never chooses a scope, so Rule 1
-  is unchanged: the client still sends only `platform` (or a saved `community`), and a personal skill still sends
-  `own_information: true` and no skill text (`chat/skills.ts`, untouched; `e2e/commands.spec.ts` checks it through the chip).
-- **Commands** (`chat/commands.ts`, loaded on first use and precached): Ctrl/Cmd+K anywhere, the top bar's button, or "/" at the
-  start of the question box. They are the chat's existing actions: New chat, Search chats, each skill on or off in this chat,
-  Skills, Projects, Artifacts, pin, export this chat as a text file (on the device; nothing is sent), delete, Offline mode, the
+- **The prompt box.** "+" (Add context), the model ("Automatic"), the microphone and Send. The mode chip (General, Personal, Offline mode)
+  went on 2026-12-28: a chip at the top of the box already says when offline mode or a picked skill is on. Rule 1 is unchanged: the
+  client sends only `platform` (or a saved `community`), and a personal skill sends `own_information: true` and no skill text.
+- **"/"** (`picksFor` in `chat/commands.ts`): at the start of the message or after a space, lists what a question can be asked with, under
+  a heading per kind. Skills today; plugins and connectors join it when there are any (#436). Picking one removes only the "/word". When
+  nothing matches the list goes, so "/" is then only a character.
+- **Commands** (`chat/commands.ts`, loaded on first use and precached): Ctrl/Cmd+K anywhere, or the top bar's button. They are the
+  chat's existing actions: New chat, Search chats, Plugins, Projects, Artifacts, pin, export this chat as a text file (on the device; nothing is sent), delete, Offline mode, the
   three languages, dark, light or device theme, collapse the list, Settings, Install, sign out and the privacy page. Up and Down
-  move, Enter runs, Escape closes and keeps what was typed; with nothing matching, Enter sends the text as a question. Both
+  move, Enter runs, Escape closes and keeps what was typed. Both
   lists are the listbox pattern with `aria-activedescendant`, so focus stays where the person is typing.
 - **Kept:** the Bundu floor (17 px body, 14 px text, 49 px hit regions on touch, 32 px drawn with a mouse from 64rem behind a
   49 px hit overlay, 14 px inset, 7 px gaps, 1.5 leading), 7:1 for quiet text, dark following the device, every id, the drawer's

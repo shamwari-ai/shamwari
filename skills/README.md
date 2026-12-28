@@ -21,8 +21,12 @@ chat Skills tab. Each folder is named after the skill, and the file is always
 `SKILL.md` (`site/src/chat/skill.ts` reads the same schema).
 
 The chat loads these files as `PLATFORM_SKILLS` in `site/src/chat/skills.ts`.
-They are platform scope, read-only in the tab, and sent with a question only
-when the person turns them on (at most three skills on in one chat). A
+They are platform scope and read-only in the tab. The chat sends one with a
+question when the question fits it, or when the person picks it with "/" (at most
+three skills with one question). What fits is written in the file itself:
+`metadata.when` is a list of words and phrases (`site/src/chat/skill-fit.ts` says
+how they match, `site/test/app/skill-fit.test.ts` holds examples), and
+`metadata.title` is the name people read. Neither is sent. A
 personal-scope skill stays on the device and is never published here
 (AGENTS.md, Rule 1).
 
@@ -32,6 +36,6 @@ question asked with it on would be treated as personal scope.
 
 | Folder                                                               | What it is for                                                     |
 | -------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| [`zimbabwe-law-and-tax/`](./zimbabwe-law-and-tax/SKILL.md)           | Cite Zimbabwean law, tax and policy from the sources in the prompt |
+| [`zimbabwe-law-and-tax/`](./zimbabwe-law-and-tax/SKILL.md)           | Cite Zimbabwean law, tax and policy from official sources           |
 | [`shona-ndebele-drafting/`](./shona-ndebele-drafting/SKILL.md)       | Draft and translate in Shona, Ndebele and Zimbabwean English       |
 | [`shamwari-api-and-opencode/`](./shamwari-api-and-opencode/SKILL.md) | Call the Shamwari API and understand Factory / OpenCode setup      |

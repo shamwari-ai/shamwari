@@ -331,19 +331,13 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
 
   // ---- skills on in this chat (chat/skills.ts; the Skills tab is chat/skills-ui.ts, loaded with the Plugins section) ----
   let skillsUi: { refresh(): void } | null = null;
-  /** The quiet line above the question box: which skills are on here, and what a personal one means for the answer. */
-  /** The mode chip in the prompt box says what kind of question this chat asks; it never chooses one (see GENERAL). */
   let personalOn = false;
-  const syncMode = () => {
-    const s = strings();
-    const mode = offlineMode ? 'offline' : personalOn ? 'personal' : 'general';
-    document.documentElement.dataset.mode = mode;
-    $('#mode-text').textContent = mode === 'offline' ? s.offlineMode : mode === 'personal' ? s.skillPersonal : s.skillGeneral;
-    $('#selected-model').textContent = thread.model?.label ?? s.modelAutomatic;
-    // The personal-scope path never invokes a hosted model.
-    for (const id of ['#choose-model', '#plus-model']) $<HTMLButtonElement>(id).disabled = personalOn;
-
+  const SKILLS_WAIT_MS = 1500;
+  const syncModel = () => {
+    $('#selected-model').textContent = thread.model?.label ?? strings().modelAutomatic;
+    $<HTMLButtonElement>('#choose-model').disabled = personalOn; // the personal-scope path never invokes a hosted model
   };
+  /** The chip at the top of the box: the skills picked with "/" in this chat, and what a personal one means for the answer. */
   const syncSkills = () => {
     skillsUi?.refresh();
     const note = $('#skills-note');
@@ -352,19 +346,19 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     if (!ids.length) {
       note.hidden = true;
       personalOn = false;
-      syncMode();
+      syncModel();
       return;
     }
     void import('./skills')
-      .then((k) => k.skillsForAsk(store, ids))
-      .catch(() => ({ skills: [] as string[], ownInformation: true }))
+      .then(async (k) => ({ ...(await k.skillsForAsk(store, ids)), names: await k.titlesFor(store, ids) }))
+      .catch(() => ({ skills: [] as string[], ownInformation: true, names: [] as string[] }))
       .then((on) => {
         if (th !== thread) return; // another chat is open now
         const s = strings();
         note.hidden = !on.ownInformation && !on.skills.length;
         personalOn = on.ownInformation;
-        syncMode();
-        $('#skills-note-text').textContent = on.ownInformation ? s.skillsOnPersonal : s.skillsOn.replace('{n}', String(on.skills.length));
+        syncModel();
+        $('#skills-note-text').textContent = on.ownInformation ? s.skillsOnPersonal : s.skillsUsed.replace('{names}', on.names.join(', '));
       });
   };
   const setSkillsOn = async (ids: string[]) => {
@@ -1356,13 +1350,27 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     try {
       void loadMarkdown();
       const m: StoredMessage = { id: newId(), role: 'user', text: clean, at: Date.now(), scope: GENERAL, status: 'sent' };
-      // The skills on in this chat go with the question, and with every retry of it. A personal one makes it personal scope;
-      // if the skills cannot be read it is personal too (chat/skills.ts: it fails closed).
-      if (thread.skills?.length) {
-        const ids = thread.skills;
-        const on = await import('./skills').then((k) => k.skillsForAsk(store, ids)).catch(() => ({ skills: [] as string[], ownInformation: true }));
-        if (on.skills.length && !on.ownInformation) m.skills = on.skills;
-        if (on.ownInformation) m.ownInformation = true;
+      // The box is free at once: what is typed while the skills are chosen is the next question.
+      input.value = '';
+      autosize();
+      // The skills picked with "/" go with the question, and with every retry of it, and Shamwari adds its own that fit. A
+      // personal one makes it personal scope; if the picked ones cannot be read it is personal too (chat/skills.ts: it fails closed).
+      const picked = thread.skills ?? [];
+      const asked = [clean, ...thread.messages.filter((x) => x.role === 'user' && !x.ownInformation).map((x) => x.text).reverse()];
+      // On a slow first visit a question with nothing picked does not wait for the skills to load.
+      const slowly = picked.length ? [] : [new Promise<never>((_ok, no) => setTimeout(no, SKILLS_WAIT_MS))];
+      const kit = Promise.race([import('./skills'), ...slowly]);
+      const on = await kit
+        .then(async (k) => {
+          const of = await k.skillsForAsk(store, picked);
+          const skills = of.ownInformation ? [] : [...new Set([...of.skills, ...k.fitting(asked)])].slice(0, k.SKILLS_ON_MAX);
+          return { ...of, skills, names: await k.titlesFor(store, skills) };
+        })
+        .catch(() => ({ skills: [] as string[], ownInformation: picked.length > 0, names: [] as string[] }));
+      if (on.ownInformation) m.ownInformation = true;
+      else if (on.skills.length) {
+        m.skills = on.skills;
+        m.skillNames = on.names;
       }
       if (!m.ownInformation && thread.model) m.model = thread.model.id;
       // Files and voice notes are written to this device with the question and go no further: only `clean` is ever sent.
@@ -1380,8 +1388,6 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       if (!thread.messages.length) thread.title = titleOf(clean);
       thread.messages.push(m);
       syncEmpty();
-      input.value = '';
-      autosize();
       if (offlineMode) {
         // Offline mode: written to this device and kept there. Not queued, not retried, never sent unless the person
         // turns the mode off and chooses "Send now".
@@ -1548,7 +1554,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       e.preventDefault();
       button.removeEventListener('click', loadThenRepeat, true);
       const { initAttach } = await import('./attach');
-      attachImpl ??= initAttach(document, { strings, say: (text) => ($('#toast').textContent = text), newId });
+      attachImpl ??= initAttach(document, { strings, say: (text) => ($('#toast').textContent = text), newId, pick: () => void loadCommands().then((c) => c.startSlash(commandHost)) });
       button.click(); // the tap that loaded it is now handled by it
     };
     button.addEventListener('click', loadThenRepeat, true);
@@ -1558,7 +1564,6 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     if (personalOn || !auth.signedIn()) return;
     const held = thread;
     const started = epoch;
-    $('#plus-menu').hidePopover();
     try {
       if (held !== thread || started !== epoch || !auth.signedIn()) return;
       await chooseModel({
@@ -1567,7 +1572,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
           if (held !== thread || started !== epoch || !auth.signedIn()) return;
           if (selection) held.model = selection;
           else delete held.model;
-          syncMode();
+          syncModel();
           if (held.messages.length) void save(held);
         },
       });
@@ -1575,7 +1580,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       $('#toast').textContent = strings().modelUnavailable;
     }
   };
-  for (const id of ['#choose-model', '#plus-model']) $(id).addEventListener('click', () => void openModelPicker());
+  $('#choose-model').addEventListener('click', () => void openModelPicker());
   const autosize = () => {
     setBusy('draft', input.value.trim() !== ''); // text in the question box is not reloaded away by a release
     form.toggleAttribute('data-draft', input.value.length > 0);
@@ -1817,7 +1822,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   });
 
   // The X on a status chip hides that chip until its state changes again (going offline once more shows it again).
-  document.querySelectorAll<HTMLButtonElement>('.chip-x').forEach((b) => b.addEventListener('click', () => (b.closest<HTMLElement>('.status-chip')!.hidden = true)));
+  document.querySelectorAll<HTMLButtonElement>('.chip-x:not(#skills-off)').forEach((b) => b.addEventListener('click', () => (b.closest<HTMLElement>('.status-chip')!.hidden = true)));
 
   const online = () => {
     $('#offline').hidden = navigator.onLine;
@@ -1839,7 +1844,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     $('#offline-mode-note').hidden = !offlineMode;
     $('#offline-badge').hidden = !offlineMode; // the top bar says so only while it is on
     document.documentElement.toggleAttribute('data-offline-mode', offlineMode);
-    syncMode();
+    syncModel();
     syncPages();
   };
   function toggleOfflineMode() {
@@ -1887,7 +1892,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     }
   });
 
-  // ---- the command menu (chat/commands.ts, loaded on first use): Ctrl/Cmd+K, the top bar's button, the mode chip and "/" ----
+  // ---- the command menu (chat/commands.ts, loaded on first use): Ctrl/Cmd+K, the top bar's button, and "/" for skills ----
   const commandHost = {
     strings,
     thread: () => thread,
@@ -1913,7 +1918,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   };
   let commands: typeof import('./commands') | null = null;
   const loadCommands = async () => (commands ??= await import('./commands'));
-  const palette = (only?: 'skills') => void loadCommands().then((c) => c.openPalette(commandHost, only));
+  const palette = () => void loadCommands().then((c) => c.openPalette(commandHost));
   document.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k' && document.documentElement.dataset.view === 'app') {
       e.preventDefault();
@@ -1921,11 +1926,16 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     }
   });
   $('#open-palette').addEventListener('click', () => palette());
-  $('#mode-chip').addEventListener('click', () => palette('skills'));
+  $('#skills-off').addEventListener('click', () => {
+    void setSkillsOn([]);
+    input.focus();
+  });
   if (/Mac|iPhone|iPad/.test(navigator.platform)) $('#open-palette .kbd').textContent = '⌘K';
   input.addEventListener('input', () => {
-    if (input.value.startsWith('/') || commands) void loadCommands().then((c) => c.onSlashInput(commandHost));
+    if (input.value.includes('/') || commands) void loadCommands().then((c) => c.onSlashInput(commandHost));
   });
+  // Ready before the question is sent, so choosing its skills never holds it up.
+  input.addEventListener('focus', () => void import('./skills').catch(() => undefined), { once: true });
 
   // ---- go ------------------------------------------------------------------
   syncOfflineMode();

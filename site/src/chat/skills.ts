@@ -1,6 +1,9 @@
 /**
- * Which skills a question carries, and what its request sends for them. Loaded only when a chat has a skill on, so the
+ * Which skills a question carries, and what its request sends for them. Loaded when a question is being written, so the
  * chat's first load does not carry it (or the SKILL.md reader).
+ *
+ * Shamwari picks from its own skills by itself, from the question (`fitting`). A person's own skill, imported or written, is
+ * only ever used when they pick it with "/": a personal one changes how the question is answered, so it is never a guess.
  *
  * RULE 1 (AGENTS.md). A personal-scope skill never leaves this device. A question asked while one is on is marked
  * `ownInformation`, and its request says `own_information: true` and carries no skill at all: the gateway then treats
@@ -8,6 +11,7 @@
  * no edge embedding, no completion, only the cited Ground passage. Only platform-scope skills are ever sent.
  */
 import { parseSkillMd } from './skill';
+import { fits, isFollowUp } from './skill-fit';
 import type { SkillRecord, Store } from './store';
 import type { ChatRequest } from './types';
 import zimbabweLawAndTax from '../../../skills/zimbabwe-law-and-tax/SKILL.md?raw';
@@ -36,13 +40,41 @@ export const PLATFORM_SKILLS: readonly SkillRecord[] = [
   published('platform:shamwari-api-and-opencode', shamwariApiAndOpencode),
 ];
 
-/** Every skill this person can turn on: Shamwari's, then their own. */
+/** A skill as people read it: Shamwari's have a title, a person's own keep the name they gave it. */
+export function titleOf(k: SkillRecord): string {
+  const p = parseSkillMd(k.skillMd);
+  return p.ok ? (p.skill.metadata?.title ?? p.skill.name) : (p.partial?.name ?? k.id);
+}
+
+/**
+ * Shamwari's own skills that fit a question. `questions` is this one, then the ones before it, newest first: a short follow-up
+ * that fits none ("and for 2025?") is read as part of the question before it. Nothing here reads a person's own skills, and
+ * nothing leaves the device.
+ */
+export function fitting(questions: readonly string[]): string[] {
+  for (const q of questions) {
+    const own = PLATFORM_SKILLS.filter((k) => {
+      const p = parseSkillMd(k.skillMd);
+      return p.ok && fits(q, p.skill.metadata?.when);
+    });
+    if (own.length || !isFollowUp(q)) return own.map((k) => k.id);
+  }
+  return [];
+}
+
+/** Every skill this person can pick: Shamwari's, then their own. */
 export async function allSkills(store: Pick<Store, 'skills'>): Promise<SkillRecord[]> {
   return [...PLATFORM_SKILLS, ...(await store.skills())];
 }
 
+/** The names a question shows for the skills it carries. */
+export async function titlesFor(store: Pick<Store, 'skills'>, ids: readonly string[]): Promise<string[]> {
+  const all = await allSkills(store).catch(() => [...PLATFORM_SKILLS]);
+  return ids.flatMap((id) => all.filter((k) => k.id === id).map(titleOf));
+}
+
 /**
- * What a question asked now carries, from the skills on in its chat. A skill deleted since is simply not on. If the
+ * What a question asked now carries, from the skills picked in its chat. A skill deleted since is simply not on. If the
  * skills cannot be read at all, the question is treated as personal: it fails closed, never open.
  */
 export async function skillsForAsk(store: Pick<Store, 'skills'>, ids: readonly string[]): Promise<{ skills: string[]; ownInformation: boolean }> {

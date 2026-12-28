@@ -4,7 +4,9 @@ description: "Explain how to call the Shamwari API and how Shamwari Factory runs
 license: Apache-2.0
 metadata:
   author: shamwari
-  version: "1.0"
+  version: "1.1"
+  title: "Shamwari API and OpenCode"
+  when: "shamwari api, api.shamwari.ai, api key*, the api, chat completions, opencode, shamwari factory"
 ---
 
 # Shamwari API and OpenCode setup
