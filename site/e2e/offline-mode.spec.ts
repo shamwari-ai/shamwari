@@ -44,7 +44,10 @@ test('the switch is in Settings, a real switch with the floor size and a visible
   const bar = (await page.locator('[data-slot="app-topbar"]').boundingBox())!;
   const bb = (await badge.boundingBox())!;
   expect(bb.height).toBeGreaterThanOrEqual(45);
-  expect(bb.x + bb.width, 'inside the screen with a 14px edge').toBeLessThanOrEqual(page.viewportSize()!.width - 14);
+  await expect.poll(async () => {
+    const box = (await badge.boundingBox())!;
+    return box.x + box.width;
+  }, { message: 'inside the screen with a 14px edge after the drawer closes' }).toBeLessThanOrEqual(page.viewportSize()!.width - 14);
   expect(bb.y).toBeGreaterThanOrEqual(bar.y);
   // The badge opens Settings, where the switch is.
   await badge.click();

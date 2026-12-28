@@ -52,7 +52,7 @@ for (const scheme of ['light', 'dark'] as const) {
       expect(projects.bg, 'no fill at rest').toBe('rgba(0, 0, 0, 0)');
       expect(projects.border, 'no border at rest').toBe(0);
       expect(projects.shadow).toBe('none');
-      expect(projects.size, 'a 14px label').toBe(14);
+      expect(projects.size, 'the Mzizi body label is 15px').toBe(15);
       expect(projects.weight, 'regular weight at rest').toBeLessThanOrEqual(400);
       const chat = page.locator('button.side-row[data-section="chat"]');
       await expect(chat).toHaveAttribute('aria-current', 'page');
@@ -75,7 +75,7 @@ for (const scheme of ['light', 'dark'] as const) {
 }
 
 // ---- the geometry guard: widths a desktop browser really has, light and dark ------------------------------------------------
-// No label wraps (a word is never broken, a chip stays on one line), nothing scrolls sideways, the sidebar is a fixed column wide
+// No label wraps (a word is never broken, a chip stays on one line), nothing scrolls sideways, the sidebar is a quarter-width column wide
 // enough for its labels, the top bar's actions say what they are, and nothing is a marketing pill. At 1000px the drawer is a
 // popover (below 64rem) and keeps the touch size; from 1024px it is a column of 32px rows.
 
@@ -114,8 +114,7 @@ for (const width of [1000, 1280, 1440]) {
 
       if (!popover) {
         const w = await page.locator('[data-slot="app-sidebar"]').evaluate((el) => el.getBoundingClientRect().width);
-        expect(w, 'a slim sidebar column of about 280px').toBeGreaterThanOrEqual(272);
-        expect(w).toBeLessThanOrEqual(288);
+        expect(w, 'the sidebar occupies one quarter of the viewport').toBeCloseTo(width * 0.25, 0);
       }
       // The sidebar's own labels fit their rows without being cut (no horizontal overflow inside the drawer).
       expect(await page.locator('.chats').evaluate((el) => el.scrollWidth <= el.clientWidth + 1), 'the drawer does not scroll sideways').toBe(true);

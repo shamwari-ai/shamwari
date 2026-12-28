@@ -32,8 +32,8 @@ test('each section opens its own list, aria-current follows, and the other lists
   await makeProject(page, 'Harvest'); // opens Projects
   await expect(page.locator('[data-panel="projects"]')).toBeVisible();
   await expect(page.locator('[data-panel="chat"]')).toHaveJSProperty('hidden', false);
-  await expect(nav(page).getByRole('button', { name: 'Projects' })).toHaveAttribute('aria-current', 'page');
-  await expect(nav(page).getByRole('button', { name: 'Chat' })).not.toHaveAttribute('aria-current', 'page');
+  await expect(nav(page).locator('[data-section="projects"]')).toHaveAttribute('aria-current', 'page');
+  await expect(nav(page).locator('[data-section="chat"]')).not.toHaveAttribute('aria-current', 'page');
   await expect(page.locator('#chat-sidebar :is(#projects, #artifacts)')).toHaveCount(0);
   await expect(page).toHaveURL(/#projects$/);
   await expect(page.getByText('Harvest (0)')).toBeVisible(); // the existing projects, reused
@@ -95,13 +95,69 @@ test('the rows meet the 49px floor and are keyboard reachable in order', async (
   await openChats(page);
   for (const name of ['Chat', 'Projects', 'Artifacts', 'Plugins']) {
     const b = nav(page).getByRole('button', { name });
-    expect((await b.boundingBox())!.height, name).toBeGreaterThanOrEqual(45);
+    expect(await b.evaluate((el) => (el as HTMLElement).offsetHeight), name).toBeGreaterThanOrEqual(45);
   }
   await nav(page).getByRole('button', { name: 'Chat' }).focus();
   await page.keyboard.press('Tab');
   await expect(nav(page).getByRole('button', { name: 'Projects' })).toBeFocused();
   await page.keyboard.press('Tab'); // Factory is skipped
   await expect(nav(page).getByRole('button', { name: 'Artifacts' })).toBeFocused();
+});
+
+test('mobile drawer reveals 60% behind the page, with distinct open and close controls and Mzizi icons', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'light' });
+  await openChat(page);
+  const opener = page.locator('.menu-btn');
+  const closer = page.locator('.side-close');
+  const main = page.locator('[data-slot="app-main"]');
+  const drawer = page.locator('#chat-sidebar');
+  await expect(opener.locator('svg')).toHaveAttribute('data-icon', 'panel-left');
+  await expect(closer).not.toBeVisible();
+  expect((await opener.boundingBox())!.y).toBeLessThan(100);
+  await openChats(page);
+  await expect.poll(async () => Math.round((await main.boundingBox())!.x)).toBe(192);
+  expect(Math.round((await drawer.boundingBox())!.width)).toBe(192);
+  await expect(closer.locator('svg')).toHaveAttribute('data-icon', 'close');
+  expect((await closer.boundingBox())!.y).toBeGreaterThan(600);
+  expect((await closer.boundingBox())!.x).toBeLessThan(45);
+  await expect(drawer).toHaveCSS('opacity', '1');
+  expect(await drawer.evaluate(el => getComputedStyle(el).transitionProperty)).toContain('opacity');
+  for (const theme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    const row = nav(page).getByRole('button', { name: 'Projects' });
+    const sizes = await row.evaluate(el => {
+      const icon = el.querySelector('svg')!;
+      return {
+        text: parseFloat(getComputedStyle(el).fontSize),
+        body: parseFloat(getComputedStyle(document.body).fontSize),
+        icon: icon.getBoundingClientRect().width,
+        stroke: getComputedStyle(icon).stroke,
+        color: getComputedStyle(el).color,
+      };
+    });
+    expect(sizes.text).toBe(sizes.body);
+    expect(sizes.text).toBeGreaterThanOrEqual(17);
+    expect(sizes.icon).toBeCloseTo(sizes.text);
+    expect(sizes.stroke).toBe(sizes.color);
+  }
+  expect(await drawer.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await closer.click();
+  await expect.poll(async () => Math.round((await main.boundingBox())!.x)).toBe(0);
+  await expect(closer).not.toBeVisible();
+  await expect(opener).toBeVisible();
+});
+
+test('reduced motion skips the reveal animation', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openChat(page);
+  await openChats(page);
+  const drawer = page.locator('#chat-sidebar');
+  await expect(drawer).toHaveCSS('transition-duration', '0s');
+  expect(Math.round((await drawer.boundingBox())!.width)).toBe(234);
+  await page.locator('.side-close').click();
+  await expect(drawer).not.toBeVisible();
 });
 
 test('a fresh companion session opens directly in Chat without choosing a project', async ({ page }) => {
