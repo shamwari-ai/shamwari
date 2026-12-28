@@ -90,15 +90,21 @@ The frame is plain HTML in the page (since #329; it was Mzizi's `AppShell` with 
 and keeps that component's `data-slot` names). The styles are plain CSS in `src/chat/chat.css`, on
 `src/chat/tokens.css`: only the Mzizi tokens the chat uses, generated from `@bundu/ui` by
 `site/scripts/chat-tokens.mjs` with their values unchanged (`test/app/tokens.test.ts` fails if the
-file and the package disagree). They take every size from the Bundu floor tokens (`--fs-body`, `--fs-caption`, `--target-floor`,
+file and the package disagree). They take every size from the Bundu floor tokens (`--fs-body`, `--fs-body-lg`, `--target-floor`,
 `--inset-floor`, `--gap-floor`, `--leading-floor`), never from numbers of their own. Dark mode
 follows the device. Nothing is inlined into the page, because its content-security policy allows
 scripts and styles only from its own origin.
 
 Where the chat departs from the library, and why:
 
-- **No web fonts.** Mzizi names Noto Sans first; the chat loads no font and falls back to the
-  device's own, because the shell has to paint on 2G.
+- **Fonts arrive after the page.** The chat is set in Mzizi's Noto Sans, with Noto Serif for the wordmark and titles,
+  like Mukoko Events, News and Weather. The shell has to paint on 2G, so it paints in the device's own font and
+  `site/src/chat/fonts.ts` fetches both files from this origin after `load` (62 KB, cached for good). With data saving on,
+  or on 2G, nothing is fetched and the device's font stays. JetBrains Mono is not loaded: monospace is only for code,
+  keyboard keys and request ids, and the device's own is used.
+- **Text has roles, not just a floor** (issue #488). `--read` (18 px on touch, 17 px with a mouse) is what is read or
+  typed, `--ui` (17 / 16 px) names a control, `--meta` (15 px) says something about another thing. The floor's 14 px is
+  a minimum, so no role uses it.
 - **Settings is a native `<dialog>` opened from the account row, not Mzizi's `AccountMenu`.** The
   component names a signed-in person (their initials and name); this chat has none to show until
   Mukoko sign-in is on. Switch to `AccountMenu` then. The dialog is modal (focus held, Esc closes,
@@ -120,7 +126,7 @@ account menu open and the drawer open. A control that falls under it fails the b
 | First-load JS, gzipped         | 100 KB                | 19.7 KB                      | `site/check.mjs` |
 | Chat CSS, gzipped              | 30 KB                 | 6.0 KB                       | `site/check.mjs` |
 | Whole first load (HTML+CSS+JS) | 50 KB (R2 design)     | 31.3 KB                      | `site/check.mjs` |
-| Web fonts                      | none, system stack    | none                         | `site/check.mjs` |
+| Fonts, after load              | 70 KB                 | 62 KB                        | `site/check.mjs` |
 | Hit regions and text sizes     | the Bundu floor       | all at or above the floor    | e2e test         |
 | Accessibility                  | axe wcag2a/aa/21/22aa | 0 violations, light and dark | e2e test         |
 

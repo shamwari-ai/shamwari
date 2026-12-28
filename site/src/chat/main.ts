@@ -4,6 +4,7 @@ import { authModeOf } from './auth-mode';
 import { isBusy, whenIdle } from './busy';
 import { checkForUpdate, reloadOnTakeover, startUpdateChecks } from './update-reload';
 import { applyTheme, savedTheme } from './theme';
+import { startFonts } from './fonts';
 
 // A theme chosen in the command menu, before anything is drawn.
 applyTheme(savedTheme());
@@ -35,6 +36,9 @@ const authMode = authModeOf(document.querySelector<HTMLMetaElement>('meta[name="
 if (apiBase) {
   void startApp({ apiBase, authMode });
 }
+// The family's typefaces, after the page has painted in the device's own font.
+if (document.readyState === 'complete') void startFonts();
+else addEventListener('load', () => void startFonts(), { once: true });
 
 // Offline shell. Registered after load so it never competes with the first paint,
 // and scoped to /chat/ so the marketing pages are never served from it.

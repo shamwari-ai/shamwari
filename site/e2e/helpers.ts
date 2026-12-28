@@ -16,9 +16,10 @@ export async function openChat(page: Page, key: string | null = OK_KEY, opts: { 
   if (key) await page.addInitScript((k) => localStorage.setItem('shamwari.devkey', k), key);
   await page.goto('/chat/');
   await page.waitForSelector('html[data-ready="true"]');
-  if (opts.settle === false) return;
+  // The typefaces change over once, just after load (src/chat/fonts.ts): measure the page after that, not during it.
+  if (opts.settle === false) return void (await page.waitForSelector('html[data-fonts]'));
   await page.waitForFunction(() => !!navigator.serviceWorker?.controller);
-  await page.waitForSelector('html[data-ready="true"]');
+  await page.waitForSelector('html[data-ready="true"][data-fonts]');
 }
 
 export async function ask(page: Page, text: string) {
