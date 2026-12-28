@@ -80,7 +80,11 @@
   "triggers": { "crons": ["0 6 * * 1"] },
 
   "services": [
-    { "binding": "SERVERS_API", "service": "nyuchi-servers-api-edge" },
+    {
+      "binding": "SERVERS_API",
+      "service": "nyuchi-servers-api-edge",
+      "props": { "caller": "shamwari-gateway" },
+    },
   ],
 
   "queues": {

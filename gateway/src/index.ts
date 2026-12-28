@@ -47,7 +47,8 @@ import type { AppliedSkill } from './skills';
 import { fromError, InferenceFailed, publicReasons } from './failure';
 import { boundMessages, MAX_MESSAGE_CHARS } from './limits';
 import { recordResponse } from './metrics';
-import { countUsage, estimateTokens, exceeded, hasAllowance, readUsage, retryAfterSeconds } from './allowance';
+import { countUsage, estimateTokens, exceeded, hasAllowance, readUsage, retryAfterSeconds, type Usage } from './allowance';
+import { RECHECK_MS } from './plan';
 
 export { PersonUsage } from './allowance';
 
@@ -113,11 +114,15 @@ async function overQuota(env: Env, auth: AuthContext): Promise<boolean> {
  * window and when it starts again, so the app can tell the person and not only refuse them.
  * Fails open like the cap above: a counter that cannot be read must not stop anyone.
  */
-async function overAllowance(env: Env, auth: AuthContext): Promise<Response | null> {
+async function overAllowance(env: Env, auth: AuthContext, signIn?: string): Promise<Response | null> {
   try {
-    const { plan, windows } = await readUsage(env, auth);
     // Not known is not Free: a paying member must not be stopped at the Free amounts (plan.ts).
-    const over = plan === null ? null : exceeded(windows);
+    const stopped = ({ plan, windows }: Usage) => (plan === null ? null : exceeded(windows));
+    let usage = await readUsage(env, auth, signIn);
+    // They may have just moved to a bigger plan: read it again before saying no.
+    if (stopped(usage)) usage = await readUsage(env, auth, signIn, RECHECK_MS);
+    const { plan } = usage;
+    const over = stopped(usage);
     if (!over) return null;
     return json(
       { error: 'quota_exceeded', tier: auth.tier, plan, window: over.window, resets_at: over.resets_at },
@@ -229,7 +234,7 @@ async function admit(
   if (!authed.ok) return { ok: false, response: authFailure(authed) };
   const auth = authed.auth;
   const quota = async (): Promise<Response | null> => {
-    if (hasAllowance(env, auth)) return overAllowance(env, auth);
+    if (hasAllowance(env, auth)) return overAllowance(env, auth, personSessionToken(req, auth));
     return (await overQuota(env, auth))
       ? json(
           {
@@ -494,7 +499,7 @@ const worker = {
       if (!authed.ok) return authFailure(authed);
       if (!hasAllowance(env, authed.auth)) return json({ error: 'usage_not_available' }, 404);
       try {
-        return json(await readUsage(env, authed.auth), 200, { 'Cache-Control': 'private, no-store' });
+        return json(await readUsage(env, authed.auth, personSessionToken(req, authed.auth), RECHECK_MS), 200, { 'Cache-Control': 'private, no-store' });
       } catch (e) {
         console.error('usage counter failed', String(e));
         return json({ error: 'usage_unavailable' }, 503, { 'Retry-After': '5' });
@@ -721,7 +726,7 @@ const worker = {
       const count = (served: { model: string; cacheHit: boolean }, tokens: number) => {
         if (counted) return;
         counted = true;
-        if (!served.cacheHit) ctx.waitUntil(countUsage(env, auth, served.model, tokens));
+        if (!served.cacheHit) ctx.waitUntil(countUsage(env, auth, served.model, tokens, personSessionToken(req, auth)));
       };
 
       const finishGeneration = (served: typeof result) => {

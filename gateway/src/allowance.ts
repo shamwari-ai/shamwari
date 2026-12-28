@@ -152,9 +152,12 @@ export interface Usage {
   models: { model: string; answers: number; tokens: number }[];
 }
 
-/** Throws when the counter cannot be read: the caller decides what that means. */
-export async function readUsage(env: Env, auth: AuthContext): Promise<Usage> {
-  const [plan, state] = await Promise.all([planOf(auth), call(env, auth)]);
+/**
+ * Throws when the counter cannot be read: the caller decides what that means. `signIn` is the person's own, for
+ * reading their plan; `planAge` asks for a plan read no longer ago than that (plan.ts).
+ */
+export async function readUsage(env: Env, auth: AuthContext, signIn?: string, planAge?: number): Promise<Usage> {
+  const [plan, state] = await Promise.all([planOf(env, auth, signIn, planAge), call(env, auth)]);
   return {
     plan,
     windows: report(state, plan ?? 'free'),
@@ -165,11 +168,17 @@ export async function readUsage(env: Env, auth: AuthContext): Promise<Usage> {
 }
 
 /** Never throws: a count that is lost must not lose the answer with it. */
-export async function countUsage(env: Env, auth: AuthContext, model: string, tokens: number): Promise<void> {
+export async function countUsage(
+  env: Env,
+  auth: AuthContext,
+  model: string,
+  tokens: number,
+  signIn?: string,
+): Promise<void> {
   if (!hasAllowance(env, auth) || !(tokens > 0)) return;
   try {
     const [plan, state] = await Promise.all([
-      planOf(auth),
+      planOf(env, auth, signIn),
       call(env, auth, { method: 'POST', body: JSON.stringify({ model, tokens }) }),
     ]);
     for (const w of justReached(report(state, plan ?? 'free'), tokens)) {

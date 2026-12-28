@@ -2,8 +2,8 @@
 
 What a signed-in person can use, how it is counted, and what they see when it runs out.
 
-> **Counting is on; stopping is not.** A limit stops a person only when their plan is known, and the gateway cannot read
-> plans yet (below). Until then everyone is counted, shown the Free amounts, and answered.
+> **A limit stops a person only when their plan is known.** When it cannot be read, they are counted, shown the Free
+> amounts, and answered.
 
 ## The plans
 
@@ -21,17 +21,21 @@ The owner chose these amounts on 2026-12-28; they live in `gateway/usage-limits.
 A full answer with sources is taken as 4,000 tokens and just under 1 US cent on GLM-5.3. That rests on two measured
 answers, so check it against real use before relying on it. Custom is agreed one by one and has no amounts here yet.
 
-**No plan can be read yet.** The Servers API holds a person's plan (`GET /v1/events/me/plan`) but answers only a caller with an
-internal key beside the person's sign-in, and the gateway holds none. Not known is not Free: treating it so would stop a
-paying Plus or Pro member at the Free amounts. When the Servers API answers for the sign-in alone, `planOf` in
-`gateway/src/plan.ts` is the one place to change, and the limits begin to apply.
+**How the plan is read** (`gateway/src/plan.ts`). The Servers API holds it. The gateway asks over its service binding,
+`GET /v1/events/me/plan`, with the person's own sign-in and no key: the binding's `props` say which Worker is calling, and
+the Servers API checks the sign-in and answers for that person alone. The answer is kept in memory for ten minutes. It is
+read again before anyone is stopped, and for the usage page, so moving to a bigger plan counts within 15 seconds.
+
+Not known is not Free: treating it so would stop a paying Plus or Pro member at the Free amounts. So a plan that cannot be
+read in 1.5 seconds stops nobody, and is asked for again after a minute. The log says `plan not read`. A Custom plan stops
+nobody either, until its amounts are written down.
 
 ### When to raise them
 
 The owner's plan (2026-12-28) is to start here and be more generous once there are enough people and paying members, if
 limits are reached too quickly. To raise an amount, change the number in `gateway/usage-limits.json` and release. To see how
 often each limit is reached, ask the Analytics Engine dataset `shamwari_limits`. It holds a plan and a window, nothing about
-who, and it counts while limits are not yet enforced (plan `unknown`, measured against the Free amounts):
+who, and it also counts people whose plan could not be read (plan `unknown`, measured against the Free amounts):
 
 ```sql
 SELECT blob1 AS plan, blob2 AS window, SUM(_sample_interval) AS times
