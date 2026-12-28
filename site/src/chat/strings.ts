@@ -110,6 +110,7 @@ export const en = {
   pinned: 'Pinned',
   projects: 'Projects',
   artifacts: 'Artifacts',
+  tasks: 'Tasks',
   sections: 'Sections',
   navChat: 'Chat',
   navFactory: 'Factory',

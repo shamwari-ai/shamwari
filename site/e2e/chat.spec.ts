@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { backToChat, openPrivacy, openChatMenu, ask, closeChats, makeProject, openAccount, openChat, openChats, openSection, newChat, seedLegacyQuestion } from './helpers';
+import { backToChat, openPrivacy, openChatMenu, ask, closeChats, listRow, makeProject, openAccount, openChat, openChats, openSection, newChat, seedLegacyQuestion } from './helpers';
 
 test('asks a question and renders the answer with its citation card', async ({ page }) => {
   await openChat(page);
@@ -336,13 +336,13 @@ test('the drawer pins a chat, files it in a project, keeps a saved answer, and d
   // A project, made from the drawer, and the open chat filed in it.
   await openChats(page);
   await makeProject(page, 'Know my rights');
-  await expect(page.locator('#project-list summary')).toContainText('Know my rights (0)');
+  await expect(page.locator('#project-chats')).toHaveText('No chats in this project yet.');
   await openSection(page, 'Chat');
   await closeChats(page);
   await openChatMenu(page);
   await page.locator('#chat-project').selectOption({ label: 'Know my rights' });
   await openSection(page, 'Projects');
-  await expect(page.locator('#project-list summary')).toContainText('Know my rights (1)');
+  await expect(listRow(page, 'project-list', 'Know my rights')).toContainText('1 chat');
 
   // Pin the chat: it is listed under Pinned.
   await openSection(page, 'Chat');
@@ -359,7 +359,7 @@ test('the drawer pins a chat, files it in a project, keeps a saved answer, and d
   await page.getByRole('button', { name: 'Save answer' }).click();
   await expect(page.locator('#toast')).toContainText('Saved to Artifacts');
   await openSection(page, 'Artifacts');
-  await page.locator('#artifact-list button').first().click();
+  await page.locator('#artifact-list a').first().click();
   await expect(page.locator('#artifact-view')).toBeVisible();
   await expect(page.locator('#artifact-cites li').first()).toBeVisible();
   await page.getByRole('button', { name: 'Close', exact: true }).click();
@@ -368,13 +368,14 @@ test('the drawer pins a chat, files it in a project, keeps a saved answer, and d
   await page.reload();
   await page.waitForSelector('html[data-ready="true"]');
   await openSection(page, 'Artifacts');
-  await expect(page.locator('#artifact-list button')).toHaveCount(1);
+  await expect(page.locator('#artifact-list a')).toHaveCount(1);
   await openSection(page, 'Projects');
-  await expect(page.locator('#project-list summary')).toContainText('Know my rights');
+  await expect(listRow(page, 'project-list', 'Know my rights')).toBeVisible();
   await page.keyboard.press('Escape');
   await openPrivacy(page, 'delete-history');
   await page.getByRole('button', { name: 'Delete everything' }).click();
   await openSection(page, 'Artifacts');
-  await expect(page.locator('#artifact-list button')).toHaveCount(0);
-  await expect(page.locator('#project-list li')).toHaveCount(0);
+  await expect(page.locator('#artifact-list a')).toHaveCount(0);
+  await openSection(page, 'Projects');
+  await expect(page.locator('#project-list a')).toHaveCount(0);
 });

@@ -1,7 +1,10 @@
 ---
-// The Profile and Settings pages, and a page for each thing they list. This is not a page of its own: it is a piece of the chat
-// page that src/chat/pages.ts fetches when one of them is first opened (and keeps for offline use), so none of it is in the first
-// load. The card, tabs, groups and rows are Mzizi's own (N13 identity), the ones every Mukoko app shows; `t:key` is explained in
+// Every page but the chat itself: Projects, Tasks, Artifacts, Plugins, Profile and Settings, and a page for each thing they list.
+// This is not a page of its own: it is a piece of the chat page that src/chat/pages.ts fetches when one of them is first opened (and
+// keeps for offline use), so none of it is in the first load. They are all made of the same Mzizi parts (the tabs, groups and rows of
+// N13 identity, the ones every Mukoko app shows), so a change to a part reaches every page; do not write a list or a card by hand
+// here (owner, 2026-12-28). What a person has made is drawn by src/chat/work.ts, by copying the rows in the template at the end.
+// `t:key` is explained in
 // Translated.astro. Each `data-page` is one address after the # (docs/chat-app.md). A control appears here only when Shamwari can
 // really do it.
 import ProfileCard from '@bundu/ui/app/ProfileCard.astro';
@@ -9,8 +12,10 @@ import ProfileTabs from '@bundu/ui/app/ProfileTabs.astro';
 import SettingsGroup from '@bundu/ui/app/SettingsGroup.astro';
 import SettingsRow from '@bundu/ui/app/SettingsRow.astro';
 import Icon from '@bundu/ui/Icon.astro';
+import PageHead from '../../../components/PageHead.astro';
 import Translated from '../../../components/Translated.astro';
 import { authModeOf } from '../../../../src/chat/auth-mode';
+import { skillsEnabled } from '../../../../src/chat/features';
 import { LANGUAGES } from '../../../../src/chat/strings';
 
 export const partial = true;
@@ -35,6 +40,16 @@ const from = (title: string, back: { label: string; href: string }, description?
   backHref: back.href,
   backLabel: back.label,
 });
+const showSkills = skillsEnabled(import.meta.env.PUBLIC_CHAT_SKILLS);
+const pluginTabs = [
+  ...(showSkills ? [{ label: 't:skillsTab', href: '#plugins' }] : []),
+  { label: 't:pluginsTab', href: '#plugins/plugins' },
+  { label: 't:mcpTab', href: '#plugins/mcp' },
+];
+/** A page a row opened, whose title is the thing itself (work.ts writes it). */
+const inside = (words: string, href: string, description?: string) => ({ title: '…', description, backHref: href, backLabel: `t:${words}` });
+/** The rows work.ts copies: one for each kind of thing. */
+const rowIcons = { project: 'folder', chat: 'message', artifact: 'files', task: 'list-checks', skill: 'graduation-cap' } as const;
 const [you] = profileTabs;
 const [general, privacy] = settingsTabs;
 const apps = [
@@ -53,6 +68,132 @@ const themes = [
 ---
 
 <Translated>
+  <div data-into="projects">
+    <div data-slot="mzizi-profile-page-layout" data-look="profile">
+      <PageHead id="projects-heading" title="t:projects" line="t:projectsLine"><a class="btn primary" href="#projects/new">t:newProject</a></PageHead>
+      <div data-page="projects">
+        <ProfileTabs tabs={[]}>
+          <label class="page-search"><Icon name="search" /><input type="search" id="projects-search" placeholder="t:searchProjects" aria-label="t:searchProjects" /></label>
+          <SettingsGroup title="t:projects" hideTitle rows><div id="project-list" class="page-rows" /></SettingsGroup>
+        </ProfileTabs>
+      </div>
+      <div data-page="projects/new">
+        <ProfileTabs tabs={[]} section={{ title: 't:newProject', description: 't:newProjectHelp', backHref: '#projects', backLabel: 't:projects' }}>
+          <SettingsGroup title="t:newProject" hideTitle>
+            <form id="project-form" class="page-stack" autocomplete="off">
+              <label for="project-name">t:projectName</label>
+              <input id="project-name" maxlength="60" required />
+              <button type="submit" class="btn primary">t:createProject</button>
+            </form>
+          </SettingsGroup>
+        </ProfileTabs>
+      </div>
+      <div data-page="projects/*">
+        <ProfileTabs tabs={[]} section={inside('projects', '#projects')}>
+          <div class="page-groups">
+            <SettingsGroup title="t:chats" rows><div id="project-chats" class="page-rows" /></SettingsGroup>
+            <button type="button" id="project-chat-new" class="btn primary">t:newChatHere</button>
+            <SettingsGroup title="t:artifacts" rows><div id="project-artifacts" class="page-rows" /></SettingsGroup>
+            <SettingsGroup title="t:manageProject" rows>
+              <SettingsRow label="t:pinned" description="t:pinnedLine" icon="bookmark"><button type="button" id="project-pin" class="btn" aria-pressed="false">t:pinProject</button></SettingsRow>
+              <SettingsRow label="t:deleteProject" description="t:deleteProjectLine" icon="trash" tone="danger"><button type="button" id="project-delete" class="btn danger">t:deleteSkill</button></SettingsRow>
+            </SettingsGroup>
+          </div>
+        </ProfileTabs>
+      </div>
+    </div>
+  </div>
+
+  <div data-into="tasks">
+    <div data-slot="mzizi-profile-page-layout" data-look="profile">
+      <PageHead id="tasks-heading" title="t:tasks" line="t:tasksLine" />
+      <div data-page="tasks">
+        <ProfileTabs tabs={[]}>
+          <SettingsGroup title="t:tasks" hideTitle rows><div id="task-list" class="page-rows" /></SettingsGroup>
+        </ProfileTabs>
+      </div>
+      <div data-page="tasks/*">
+        <ProfileTabs tabs={[]} section={inside('tasks', '#tasks')}>
+          <div class="page-groups">
+            <SettingsGroup title="t:about" hideTitle rows>
+              <SettingsRow label="t:taskStatus"><span id="task-status" /></SettingsRow>
+            </SettingsGroup>
+            <SettingsGroup title="t:artifacts" rows><div id="task-artifacts" class="page-rows" /></SettingsGroup>
+          </div>
+        </ProfileTabs>
+      </div>
+    </div>
+  </div>
+
+  <div data-into="artifacts">
+    <div data-slot="mzizi-profile-page-layout" data-look="profile">
+      <PageHead id="artifacts-heading" title="t:artifacts" line="t:artifactsLine" />
+      <div data-page="artifacts">
+        <ProfileTabs tabs={[]}>
+          <label class="page-search"><Icon name="search" /><input type="search" id="artifact-search" placeholder="t:searchArtifacts" aria-label="t:searchArtifacts" /></label>
+          <SettingsGroup title="t:artifacts" hideTitle rows><div id="artifact-list" class="page-rows" /></SettingsGroup>
+        </ProfileTabs>
+      </div>
+    </div>
+  </div>
+
+  <div data-into="plugins">
+    <div data-slot="mzizi-profile-page-layout" data-look="profile">
+      <PageHead id="plugins-heading" title="t:navPlugins" line="t:pluginsLine" />
+      {
+        showSkills && (
+          <>
+            <div data-page="plugins">
+              <ProfileTabs label="t:navPlugins" tabs={pluginTabs} current="#plugins">
+                <label class="page-search"><Icon name="search" /><input type="search" id="plugins-search" placeholder="t:searchSkills" aria-label="t:searchSkills" /></label>
+                <SettingsGroup title="t:skillsTab" description="t:skillsHow" hideTitle rows><div id="skill-list" class="page-rows" /></SettingsGroup>
+                <div class="page-actions">
+                  <a id="skill-new" class="btn primary" href="#plugins/edit/new">t:newSkill</a>
+                  <button type="button" id="skill-import" class="btn">t:importSkill</button>
+                </div>
+                <p id="skill-file-error" class="small bad" role="alert" hidden></p>
+                <input type="file" id="skill-file" accept=".md,text/markdown,text/plain" hidden />
+              </ProfileTabs>
+            </div>
+            <div data-page="plugins/edit/*">
+              <ProfileTabs label="t:navPlugins" tabs={pluginTabs} current="#plugins" section={inside('skillsTab', '#plugins')}>
+                <SettingsGroup title="t:editSkill" hideTitle><div id="skill-editor" /></SettingsGroup>
+              </ProfileTabs>
+            </div>
+            <div data-page="plugins/skill/*">
+              <ProfileTabs label="t:navPlugins" tabs={pluginTabs} current="#plugins" section={inside('skillsTab', '#plugins', '…')}>
+                <div class="page-groups">
+                  <SettingsGroup title="t:about" hideTitle rows>
+                    <SettingsRow label="t:skillKind"><span id="skill-kind" /></SettingsRow>
+                    <SettingsRow label="t:skillUse"><span id="skill-use" /></SettingsRow>
+                  </SettingsGroup>
+                  <SettingsGroup title="t:skillInstructions"><p id="skill-text" class="page-text" /></SettingsGroup>
+                  <div class="page-actions">
+                    <button type="button" id="skill-export" class="btn">t:exportSkill</button>
+                    <a id="skill-edit" class="btn" href="#plugins/edit/new">t:editSkill</a>
+                    <button type="button" id="skill-delete" class="btn danger">t:deleteSkill</button>
+                  </div>
+                </div>
+              </ProfileTabs>
+            </div>
+          </>
+        )
+      }
+      <div data-page="plugins/plugins">
+        <ProfileTabs label="t:navPlugins" tabs={pluginTabs} current="#plugins/plugins">
+          <SettingsGroup title="t:pluginsTab" hideTitle><p>t:pluginsEmpty</p></SettingsGroup>
+          <p class="note">t:thirdPartyNote</p>
+        </ProfileTabs>
+      </div>
+      <div data-page="plugins/mcp">
+        <ProfileTabs label="t:navPlugins" tabs={pluginTabs} current="#plugins/mcp">
+          <SettingsGroup title="t:mcpTab" hideTitle><p>t:mcpEmpty</p></SettingsGroup>
+          <p class="note">t:thirdPartyNote</p>
+        </ProfileTabs>
+      </div>
+    </div>
+  </div>
+
   <div data-into="profile">
     <div data-slot="mzizi-profile-page-layout" data-look="profile">
       <ProfileCard switchHref="#settings" switchLabel="t:settings" />
@@ -289,4 +430,8 @@ const themes = [
   {/* One signed-in device, copied for each. */}
   <template id="device-phone"><SettingsRow label="-" description="-" icon="smartphone"><button type="button" class="btn">t:signOut</button></SettingsRow></template>
   <template id="device-desktop"><SettingsRow label="-" description="-" icon="monitor"><button type="button" class="btn">t:signOut</button></SettingsRow></template>
+  {/* One project, chat, artifact, task or skill, copied for each (src/chat/work.ts). */}
+  <template id="work-rows">
+    {Object.entries(rowIcons).map(([kind, icon]) => <div data-row={kind}><SettingsRow label="-" description="-" note="-" icon={icon} href="#" /></div>)}
+  </template>
 </Translated>

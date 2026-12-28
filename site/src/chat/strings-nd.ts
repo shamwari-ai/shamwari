@@ -107,6 +107,7 @@ export const nd: Strings = {
   pinned: 'Ezibotshelelweyo',
   projects: 'Amaphrojekthi',
   artifacts: 'Ezigcinweyo',
+  tasks: 'Tasks',
   sections: 'Izigaba',
   navChat: 'Ingxoxo',
   navFactory: 'Factory',

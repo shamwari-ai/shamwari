@@ -1,0 +1,17 @@
+---
+// The top of a page: its name, one line about it, and the one thing to do there. The same on every page but Profile and Settings,
+// which have the person's card. On a page inside it (a project, a skill) only a screen reader still meets the name.
+interface Props {
+  id: string;
+  title: string;
+  line: string;
+}
+const { id, title, line } = Astro.props;
+---
+<header class="page-head">
+  <div>
+    <h1 id={id}>{title}</h1>
+    <p>{line}</p>
+  </div>
+  <slot />
+</header>
