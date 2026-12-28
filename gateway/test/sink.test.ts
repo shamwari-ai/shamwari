@@ -2,6 +2,7 @@
 // documents in its batch, and a transient failure must still retry as before.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { drain } from '../src/sink';
+import { resetServersToken } from '../src/servers-api';
 import type { Env, SinkMessage } from '../src/types';
 
 const env = { CORE_URL: 'https://core.example', SHAMWARI_CORE_TOKEN: 'tok' } as unknown as Env;
@@ -178,5 +179,82 @@ describe('a good batch', () => {
     const headers = init.headers as Record<string, string>;
     expect(Object.keys(headers).sort()).toEqual(['Authorization', 'Content-Type']);
     expect(headers.Authorization).toBe('Bearer tok');
+  });
+});
+
+describe('with a Servers API key', () => {
+  const KEY = 'nyk_a.nys_b';
+  beforeEach(resetServersToken);
+
+  function servers(opts: { sink?: number[]; token?: number; expiresIn?: number } = {}) {
+    const sink = vi.fn(async (_url: string, _init: RequestInit) =>
+      Response.json({ written: {} }, { status: opts.sink?.shift() ?? 200 }),
+    );
+    const token = vi.fn(async (_url: string, _init: RequestInit) =>
+      Response.json(
+        { access_token: `t${token.mock.calls.length}`, expires_in: opts.expiresIn ?? 3600 },
+        { status: opts.token ?? 200 },
+      ),
+    );
+    vi.stubGlobal('fetch', token);
+    const live = {
+      ...env,
+      NYUCHI_API_URL: 'https://api.example',
+      SERVERS_API: { fetch: sink },
+      SERVERS_API_INTERNAL_KEY: KEY,
+    } as unknown as Env;
+    const auth = () =>
+      sink.mock.calls.map(([, i]) => (i.headers as Record<string, string>).Authorization);
+    return { sink, token, live, auth };
+  }
+
+  it('sends the batch over the binding, with the key and a token traded for it', async () => {
+    const s = servers();
+    const b = batch([doc('r1'), doc('r2')]);
+    await drain(b.batch, s.live);
+    expect(b.acked).toHaveLength(2);
+
+    const [tokenUrl, tokenInit] = s.token.mock.calls[0]!;
+    expect(tokenUrl).toBe('https://api.example/v1/auth/token');
+    expect(Object.fromEntries(tokenInit.body as URLSearchParams)).toEqual({
+      grant_type: 'client_credentials',
+      client_id: 'nyk_a',
+      client_secret: 'nys_b',
+      scope: 'servers:shamwari',
+    });
+
+    const [url, init] = s.sink.mock.calls[0]!;
+    expect(new URL(url).pathname).toBe('/v1/shamwari/sink');
+    expect(init.headers).toMatchObject({ Authorization: 'Bearer t1', 'x-nyuchi-internal-key': KEY });
+    const sent = JSON.parse(String(init.body)) as { database: string; collections: Doc };
+    expect(sent.database).toBe('shamwari');
+    expect(sent.collections.conversations).toHaveLength(2);
+  });
+
+  it('keeps the token until it is about to expire, and replaces a refused one', async () => {
+    const s = servers({ sink: [200, 200, 401, 200] });
+    await drain(batch([doc('r1')]).batch, s.live);
+    await drain(batch([doc('r2')]).batch, s.live);
+    const refused = batch([doc('r3')]);
+    await expect(drain(refused.batch, s.live)).rejects.toThrow('sink 401');
+    expect(refused.acked).toEqual([]);
+    await drain(batch([doc('r3')]).batch, s.live);
+    expect(s.auth()).toEqual(['Bearer t1', 'Bearer t1', 'Bearer t1', 'Bearer t2']);
+
+    resetServersToken();
+    const short = servers({ expiresIn: 30 });
+    await drain(batch([doc('r1')]).batch, short.live);
+    await drain(batch([doc('r2')]).batch, short.live);
+    expect(short.token).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the batch for a retry when no token can be had, and never names the key', async () => {
+    const s = servers({ token: 401 });
+    const b = batch([doc('r1')]);
+    const failed = await drain(b.batch, s.live).catch((e: unknown) => String(e));
+    expect(failed).toContain('servers api token 401');
+    expect(failed).not.toContain('nys_');
+    expect(b.acked).toEqual([]);
+    expect(s.sink).not.toHaveBeenCalled();
   });
 });

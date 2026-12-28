@@ -2,6 +2,7 @@ import { developerKey } from './auth';
 import type { Attach } from './attach';
 import { mukokoAuth } from './auth-mukoko';
 import { createClient } from './client';
+import { createSignals, type Rating, type Reason } from './signals';
 import { chooseModel } from './model-picker';
 import { readStoredUser, rememberUser, subjectOf, userKeyOf } from './user';
 import { applyStrings, currentLanguage, hasSavedLanguage, saveLanguage } from './i18n';
@@ -268,10 +269,40 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     },
   };
 
+  // Counts only, and only from the signed-in web chat (chat/signals.ts). Offline mode sends nothing, these included.
+  const signals = createSignals({
+    allowed: () => auth.kind === 'mukoko' && auth.signedIn() && navigator.onLine && !offlineMode,
+    who: () => store.key,
+  });
+  /** An answer is rated only where the rating can be counted: never a button that does nothing. */
+  const rateActionsFor = (m: StoredMessage, th: Thread) => {
+    if (auth.kind !== 'mukoko') return undefined;
+    const keep = (rating: StoredMessage['rating']) => {
+      if (rating) m.rating = rating;
+      else delete m.rating;
+      void store.put(th).catch(() => undefined); // not save(): a rating is not a new message and must not reorder the chats
+    };
+    return {
+      vote(v: Rating | undefined) {
+        const was = m.rating;
+        keep(v && { vote: v });
+        if (was?.reason) signals.reason(m, was.reason, true, lang);
+        if (was) signals.rating(m, was.vote, true, lang);
+        if (v) signals.rating(m, v, false, lang);
+      },
+      reason(r: Reason | undefined) {
+        const was = m.rating?.reason;
+        keep({ vote: 'down', ...(r ? { reason: r } : {}) });
+        if (was) signals.reason(m, was, true, lang);
+        if (r) signals.reason(m, r, false, lang);
+      },
+    };
+  };
+
   const mount = (m: StoredMessage) => {
     const s = strings();
     if (m.role === 'assistant' && m.answer) {
-      place(m.id, renderAnswer(m, m.answer, s, lang, () => void saveAnswer(m)));
+      place(m.id, renderAnswer(m, m.answer, s, lang, () => void saveAnswer(m), rateActionsFor(m, thread)));
       return;
     }
     const existing = nodes.get(m.id);
@@ -1165,6 +1196,9 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
         return;
       }
 
+      if (res.ok) void signals.answered();
+      else signals.failed(m.id, res.error.kind);
+
       if (res.ok) {
         const reply: StoredMessage = {
           id: newId(),
@@ -1183,7 +1217,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
         delete m.why;
         if (shown()) {
           mount(m);
-          place(reply.id, renderAnswer(reply, res.value, strings(), lang, () => void saveAnswer(reply)), m.id);
+          place(reply.id, renderAnswer(reply, res.value, strings(), lang, () => void saveAnswer(reply), rateActionsFor(reply, th)), m.id);
           updateUnread();
           if (follow) {
             readIntent = false;
@@ -1793,7 +1827,9 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   });
   addEventListener('offline', online);
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && navigator.onLine) void flush();
+    if (document.visibilityState !== 'visible' || !navigator.onLine) return;
+    void signals.opened(); // an installed app can stay open for days: a new day is a new visit
+    void flush();
   });
 
   // ---- offline mode ---------------------------------------------------------------------------------------
@@ -1906,6 +1942,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   document.documentElement.dataset.ready = 'true';
   const afterAuth = () => {
     document.documentElement.dataset.authReady = 'true';
+    void signals.opened();
     if (navigator.onLine && !offlineMode && hasQueued([thread, ...saved])) void flush();
   };
   if (auth.kind === 'mukoko') {

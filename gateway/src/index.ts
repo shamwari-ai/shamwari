@@ -557,7 +557,15 @@ const worker = {
       const lastUser = [...messages].reverse().find((m) => m.role === 'user');
       const language = lastUser ? detectLanguage(lastUser.content) : null;
 
-      const g = await ground(env, messages, auth.ownerEntityId, decision, language, personSessionToken(req, auth));
+      const g = await ground(
+        env,
+        messages,
+        auth.ownerEntityId,
+        decision,
+        language,
+        personSessionToken(req, auth),
+        body.mode === 'extractive',
+      );
       const rung = { auth, decision, g, language, requestId, started, reach };
       if (body.mode === 'extractive') {
         // "Ground could not be asked" is not "Ground has nothing": only the

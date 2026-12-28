@@ -1113,6 +1113,25 @@ main:focus,
     opacity: 1;
   }
 }
+/* Did this help? Two words, and one row of reasons after "Not helpful". The pressed one is filled and underlined, not colour alone. */
+.rating,
+.rate-reasons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap-floor);
+}
+.rate-reasons {
+  flex-basis: 100%;
+  font-size: var(--fs-small);
+}
+.rate-reasons[hidden] {
+  display: none;
+}
+.btn.rate[aria-pressed='true'] {
+  background: var(--fill);
+  text-decoration: underline;
+}
 /* Sources, as parts: one compact line each (a chevron, Source, the section, Open source), the detail one tap away. */
 .sources {
   display: flex;
