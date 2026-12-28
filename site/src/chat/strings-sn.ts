@@ -264,6 +264,7 @@ export const sn: Strings = {
     unavailable: 'Shamwari ine dambudziko parizvino. Mubvunzo wenyu hauna kurasika; edzai zvakare kanguva.',
     busy: 'Shamwari ichiri kupindura mubvunzo uyu. Mirai kanguva.',
     offline: 'Mhinduro haina kusvika. Tarisai network yenyu mudzokorore.',
+    model_unavailable: 'Modhi yamakasarudza haichawanikwi. Sarudzai imwe modhi kana Automatic, mozoedza zvakare.',
     bad_request: 'Shamwari haina kukwanisa kuverenga mubvunzo uyu. Edzai kuutaura nenzira yakasiyana.',
     unknown: 'Pane chakaipa. Edzai zvakare.',
   },

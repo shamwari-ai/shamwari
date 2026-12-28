@@ -264,6 +264,7 @@ export const nd: Strings = {
     unavailable: 'UShamwari unenkinga khathesi. Umbuzo wakho awulahlekanga; zama futhi emumva kwesikhatshana.',
     busy: 'UShamwari usaphendula lo mbuzo. Linda isikhatshana.',
     offline: 'Impendulo ayifikanga. Hlola i-network yakho uzame futhi.',
+    model_unavailable: 'Imodeli oyikhethileyo kayisatholakali. Khetha enye imodeli kumbe i-Automatic, ubusuzama futhi.',
     bad_request: 'UShamwari akakwazanga ukufunda lo mbuzo. Zama ukuwubuza ngenye indlela.',
     unknown: 'Kukhona okungasebenzanga kuhle. Zama futhi.',
   },

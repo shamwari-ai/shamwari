@@ -88,7 +88,17 @@ export function parseUpstreamDelta(data: string): UpstreamDelta | 'done' | null 
   try {
     const j = JSON.parse(data) as Record<string, unknown>;
     if (typeof j.response === 'string') {
-      return { text: j.response, finishReason: typeof j.finish_reason === 'string' ? j.finish_reason : null };
+      // Workers AI ends a direct stream with an empty one of these that holds the totals. The chunks before it count
+      // piece by piece and finish on zero, so without this the answer would look unmeasured.
+      const u = j.usage && typeof j.usage === 'object' ? (j.usage as Record<string, unknown>) : null;
+      const cached = cachedTokensOf(u);
+      return {
+        text: j.response,
+        finishReason: typeof j.finish_reason === 'string' ? j.finish_reason : null,
+        ...(typeof u?.prompt_tokens === 'number' ? { inputTokens: u.prompt_tokens } : {}),
+        ...(typeof u?.completion_tokens === 'number' ? { outputTokens: u.completion_tokens } : {}),
+        ...(cached ? { cachedTokens: cached } : {}),
+      };
     }
     const choice = Array.isArray(j.choices) ? (j.choices[0] as Record<string, unknown> | undefined) : undefined;
     const delta =

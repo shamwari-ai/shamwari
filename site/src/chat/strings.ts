@@ -264,6 +264,7 @@ export const en = {
     unavailable: 'Shamwari is having trouble right now. Your question was not lost; try again in a moment.',
     busy: 'Shamwari is still answering this question. Please wait a moment.',
     offline: 'The answer did not arrive. Check your connection and try again.',
+    model_unavailable: 'The model chosen for this chat is no longer available. Choose another model or Automatic, then try again.',
     bad_request: 'Shamwari could not read that question. Try rewording it.',
     unknown: 'Something went wrong. Please try again.',
   },
