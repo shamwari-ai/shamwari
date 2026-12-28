@@ -13,6 +13,7 @@ test('a used-up limit says which one, when it starts again, and keeps the questi
   await expect(err).toContainText(/It starts again: .*4.*00:00/);
   await expect(err).toContainText('Your chats are still here.');
   await expect(err).not.toContainText('seconds');
+  await expect(err.getByRole('link', { name: 'See your usage' })).toHaveAttribute('href', '#profile/usage');
   await expect(page.locator('.msg.user')).toContainText('When do I plant maize?');
   await page.reload();
   await page.waitForSelector('html[data-ready="true"]');

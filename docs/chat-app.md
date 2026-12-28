@@ -119,7 +119,8 @@ Where the chat departs from the library, and why:
   offline use. None of it is in the first load, and `check.mjs` gives it a budget of its own (12 KB gzipped). If it cannot
   be loaded the page says so and offers Try again. A row is added only when Shamwari can really do the thing: there are no
   alerts, interests or places here because nothing is behind them yet.
-  - Profile: You (your details, what is on this device), Apps (the other Mukoko apps).
+  - Profile: You (your details, what is on this device), Usage (`docs/usage-limits.md`, asked for again each time it is shown;
+    the message for a used-up limit links to it), Apps (the other Mukoko apps).
   - Settings, General: theme, language, offline mode, install, version and updates, the API, sign out. Privacy: save a copy
     of every chat as one text file, delete history, what Shamwari keeps, the disclaimer. Devices (Mukoko sign-in only):
     where the account is signed in, and a way to sign the others out (`/auth/devices`, `docs/chat-signin.md`).

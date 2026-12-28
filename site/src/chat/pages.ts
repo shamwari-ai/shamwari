@@ -9,6 +9,7 @@ import type { Store } from './store';
 import { LANGUAGES, type Strings } from './strings';
 import { applyTheme, savedTheme } from './theme';
 import type { Language } from './types';
+import { showUsage } from './usage';
 
 /**
  * The Profile and Settings pages, and a page for each thing they list. Loaded when one is first opened (or once the chat is
@@ -18,13 +19,15 @@ import type { Language } from './types';
  * one, so Back works, and app.ts calls `show` when the address changes. A chat that is being answered carries on meanwhile.
  */
 export interface PagesHost {
+  /** The gateway, for the usage page. */
+  apiBase: string;
   strings(): Strings;
   lang(): Language;
   store: Pick<Store, 'list' | 'projects' | 'artifacts'>;
   /** Signed in with a Mukoko account, connected, and not in offline mode: the only time anything here asks the network. */
   canAsk(): boolean;
-  /** Renew the sign-in if it has lapsed. */
-  renew(): Promise<unknown>;
+  /** The sign-in, renewed if it has lapsed; null when it cannot be. */
+  renew(): Promise<string | null>;
   offlineMode(): boolean;
   toggleOfflineMode(): void;
   setLanguage(lang: Language): void;
@@ -48,6 +51,8 @@ let person = { name: '', email: '' };
 /** Counts the people this page has been opened for, so an answer about the one before is dropped. */
 let asked = 0;
 let shown = '';
+/** What the usage being fetched is for: who, in which language, and whether it may be asked for. */
+let drawingUsage = '';
 let filled: Promise<void> | null = null;
 
 const panel = (name: Section) => document.querySelector<HTMLElement>(`main > [data-panel="${name}"]`)!;
@@ -122,8 +127,8 @@ export async function show(theHost: PagesHost, section: Section, rest = ''): Pro
   const erase = find<HTMLInputElement>('#signout-delete');
   if (erase && shown === 'settings/sign-out') erase.checked = false; // keeping the messages is the default, every time
   sync();
+  if (before === shown && inside) return; // the browser tells of one step twice (popstate, then hashchange)
   if (shown === 'settings/devices') void drawDevices();
-  if (before === shown && inside) return; // the browser tells of one step back twice (popstate, then hashchange)
   if (before !== shown) root.scrollTop = 0;
   // Focus follows: onto the title of a page a row opened, back onto that row, onto the tab, or onto the page's own title.
   const title = page.querySelector<HTMLElement>('[data-slot="profile-section"] > h2');
@@ -168,6 +173,7 @@ export function sync(): void {
 
   drawPerson();
   drawApp();
+  drawUsage();
   void drawCounts();
   if (host.canAsk() && !person.email && !person.name) void readPerson();
 }
@@ -258,7 +264,7 @@ function drawPerson(): void {
 }
 
 async function readPerson(): Promise<void> {
-  const mine = ++asked;
+  const mine = asked;
   try {
     const res = await fetch('/auth/me', { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } });
     if (!res.ok) return;
@@ -277,7 +283,20 @@ export function forget(): void {
   asked += 1;
   person = { name: '', email: '' };
   find('#devices')?.replaceChildren();
+  find('#usage')?.replaceChildren();
   if (host) drawPerson();
+}
+
+/** What they have used of their plan: asked for again each time the page is shown, and only then. */
+function drawUsage(): void {
+  const el = find('#usage');
+  if (!el || shown !== 'profile/usage' || panel('profile').hidden) return;
+  const now = `${asked} ${host.lang()} ${host.canAsk()}`;
+  if (drawingUsage === now) return; // one step is told twice: one request
+  drawingUsage = now;
+  void showUsage(el, { apiBase: host.apiBase, ensureKey: () => host.renew(), online: () => host.canAsk(), lang: host.lang() }).finally(() => {
+    if (drawingUsage === now) drawingUsage = '';
+  });
 }
 
 // ---- where they are signed in ----------------------------------------------------------------------------------------

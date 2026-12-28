@@ -28,6 +28,9 @@ test('one text scale (17px, 15px for notes) and one icon scale (16, 20, 24px) on
   await page.evaluate(() => void (location.hash = '#profile'));
   await expect(page.locator('#profile-page [data-page="profile"]')).toBeVisible();
   await onScale('Profile');
+  await page.evaluate(() => void (location.hash = '#profile/apps'));
+  await expect(page.locator('#profile-page [data-page="profile/apps"]')).toBeVisible();
+  await onScale('Profile, apps');
   await backToChat(page);
   for (const name of ['Projects', 'Artifacts', 'Plugins'] as const) {
     await openSection(page, name);

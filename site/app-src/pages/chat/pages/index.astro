@@ -15,11 +15,12 @@ import { LANGUAGES } from '../../../../src/chat/strings';
 
 export const partial = true;
 
-// With a developer key there is no Mukoko account, so there is no person and no list of devices to show.
+// With a developer key there is no Mukoko account, so there is no person, no plan and no list of devices to show.
 const mukoko = authModeOf(import.meta.env.PUBLIC_CHAT_AUTH) === 'mukoko';
 
 const profileTabs = [
   { label: 't:tabYou', href: '#profile' },
+  ...(mukoko ? [{ label: 't:tabUsage', href: '#profile/usage' }] : []),
   { label: 't:tabApps', href: '#profile/apps' },
 ];
 const settingsTabs = [
@@ -79,6 +80,16 @@ const themes = [
                 <SettingsRow label="t:name"><span data-fill="name" /></SettingsRow>
                 <SettingsRow label="t:email"><span data-fill="email" /></SettingsRow>
               </SettingsGroup>
+            </ProfileTabs>
+          </div>
+        )
+      }
+      {
+        mukoko && (
+          <div data-page="profile/usage">
+            <ProfileTabs label="t:profile" tabs={profileTabs} current="#profile/usage">
+              {/* Drawn by usage.ts each time it is shown. */}
+              <div id="usage" />
             </ProfileTabs>
           </div>
         )

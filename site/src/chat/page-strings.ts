@@ -8,6 +8,7 @@ import type { Language } from './types';
 const en = {
   profile: 'Profile',
   tabYou: 'You',
+  tabUsage: 'Usage',
   tabApps: 'Apps',
   tabGeneral: 'General',
   tabPrivacy: 'Privacy',
@@ -72,6 +73,7 @@ const sn: PageStrings = {
   ...en,
   profile: 'Purofaira',
   tabYou: 'Iwe',
+  tabUsage: 'Mashandisiro',
   tabPrivacy: 'Kuvanzika',
   name: 'Zita',
   deleteNow: 'Dzima zvese',
@@ -80,6 +82,7 @@ const nd: PageStrings = {
   ...en,
   profile: 'Iphrofayili',
   tabYou: 'Wena',
+  tabUsage: 'Ukusetshenziswa',
   tabPrivacy: 'Ubumfihlo',
   name: 'Igama',
   deleteNow: 'Cima konke',

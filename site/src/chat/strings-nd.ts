@@ -274,6 +274,7 @@ export const nd: Strings = {
   },
   limitResets: 'Uzaqala futhi',
   limitKept: 'Izingxoxo zakho zisekhona.',
+  limitSee: 'Bona ukusetshenziswa kwakho',
   whatWentWrong: 'Okungahambanga kuhle',
   requestId: 'I-ID yesicelo',
   failureSteps: { 'ai-gateway': 'AI Gateway', 'workers-ai': 'Workers AI', core: 'Core', worker: 'Shamwari API', gateway: 'Shamwari API' },

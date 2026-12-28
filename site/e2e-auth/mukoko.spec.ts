@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { backToChat, closeChats, openAccount, openChats } from '../e2e/helpers';
+import { iconsOnScreen, sizesOnScreen } from '../e2e/type-scale';
 
 // Mukoko sign-in (WorkOS access token) against a STAND-IN for the session Worker and
 // the mock gateway. The flag is a build setting and is off in the normal build.
@@ -467,6 +468,93 @@ test('when the device list cannot be loaded the page says so, and Try again load
   await page.locator('#devices-retry').click();
   await expect(page.locator('#devices')).toContainText('Firefox on Android');
   await expect(page.locator('#devices-note')).toBeHidden();
+});
+
+test.describe('the usage page (docs/usage-limits.md)', () => {
+  const report = {
+    plan: 'free',
+    windows: [
+      { window: 'seven_hours', used: 30_000, limit: 60_000, resets_at: new Date(Date.now() + 3_600_000).toISOString() },
+      { window: 'week', used: 60_000, limit: 240_000, resets_at: '2027-01-03T22:00:00.000Z' },
+      { window: 'month', used: 60_000, limit: 600_000, resets_at: '2026-12-31T22:00:00.000Z' },
+    ],
+    models: [{ model: '@cf/zai-org/glm-5.3', answers: 12, tokens: 60_000 }],
+  };
+  const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization' };
+
+  test('Usage shows what is used, what is left and the models, and asks again each time it is opened', async ({ page }) => {
+    await steer(page, { session: true, tokens: [tokenFor('user-A')] });
+    const keys: string[] = [];
+    await page.route(`${MOCK}/v1/usage`, async (route) => {
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+      keys.push(route.request().headers().authorization ?? '');
+      await route.fulfill({ json: report, headers: cors });
+    });
+    await open(page);
+    await page.evaluate(() => void (location.hash = '#profile'));
+    await page.locator('#profile-page [data-page="profile"]').getByRole('link', { name: 'Usage' }).click();
+    const usage = page.locator('#usage');
+    await expect(usage).toContainText('Mukoko Free');
+    await expect(usage).toContainText('50% used');
+    await expect(usage).toContainText('glm-5.3');
+    expect(keys).toHaveLength(1);
+    expect(keys[0]).toMatch(/^Bearer eyJ/);
+    await page.locator('#profile-page [data-page="profile/usage"]').getByRole('link', { name: 'Apps' }).click();
+    await page.goBack();
+    await expect(usage).toContainText('50% used');
+    expect(keys).toHaveLength(2);
+  });
+
+  test('Usage and Devices keep to the one text scale and icon scale (e2e/type-scale.spec.ts holds every other screen to it)', async ({ page }) => {
+    const lastActiveAt = new Date().toISOString();
+    await steer(page, {
+      session: true,
+      tokens: [tokenFor('user-A')],
+      devices: [
+        { id: 'session_1', browser: 'Safari', os: 'iPhone', form: 'phone', current: true, lastActiveAt },
+        { id: 'session_2', browser: 'Chrome', os: 'Windows', form: 'desktop', current: false, lastActiveAt },
+      ],
+    });
+    await page.route(`${MOCK}/v1/usage`, (route) =>
+      route.request().method() === 'OPTIONS' ? route.fulfill({ status: 204, headers: cors }) : route.fulfill({ json: report, headers: cors }),
+    );
+    await open(page);
+    for (const [at, ready] of [['profile/usage', 'glm-5.3'], ['settings/devices', 'Chrome on Windows']] as const) {
+      await page.evaluate((hash) => void (location.hash = hash), at);
+      await expect(page.locator(`[data-page="${at}"]`)).toContainText(ready);
+      const { '17px': _main, '15px': _note, ...other } = await sizesOnScreen(page);
+      expect(other, at).toEqual({});
+      const { '16px': _small, '20px': _icon, '24px': _bar, ...odd } = await iconsOnScreen(page);
+      expect(odd, `icons, ${at}`).toEqual({});
+    }
+  });
+
+  test('when it cannot be read the page says so, and Try again reads it', async ({ page }) => {
+    await steer(page, { session: true, tokens: [tokenFor('user-A')] });
+    let broken = true;
+    await page.route(`${MOCK}/v1/usage`, async (route) => {
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+      await (broken ? route.fulfill({ status: 503, json: {}, headers: cors }) : route.fulfill({ json: report, headers: cors }));
+    });
+    await open(page);
+    await page.evaluate(() => void (location.hash = '#profile/usage'));
+    await expect(page.locator('#usage')).toContainText('could not be read');
+    broken = false;
+    await page.locator('#usage').getByRole('button', { name: 'Try again' }).click();
+    await expect(page.locator('#usage')).toContainText('50% used');
+  });
+
+  test('offline mode makes no request, and says why there is nothing to show', async ({ page }) => {
+    await steer(page, { session: true, tokens: [tokenFor('user-A')] });
+    let calls = 0;
+    await page.route(`${MOCK}/v1/usage`, (route) => ((calls += 1), route.abort()));
+    await open(page);
+    await openAccount(page, 'offline');
+    await page.locator('#offline-mode').click();
+    await page.evaluate(() => void (location.hash = '#profile/usage'));
+    await expect(page.locator('#usage')).toContainText('You are offline');
+    expect(calls).toBe(0);
+  });
 });
 
 test.describe('did this help (docs/product-signals.md)', () => {

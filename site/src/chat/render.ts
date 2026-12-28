@@ -480,6 +480,7 @@ export function renderError(
       renderWhy(e.reasons, e.requestId, s),
     ),
   );
+  if (e.limit) el.append(h('a', { class: 'btn', href: '#profile/usage' }, s.limitSee));
   if (e.upgradeUrl && (e.kind === 'payment_required' || e.kind === 'rate_limited')) {
     el.append(h('a', { class: 'btn', href: e.upgradeUrl, target: '_blank', rel: 'noopener noreferrer' }, s.upgrade));
   }

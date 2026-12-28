@@ -408,6 +408,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       return null;
     }));
   const pagesHost = {
+    apiBase: opts.apiBase,
     strings,
     lang: () => lang,
     store,
