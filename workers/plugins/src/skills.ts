@@ -173,7 +173,13 @@ export function partsFor(instructions: string, question: string, max = GUIDANCE_
 
 /** A short follow-up ("and on a phone?") belongs to the question before it. */
 const FOLLOW_UP_WORDS = 6;
-const isFollowUp = (q: string) => q.trim().split(/\s+/).length <= FOLLOW_UP_WORDS;
+/**
+ * How a question that leans on the one before it starts ("and on a desktop?"), or a word in it that points back
+ * ("why is it 45px?"). A short question with neither stands alone: "What is the capital of Zambia?" asked after a
+ * Mzizi question is not about Mzizi (seen live, 2026-12-29: it was given the skill again).
+ */
+const LEANS = /^\s*(and|or|but|so|also|then|why|how come|what about|how about|same|ok|okay|yes|no)\b|\b(it|its|that|this|these|those|them|they|there|one|ones|instead|too|else)\b/iu;
+const isFollowUp = (q: string) => q.trim().split(/\s+/).length <= FOLLOW_UP_WORDS && LEANS.test(q);
 
 export function guidanceFor(question: string, previous?: string): PluginSkill[] {
   const pick = (q: string, about: string) =>

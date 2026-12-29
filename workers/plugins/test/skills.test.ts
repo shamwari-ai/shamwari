@@ -72,6 +72,18 @@ describe('which skill fits a question', () => {
   });
 });
 
+describe('a short question after one about Mzizi', () => {
+  const before = 'What is the smallest touch target in Mzizi?';
+
+  it.each(['And on a desktop?', 'why is it 45px?', 'What about buttons?', 'Is that the same on iPad?', 'ok and tablets?'])('"%s" leans on it, and gets the skill', (q) => {
+    expect(names(q, before)).toEqual(['mzizi-design']);
+  });
+
+  it.each(['What is the capital of Zambia?', 'Weather in Harare today?', 'Thanks!', 'Translate hello into Shona'])('"%s" stands alone, and gets none', (q) => {
+    expect(names(q, before)).toEqual([]);
+  });
+});
+
 describe('how much of a skill goes with a question', () => {
   const full = (name: string) => bundle.skills.find((x) => x.name === name)!.instructions;
 
