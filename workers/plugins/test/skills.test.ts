@@ -1,7 +1,7 @@
 // The Mzizi plugin's skills: pinned text, which one fits a question, and who may ask.
 import { describe, expect, it, vi } from 'vitest';
 import bundle from '../src/mzizi-skills.json';
-import { GUIDANCE_MAX_QUESTION, PLUGIN_SKILLS, fits, guidanceFor, parseAsk } from '../src/skills';
+import { GUIDANCE_MAX_CHARS, GUIDANCE_MAX_QUESTION, PLUGIN_SKILLS, fits, guidanceFor, parseAsk, partsFor } from '../src/skills';
 
 vi.mock('cloudflare:workers', () => ({
   WorkerEntrypoint: class {
@@ -60,15 +60,56 @@ describe('which skill fits a question', () => {
     expect(names('Thanks. Now tell me how value added tax works for a small shop', 'What is the smallest touch target in Mzizi?')).toEqual([]);
   });
 
-  it('returns the text as it was copied, without the words used to pick it', () => {
-    const [s] = guidanceFor('mzizi');
+  it('returns a small skill as it was copied, without the words used to pick it', () => {
+    const [s] = guidanceFor('How do I use the Mukoko logo?');
     expect(s).toEqual({
       plugin: 'mzizi',
-      name: 'mzizi-design',
-      label: 'Mzizi design',
-      description: bundle.skills.find((x) => x.name === 'mzizi-design')!.description,
-      instructions: bundle.skills.find((x) => x.name === 'mzizi-design')!.instructions,
+      name: 'mukoko-design',
+      label: 'Mukoko brand files',
+      description: bundle.skills.find((x) => x.name === 'mukoko-design')!.description,
+      instructions: bundle.skills.find((x) => x.name === 'mukoko-design')!.instructions,
     });
+  });
+});
+
+describe('how much of a skill goes with a question', () => {
+  const full = (name: string) => bundle.skills.find((x) => x.name === name)!.instructions;
+
+  it('never more than the allowance, whichever skill and whatever is asked', () => {
+    for (const s of PLUGIN_SKILLS) {
+      for (const q of ['mzizi', 'What is the smallest touch target?', 'x'.repeat(500)]) {
+        expect(partsFor(s.instructions, q).length, `${s.name}: ${q.slice(0, 20)}`).toBeLessThanOrEqual(GUIDANCE_MAX_CHARS);
+      }
+    }
+    for (const q of ['What is the smallest touch target in Mzizi?', 'How do I add a Mzizi component?', 'mzizi language contract']) {
+      expect(guidanceFor(q)[0]!.instructions.length, q).toBeLessThanOrEqual(GUIDANCE_MAX_CHARS);
+    }
+  });
+
+  it('keeps the parts that share words with the question, in the order of the skill', () => {
+    const got = partsFor(full('mzizi-design'), 'What is the smallest touch target in Mzizi?');
+    expect(got).toContain('45px hit region on touch, 24px on a desktop');
+    expect(got.startsWith(full('mzizi-design').slice(0, 100))).toBe(true);
+    const contract = partsFor(full('mzizi-language'), 'How do I write a contract in the Mzizi language?');
+    expect(contract).toContain('## Contracts');
+    const order = (contract.match(/^#{2,3} .*/gm) ?? []).map((h) => full('mzizi-language').indexOf(h.replace(' (continued)', '')));
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+  });
+
+  it('adds nothing of its own except a heading on a part that was split, and never cuts a code block open', () => {
+    for (const s of PLUGIN_SKILLS) {
+      const got = partsFor(s.instructions, 'install component token colour contract');
+      for (const line of got.split('\n')) {
+        if (line.trim()) expect(s.instructions.includes(line.replace(/ \(continued\)$/, '')), `${s.name}: ${line.slice(0, 60)}`).toBe(true);
+      }
+      expect((got.match(/^\s*```/gm) ?? []).length % 2, s.name).toBe(0);
+    }
+  });
+
+  it('for a short follow-up, looks for the words of both questions', () => {
+    const [s] = guidanceFor('and on a desktop?', 'What is the smallest touch target in Mzizi?');
+    expect(s!.name).toBe('mzizi-design');
+    expect(s!.instructions).toContain('45px hit region on touch');
   });
 });
 
