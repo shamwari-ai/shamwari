@@ -1814,12 +1814,22 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   setView(auth.signedIn() ? 'app' : auth.kind === 'mukoko' ? 'pending' : 'signin');
   if (languageFailed) $('#toast').textContent = strings().languageUnavailable;
   document.documentElement.dataset.ready = 'true';
+  const profileNote = document.getElementById('profile-note'); // only in a build with the switch on (features.ts)
   const afterAuth = () => {
     document.documentElement.dataset.authReady = 'true';
     if (navigator.onLine && !offlineMode) setTimeout(() => void loadPages().then((p) => (offlineMode ? undefined : p?.prepare(pagesHost))), 1500); // after the chat itself, ready for Settings
     void signals.opened();
     if (navigator.onLine && !offlineMode && hasQueued([thread, ...saved])) void flush();
     if (auth.signedIn() && navigator.onLine && !offlineMode) setTimeout(() => syncLook(), 1500); // after the chat itself
+    if (profileNote)
+      setTimeout(() => {
+        const keepPlace = (change: () => void) => {
+          const follow = nearLatest();
+          change();
+          if (follow) scrollLatest();
+        };
+        void import('./profile-card').then((p) => p.startProfileCard(profileNote, { ...pagesHost, keepPlace })).catch(() => undefined);
+      }, 1500);
   };
   if (auth.kind === 'mukoko') {
     // One silent renewal at start (the session cookie, if there is one, becomes a

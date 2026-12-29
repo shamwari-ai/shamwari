@@ -13,9 +13,10 @@
 import '../../../src/chat/chat.css';
 import { en } from '../../../src/chat/strings';
 import { authModeOf } from '../../../src/chat/auth-mode';
-import { skillsEnabled } from '../../../src/chat/features';
+import { profileCardEnabled, skillsEnabled } from '../../../src/chat/features';
 import Icon from '@bundu/ui/Icon.astro';
 import MineralStrip from '@bundu/ui/MineralStrip.astro';
+import Notice from '@bundu/ui/app/Notice.astro';
 import MobileNavigation from '../../components/MobileNavigation.astro';
 import UpdatePrompt from '../../components/UpdatePrompt.astro';
 
@@ -27,6 +28,8 @@ const authMode = authModeOf(import.meta.env.PUBLIC_CHAT_AUTH);
 // The Skills tab: Agent Skills read from and written as SKILL.md (chat/skill.ts), with a builder (chat/skills-ui.ts). On by
 // default; a build with PUBLIC_CHAT_SKILLS=false leaves it out, and Plugins goes back to a "Coming soon" row (chat/features.ts).
 const showSkills = skillsEnabled(import.meta.env.PUBLIC_CHAT_SKILLS);
+// The row that asks for a missing name or username. Off by default (chat/features.ts).
+const profileCard = profileCardEnabled(import.meta.env.PUBLIC_CHAT_PROFILE_CARD);
 ---
 <!doctype html>
 <html lang="en" class="app">
@@ -137,6 +140,10 @@ const showSkills = skillsEnabled(import.meta.env.PUBLIC_CHAT_SKILLS);
     </div>
 
     <main id="main" tabindex="-1">
+      {/* First on every page and outside whatever scrolls, so it is seen without covering anything. profile-card.ts shows it. */}
+      {profileCard && (
+        <div class="app-note top-note"><Notice id="profile-note" title="Complete your profile" summary="Add your name and username." action="Add" href="https://identity.mukoko.com/welcome" hidden /></div>
+      )}
       {/* Every page but the chat itself (src/chat/pages.ts). They are all built from the same Mzizi parts, in one file that is fetched
           when one is first opened (app-src/pages/chat/pages); until then this is what shows. */}
       {([['search', 'search', en.search], ['projects', 'projects', en.projects], ['tasks', 'tasks', en.tasks], ['artifacts', 'artifacts', en.artifacts], ['plugins', 'navPlugins', en.navPlugins], ['profile', 'yourProfile', en.yourProfile], ['settings', 'settings', en.settings]] as const).map(([name, key, words]) => (

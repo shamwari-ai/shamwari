@@ -231,6 +231,8 @@ export async function underTheFloor(page: Page, opts: { minHit?: number; minBody
     // The name and the line under it in one row of a pick list are one option, read together: the row round them has the inset.
     const joined = (a: Element, b: Element) => {
       if (a.matches('[data-slot="pick-label"]') && b.matches('[data-slot="pick-about"]')) return true;
+      // The same for the title of Mzizi's Notice and its one line.
+      if (a.matches('[data-slot="notice-title"]') && b.matches('[data-slot="notice-summary"]')) return true;
       const piece = '[data-slot="profile-tab-list"], [data-slot="settings-group-card"][data-rows]';
       const same = a.closest(piece);
       return !!same && same === b.closest(piece) && [a, b].every((el) => el.matches('[data-slot="profile-tab"], [data-slot="mzizi-settings-row"]'));
