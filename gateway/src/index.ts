@@ -515,6 +515,8 @@ const worker = {
         service: 'shamwari-gateway',
         version: '1.0.0',
         mind: env.MIND_AVAILABLE === 'true',
+        // The commit this was built from (gateway/package.json, deploy). Null when it was deployed another way.
+        commit: env.CF_VERSION_METADATA?.tag || null,
       });
     }
     // Whether the service that holds people's data answers too (src/ready.ts). Public, like /health: yes or no, nothing else.
