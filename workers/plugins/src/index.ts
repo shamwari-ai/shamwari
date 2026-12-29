@@ -1,5 +1,6 @@
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import { callPlugin, listPlugins, type PluginResult } from './plugins';
+import { guidanceFor, parseAsk, PLUGIN_SKILLS_VERSION } from './skills';
 import type { Caller, Env } from './types';
 
 /** The one Worker allowed to call this one. It says so in the `props` of its service binding. */
@@ -23,6 +24,17 @@ export default class Plugins extends WorkerEntrypoint<Env> {
 
   async call(caller: Caller, envelope: unknown): Promise<PluginResult> {
     return this.allowed() ? callPlugin(this.env, caller, envelope) : REFUSED;
+  }
+
+  /**
+   * The built-in plugin skill that fits a question, if any (skills.ts). `ask` is `{ question, previous? }`. It reads
+   * nothing about the caller and calls no server, so it is not counted against the caller's plugin calls.
+   */
+  async guidance(ask: unknown): Promise<PluginResult> {
+    if (!this.allowed()) return REFUSED;
+    const q = parseAsk(ask);
+    if (!q) return { status: 400, body: { error: 'invalid_request' } };
+    return { status: 200, body: { version: PLUGIN_SKILLS_VERSION, skills: guidanceFor(q.question, q.previous) } };
   }
 
   /** Nothing is answered over HTTP. Cloudflare refuses to deploy a Worker with no handler at all (code 10068). */

@@ -12,6 +12,7 @@ import { infer, viaGateway, viaWorkersAI } from '../src/gateway';
 import { providerScope, resolveScope, ScopeRefusal } from '../src/scope';
 import type { ScopeResolution } from '../src/scope';
 import { needsOwnInformation, OWN_INFORMATION_NOTICE } from '../src/personal';
+import { resetPluginSkillsBreaker } from '../src/plugin-skills';
 import { compose } from '../src/channels/channel';
 import { conversationTrainable } from '../src/index';
 import { targets } from '../src/router';
@@ -651,6 +652,49 @@ describe('skills: a platform-scope skill goes beside the constant prompt', () =>
     await worker.fetch(chat(PLAIN_Q, { skills: [] }), b.env, ctx);
     expect(b.wire.completions[0]!.system).toBe(a.wire.completions[0]!.system);
     expect(a.wire.completions[0]!.system).not.toContain('SKILLS');
+  });
+
+  // A built-in plugin's skill (plugin-skills.ts, workers/plugins): chosen for the question by the plugins Worker.
+  const MZIZI = { plugin: 'mzizi', name: 'mzizi-design', label: 'Mzizi design', description: 'Use for Mzizi design.', instructions: 'Body text is 17px.' };
+  const withPlugins = (env: Env) => {
+    const asks: unknown[] = [];
+    (env as { PLUGINS?: unknown }).PLUGINS = { guidance: async (ask: unknown) => (asks.push(ask), { status: 200, body: { skills: [MZIZI] } }) };
+    resetPluginSkillsBreaker();
+    return asks;
+  };
+
+  it("a built-in plugin's skill is added for a plain question, after the person's own, with only the question sent for it", async () => {
+    const { env, wire } = setup();
+    const asks = withPlugins(env);
+    const res = await worker.fetch(chat(PLAIN_Q, { skills: [SKILL] }), env, ctx);
+    expect(res.status).toBe(200);
+    expect(asks).toEqual([{ question: PLAIN_Q }]);
+    const system = wire.completions[0]!.system ?? '';
+    expect(system.startsWith('You are Shamwari')).toBe(true);
+    expect(system).toContain('[Mzizi design] Use for Mzizi design.');
+    expect(system).toContain('Body text is 17px.');
+    expect(system.indexOf('[Mzizi design]')).toBeGreaterThan(system.indexOf('[short-answers]'));
+  });
+
+  it('a personal question is never sent to the plugins Worker, by its own words or by the flag (Rule 1)', async () => {
+    for (const [q, extra] of [[PERSONAL_Q, {}], [PLAIN_Q, { own_information: true }]] as const) {
+      const { env, wire } = setup();
+      const asks = withPlugins(env);
+      await worker.fetch(chat(q, extra), env, ctx);
+      expect(asks, q).toEqual([]);
+      expect(providerCalls(wire), q).toBe(0);
+    }
+  });
+
+  it('a plugins Worker that fails changes nothing: the prompt is what it is without one', async () => {
+    const a = setup();
+    await worker.fetch(chat(PLAIN_Q), a.env, ctx);
+    const b = setup();
+    (b.env as { PLUGINS?: unknown }).PLUGINS = { guidance: async () => Promise.reject(new Error('down')) };
+    resetPluginSkillsBreaker();
+    const res = await worker.fetch(chat(PLAIN_Q), b.env, ctx);
+    expect(res.status).toBe(200);
+    expect(b.wire.completions[0]!.system).toBe(a.wire.completions[0]!.system);
   });
 
   it('a skill whose own words look personal makes the request personal scope: the client is not taken at its word', async () => {
