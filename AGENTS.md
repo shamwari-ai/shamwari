@@ -35,7 +35,7 @@ Each rule has tests. Read them before touching the files they cover.
 | Path                                  | What                                                        | Stack                            |
 | ------------------------------------- | ----------------------------------------------------------- | -------------------------------- |
 | `gateway/`                            | the edge API: scope gate, routing, Ground retrieval, sink   | TypeScript, Cloudflare Workers   |
-| `workers/live/`                       | live facts (weather) from our own services, private Worker  | TypeScript, Cloudflare Workers   |
+| `workers/live/`                       | live facts from our own services (weather, events, places)  | TypeScript, Cloudflare Workers   |
 | `core/`                               | authoritative scope checks, Ground, auth, sink writes       | Python 3.11, FastAPI             |
 | `workers/core/`                       | Core on Cloudflare: checks each record again, saves it      | TypeScript, Cloudflare Workers   |
 | `site/`                               | shamwari.ai landing page and the chat app at `/chat/`       | Astro                            |

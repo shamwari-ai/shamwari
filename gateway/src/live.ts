@@ -18,7 +18,7 @@ export const LIVE_COOLDOWN_MS = 30_000;
 /** A longer text is pasted work, not a question for one of these services. It is not sent. */
 export const LIVE_MAX_QUESTION = 300;
 export const LIVE_MAX_ITEMS = 6;
-export const LIVE_MAX_CHARS = 2_000;
+export const LIVE_MAX_CHARS = 3_000;
 
 export interface LiveFacts {
   chunks: GroundChunk[];
