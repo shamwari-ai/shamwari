@@ -62,6 +62,7 @@ import { serversApiReady } from './ready';
 import { isSavedChatsPath, savedChats } from './saved-chats';
 
 export { PersonUsage } from './allowance';
+import { handleMcpCall, handleMcpList } from './mcp';
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body, null, 2), {
@@ -543,6 +544,13 @@ const worker = {
     if (isSavedChatsPath(url.pathname)) {
       const authed = await authenticate(req, env);
       return authed.ok ? savedChats(req, env, authed) : authFailure(authed);
+    }
+    // First-party MCP catalog and dispatch (src/mcp.ts). Authenticated, rate
+    // limited, read-only for public and free sessions.
+    if (url.pathname === '/v1/mcp' && (req.method === 'GET' || req.method === 'POST')) {
+      const authed = await authenticate(req, env);
+      if (!authed.ok) return authFailure(authed);
+      return req.method === 'GET' ? handleMcpList(req, env, authed.auth) : handleMcpCall(req, env, authed.auth);
     }
     if (url.pathname === '/v1/ground/context' && req.method === 'POST') {
       return groundContext(req, env, ctx);

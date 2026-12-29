@@ -66,7 +66,10 @@ test('a person turns it on, and their chats are there on their other phone and g
 
   const two = await device(browser, server);
   await openChats(two);
-  await chatRow(two, 'Before it was on').click();
+  await two.locator('#side-search').click(); // what was said on the other phone is found on this one (#485)
+  await two.locator('#search-all').fill('and after');
+  await expect(two.locator('#found-chats a')).toHaveCount(1);
+  await two.locator('#found-chats a').click();
   await expect(two.locator('article.msg')).toHaveCount(4);
   await expect(two.locator('article.msg.bot .cite').first()).toBeVisible();
   await two.reload(); // a chat that came from the account is not asked again

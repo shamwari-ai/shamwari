@@ -72,6 +72,23 @@ const themes = [
 ---
 
 <Translated>
+  <div data-into="search">
+    <div data-slot="mzizi-profile-page-layout" data-look="profile">
+      <PageHead id="search-heading" title="t:search" line="t:searchLine" />
+      <div data-page="search">
+        <ProfileTabs tabs={[]}>
+          <label class="page-search"><Icon name="search" /><input type="search" id="search-all" autocomplete="off" placeholder="t:searchAll" aria-label="t:searchAll" /></label>
+          <p id="search-status" class="note" role="status"></p>
+          <SettingsGroup title="t:chats" rows><div id="found-chats" class="page-rows" /></SettingsGroup>
+          <SettingsGroup title="t:projects" rows><div id="found-projects" class="page-rows" /></SettingsGroup>
+          <SettingsGroup title="t:tasks" rows><div id="found-tasks" class="page-rows" /></SettingsGroup>
+          <SettingsGroup title="t:artifacts" rows><div id="found-artifacts" class="page-rows" /></SettingsGroup>
+          <SettingsGroup title="t:skillsTab" rows><div id="found-skills" class="page-rows" /></SettingsGroup>
+        </ProfileTabs>
+      </div>
+    </div>
+  </div>
+
   <div data-into="projects">
     <div data-slot="mzizi-profile-page-layout" data-look="profile">
       <PageHead id="projects-heading" title="t:projects" line="t:projectsLine"><a class="btn primary" href="#projects/new">t:newProject</a></PageHead>
@@ -218,13 +235,13 @@ const themes = [
       }
       <div data-page="plugins/plugins">
         <ProfileTabs label="t:navPlugins" tabs={pluginTabs} current="#plugins/plugins">
-          <SettingsGroup title="t:pluginsTab" hideTitle><p>t:pluginsEmpty</p></SettingsGroup>
+          <SettingsGroup title="t:pluginsTab" description="t:pluginsIntro" hideTitle rows><div id="plugin-list" class="page-rows" /></SettingsGroup>
           <p class="note">t:thirdPartyNote</p>
         </ProfileTabs>
       </div>
       <div data-page="plugins/mcp">
         <ProfileTabs label="t:navPlugins" tabs={pluginTabs} current="#plugins/mcp">
-          <SettingsGroup title="t:mcpTab" hideTitle><p>t:mcpEmpty</p></SettingsGroup>
+          <SettingsGroup title="t:mcpTab" description="t:mcpIntro" hideTitle rows><div id="mcp-list" class="page-rows" /></SettingsGroup>
           <p class="note">t:thirdPartyNote</p>
         </ProfileTabs>
       </div>
