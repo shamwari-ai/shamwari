@@ -22,10 +22,9 @@ output may train Shamwari Mind, and storing is not consent.
 
 ## 1. Four-layer org architecture
 
-The working code still lives in this monorepo (`shamwari-ai/shamwari`). The
-split repos named in `docs/repo-split.md` exist; most of them are still
-scaffolds. The four layers below are how the org is arranged today, not a
-claim that the extraction has finished.
+The working code lives in this monorepo (`shamwari-ai/shamwari`). Which parts
+move to repositories of their own, and when, is in `docs/repo-split.md`. The
+four layers below are how the org is arranged today.
 
 ### Products
 
@@ -119,11 +118,11 @@ page does not close any of them. Work that touches `gateway/`, `site/` or
 
 ### Medium
 
-| Issue                | What                        | Why                                                                                                                                                                          |
-| -------------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| #422                 | Ndebele escalation keywords | `gateway/routing-policy.json` has empty Ndebele escalation keywords, so Ndebele queries miss the English/Shona escalation path.                                              |
-| #23                  | Docs consolidation          | `docs.shamwari.ai` is Mintlify (`shamwari-ai/docs`). `shamwari/docs-site` is still in this repo as a stale mirror.                                                           |
-| `docs/repo-split.md` | Repo untangling             | The extraction plan is agreed and mostly unexecuted. Working code remains in this monorepo. Do not split before the demo works; the risk section of that page still applies. |
+| Issue                | What                        | Why                                                                                                                                              |
+| -------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| #422                 | Ndebele escalation keywords | `gateway/routing-policy.json` has empty Ndebele escalation keywords, so Ndebele queries miss the English/Shona escalation path.                  |
+| #23                  | Docs consolidation          | `docs.shamwari.ai` is Mintlify (`shamwari-ai/docs`). `shamwari/docs-site` is still in this repo as a stale mirror.                               |
+| `docs/repo-split.md` | Repo untangling             | Agreed 2026-12-29: plugins, projects, artifacts and tasks move one at a time, each when its changes settle. The pages and the gateway stay here. |
 
 ## 3. What this page does not change
 

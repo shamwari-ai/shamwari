@@ -196,20 +196,21 @@ If a server lists `needs authentication`, run `/mcps` and sign in.
 
 ## Ecosystem
 
-The monorepo is being broken up along the plan in `docs/repo-split.md`. Until
-the `git subtree split` imports land, every repo below except `docs` and
-`.github` is an empty scaffold — the working code is still here.
+The working code is in this repository, split into Workers so that each part can
+fail, and be released, without the others ([`workers/`](./workers/README.md)).
+Some parts will move to repositories of their own, one at a time:
+[`docs/repo-split.md`](./docs/repo-split.md) has the order and the reasons.
 
-| Repo                                                                    | What it owns, or will                                            |
-| ----------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| [`shamwari-web`](https://github.com/shamwari-ai/shamwari-web)           | `shamwari.ai` — to be extracted from `site/`                     |
-| [`shamwari-gateway`](https://github.com/shamwari-ai/shamwari-gateway)   | the edge Worker — to be extracted from `gateway/`                |
-| [`shamwari-core`](https://github.com/shamwari-ai/shamwari-core)         | the FastAPI service — to be extracted from `core/` and `db/`     |
-| [`shamwari-platform`](https://github.com/shamwari-ai/shamwari-platform) | `platform.shamwari.ai` — the customer console, to be built fresh |
-| [`shamwari-sandbox`](https://github.com/shamwari-ai/shamwari-sandbox)   | `code.shamwari.ai` — the Rust execution host, not started        |
-| [`shamwari-mind`](https://github.com/shamwari-ai/shamwari-mind)         | training pipeline and eval harness, not started                  |
-| [`docs`](https://github.com/shamwari-ai/docs)                           | [docs.shamwari.ai](https://docs.shamwari.ai) — live              |
-| [`.github`](https://github.com/shamwari-ai/.github)                     | org defaults, reusable workflows, rulesets                       |
+| Repo                                                                                                                           | What it is                                                                             |
+| ------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
+| [`github-app`](https://github.com/shamwari-ai/github-app)                                                                      | Shamwari for GitHub                                                                    |
+| [`shamwari-platform`](https://github.com/shamwari-ai/shamwari-platform)                                                        | [admin.shamwari.ai](https://admin.shamwari.ai), where people manage their own entities |
+| [`docs`](https://github.com/shamwari-ai/docs)                                                                                  | [docs.shamwari.ai](https://docs.shamwari.ai)                                           |
+| [`.github`](https://github.com/shamwari-ai/.github)                                                                            | org defaults, reusable workflows, rulesets                                             |
+| [`shamwari-mind`](https://github.com/shamwari-ai/shamwari-mind)                                                                | training pipeline and eval harness, a scaffold                                         |
+| [`shamwari-sandbox`](https://github.com/shamwari-ai/shamwari-sandbox)                                                          | `code.shamwari.ai`, the Rust execution host, a scaffold                                |
+| [`shamwari-gateway`](https://github.com/shamwari-ai/shamwari-gateway)                                                          | a Rust port of `gateway/`. It serves no users                                          |
+| [`shamwari-web`](https://github.com/shamwari-ai/shamwari-web), [`shamwari-core`](https://github.com/shamwari-ai/shamwari-core) | from an older plan. Nothing more moves into them                                       |
 
 ## Contributing
 
@@ -247,7 +248,7 @@ mcp.json  plugin.json          portable MCP list and Agent Plugins manifest
 skills/                        canonical Agent Skills and the @shamwari/skills package
 .github/workflows/ci.yml       gateway types + tests, Core imports, secret scan, plugin validation
 docs/architecture-and-gtm.md   product architecture + go-to-market
-docs/repo-split.md             proposal for breaking up this monorepo
+docs/repo-split.md             which parts get their own repository, and when
 docs/desired-cloudflare-state.md  what should exist in the CF account
 docs/scaling-and-memory.md     surfaces, Durable Objects, sandboxes, memory
 docs/workers-ai-models.md      verified provider slugs and model ids

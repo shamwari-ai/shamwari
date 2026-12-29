@@ -13,6 +13,6 @@ Each folder here is one part of Shamwari in a Worker of its own, so it can fail,
 | Part                | Worker                      | What it does                                                 | State                                                |
 | ------------------- | --------------------------- | ------------------------------------------------------------ | ---------------------------------------------------- |
 | `chats/`            | `shamwari-chats`            | Saved chats (`docs/saved-chats.md`)                          | Live. On for one account, to try it (`SAVED_CHATS`). |
-| `core/`             | `shamwari-core`             | The second check on what is recorded (`core/README.md`)      | See its README.                                      |
+| `core/`             | `shamwari-core`             | Checks each record again, then saves it (`core/README.md`)   | Live. Reads the queue the gateway writes to.         |
 | `live/`             | `shamwari-live`             | Live facts, such as weather, from our own services           | See its folder.                                      |
 | `plugins-external/` | `shamwari-plugins-external` | Reads other people's plugins from public GitHub repositories | Nothing calls it yet. See its README.                |
