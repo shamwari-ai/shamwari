@@ -1,4 +1,4 @@
-import type { Env, Message, SinkMessage } from './types';
+import { STORE_SCHEMA_VERSION, type Env, type Message, type SinkMessage } from './types';
 import { targets } from './router';
 import { viaGateway, viaWorkersAI } from './gateway';
 import type { RequestMetadata } from './gateway';
@@ -127,10 +127,18 @@ export async function probe(env: Env, tier: 'economy' | 'standard' = 'economy'):
  */
 export function healthDoc(report: ProbeReport): SinkMessage {
   const byPath = Object.fromEntries(report.results.map((r) => [r.path, r]));
+  const now = new Date().toISOString();
   return {
     database: 'platform',
     collection: 'serviceHealth',
     doc: {
+      // Required by the database's own rule for this collection. A record without one is
+      // refused (test/store-rules.ts).
+      _schemaVersion: STORE_SCHEMA_VERSION,
+      serviceKey: 'shamwari-gateway',
+      status: report.allPathsHealthy ? 'healthy' : report.serviceable ? 'degraded' : 'outage',
+      lastCheckedAt: report.startedAt,
+      updatedAt: now,
       service: 'shamwari-gateway',
       check: 'inference-degradation',
       probeId: report.probeId,
@@ -143,7 +151,7 @@ export function healthDoc(report: ProbeReport): SinkMessage {
       gatewayOk: byPath.gateway?.ok ?? false,
       workersAiOk: byPath['workers-ai']?.ok ?? false,
       startedAt: report.startedAt,
-      createdAt: new Date().toISOString(),
+      createdAt: now,
     },
   };
 }
