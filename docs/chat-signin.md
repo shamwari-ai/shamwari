@@ -195,7 +195,9 @@ browser                    shamwari-app Worker (worker/)         WorkOS
   WorkOS holds are never passed on. `POST /auth/devices` with `{ "end": "<id>" }` signs one of them out: only a session of
   that same account (else 404), never the one asking (409, it leaves through sign-out). Both need a session that has not
   lapsed (401) and refuse another site (403). The access token already on the other device works until it expires (about
-  five hours with the Mukoko Account application, see below), and the page says so.
+  five hours with the Mukoko Account application, see below), and the page says so. Since 2026-12-29 the app's Devices page
+  links to the account's own Security page (`https://identity.mukoko.com/security`) and draws no list itself; this route
+  stays for installed copies of the app that have not updated yet.
 - **What the gateway expects of the token** (unchanged, `gateway/src/workos.ts`): `iss`, `client_id`,
   `exp`, `iat`, `sub`, `sid`, and `person_id` from the JWT template. The Worker adds and changes none.
 - **Refresh is serialised per session** by a Durable Object (`SessionRefresh`, keyed by WorkOS `sid`),

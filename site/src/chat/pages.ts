@@ -49,14 +49,6 @@ export interface PagesHost extends Omit<PanelHost, 'store'> {
 const SECTIONS = [...WORK, 'profile', 'settings'] as const;
 export type PageSection = (typeof SECTIONS)[number];
 type Words = Strings & PageStrings;
-interface Device {
-  id: string;
-  browser: string | null;
-  os: string | null;
-  form: string;
-  current: boolean;
-  lastActiveAt: string;
-}
 
 let host: PagesHost;
 let person = { name: '', email: '' };
@@ -116,7 +108,6 @@ function bind(): void {
   on('#check-update', 'click', () => appState.check?.());
   on('#delete-history', 'click', () => void host.deleteHistory());
   on('#signout-confirm', 'click', () => void host.signOut(find<HTMLInputElement>('#signout-delete')?.checked ?? false));
-  on('#devices-retry', 'click', () => void drawDevices());
   on('#follow', 'click', () => void host.sync()?.then((k) => (k?.status().on ? k.turnOff() : k?.turnOn())));
   on('#follow-add', 'click', () => void host.sync()?.then((k) => k?.addAll()));
   on('#follow-delete', 'click', () => {
@@ -155,7 +146,6 @@ export async function show(theHost: PagesHost, section: PageSection, rest = ''):
   if (erase && shown === 'settings/sign-out') erase.checked = false; // keeping the messages is the default, every time
   sync();
   if (before === shown && inside) return; // the browser tells of one step twice (popstate, then hashchange)
-  if (shown === 'settings/devices') void drawDevices();
   if (before !== shown) root.scrollTop = 0;
   // Focus follows: onto the title of a page a row opened, back onto that row, onto the tab, or onto the page's own title.
   const failed = page.querySelector<HTMLElement>(':scope > .part-failed button');
@@ -351,7 +341,6 @@ async function readPerson(): Promise<void> {
 export function forget(): void {
   asked += 1;
   person = { name: '', email: '' };
-  find('#devices')?.replaceChildren();
   find('#usage')?.replaceChildren();
   if (filled) beside.closePanel();
   forgetGithubAccount();
@@ -371,68 +360,6 @@ function drawUsage(): void {
   void showUsage(el, { apiBase: host.apiBase, ensureKey: () => host.renew(), online: () => host.canAsk(), lang: host.lang() }).finally(() => {
     if (drawingUsage === now) drawingUsage = '';
   });
-}
-
-// ---- where they are signed in ----------------------------------------------------------------------------------------
-
-async function drawDevices(said = ''): Promise<void> {
-  const list = find('#devices');
-  const note = find('#devices-note');
-  if (!list || !note) return;
-  const tell = (text: string, retry = false) => {
-    note.hidden = !text;
-    note.querySelector('p')!.textContent = text;
-    find('#devices-retry')!.hidden = !retry;
-  };
-  const s = words();
-  if (!host.canAsk()) {
-    list.replaceChildren();
-    return tell(s.devicesOffline, true);
-  }
-  const mine = asked;
-  try {
-    await host.renew(); // the list needs a sign-in that has not lapsed
-    const res = await fetch('/auth/devices', { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } });
-    if (!res.ok) throw new Error(String(res.status));
-    const { devices } = (await res.json()) as { devices: Device[] };
-    if (mine !== asked) return; // signed out meanwhile
-    list.replaceChildren(...devices.map(deviceRow));
-    tell(said);
-  } catch {
-    if (mine !== asked) return;
-    list.replaceChildren();
-    tell(s.devicesFailed, true);
-  }
-}
-
-function deviceRow(d: Device): HTMLElement {
-  const s = words();
-  const from = document.querySelector<HTMLTemplateElement>(d.form === 'desktop' ? '#device-desktop' : '#device-phone')!;
-  const row = from.content.firstElementChild!.cloneNode(true) as HTMLElement;
-  const name = d.browser && d.os ? s.browserOnSystem.replace('{browser}', d.browser).replace('{os}', d.os) : (d.browser ?? d.os ?? s.unknownDevice);
-  const when = new Date(d.lastActiveAt);
-  row.setAttribute('aria-label', name);
-  row.querySelector('[data-slot="settings-row-label"]')!.textContent = name;
-  row.querySelector('[data-slot="settings-row-description"]')!.textContent = d.current
-    ? s.thisDevice
-    : Number.isNaN(when.getTime()) ? '' : s.lastActive.replace('{when}', when.toLocaleString(host.lang(), { dateStyle: 'medium', timeStyle: 'short' }));
-  const out = row.querySelector('button')!;
-  if (d.current) {
-    out.parentElement!.remove(); // this one leaves through Sign out, which also asks about the messages
-    return row;
-  }
-  out.setAttribute('aria-label', s.signOutOf.replace('{device}', name));
-  out.addEventListener('click', async () => {
-    out.disabled = true;
-    const ok = await fetch('/auth/devices', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ end: d.id }),
-    }).then((r) => r.status === 204 || r.status === 404, () => false); // 404: it had already gone
-    await drawDevices(ok ? words().deviceEnded : words().deviceNotEnded);
-  });
-  return row;
 }
 
 /** A chat, project or saved answer has changed: draw the page that lists it again. */
