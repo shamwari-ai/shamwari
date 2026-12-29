@@ -70,7 +70,7 @@ describe('wrangler.jsonc production vars', () => {
 
   it('reaches plugins only through the plugins Worker, naming itself, and never D1', () => {
     expect(config.services).toContainEqual({ binding: 'PLUGINS', service: 'shamwari-plugins', props: { caller: 'shamwari-gateway' } });
-    // The MCP servers and the limiter belong to workers/plugins now. Bound here as well, they would be a second way in.
+    // The MCP servers and the limiter belong to shamwari-ai/plugins now. Bound here as well, they would be a second way in.
     expect((config.services ?? []).filter((x) => x.binding.endsWith('_MCP'))).toEqual([]);
     expect((config.ratelimits ?? []).filter((x) => x.name.startsWith('MCP'))).toEqual([]);
     expect(JSON.stringify(config)).not.toMatch(/d1_databases|"d1"/i);

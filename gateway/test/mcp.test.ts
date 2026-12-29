@@ -1,6 +1,6 @@
 // `/v1/mcp` in the gateway: who the caller is, the size of what they sent, the rule that personal text never leaves
 // for a plugin, and what happens when the plugins Worker is down. The servers, tools and rate limit are tested in
-// workers/plugins.
+// shamwari-ai/plugins.
 import { describe, expect, it, vi } from 'vitest';
 import worker from '../src/index';
 import { handleMcpCall, handleMcpList, pluginCaller, type PluginCaller, type PluginResult } from '../src/mcp';

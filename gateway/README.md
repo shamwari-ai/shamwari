@@ -203,10 +203,14 @@ Mzizi, Shamwari Docs). `POST /v1/mcp` makes one JSON-RPC call
 chat. The chat path does not call this yet, and a browser cannot (it is not on
 the CORS list): today it serves API callers only.
 
-The plugins are a module with a Worker of its own, `shamwari-plugins`
-(`workers/plugins/`, and its README for the rules that hold it safe). The
+The plugins are a module with a Worker of its own, `shamwari-plugins`,
+and a repository of its own, [shamwari-ai/plugins](https://github.com/shamwari-ai/plugins)
+(its README has the rules that hold it safe). The
 gateway reaches it over the `PLUGINS` service binding, with typed calls and no
-key. What the gateway keeps (`src/mcp.ts`, `test/mcp.test.ts`):
+key. Every call, an example answer and the limits both sides count on are in
+`test/contract/plugins.json`, and that repository tests its side against the same
+file: change the Worker there first, then this one. What the gateway keeps
+(`src/mcp.ts`, `test/mcp.test.ts`):
 
 - **Who is calling.** The gateway checks the sign-in or the key and passes the
   caller as an argument. A signed-in person's own token goes with it; an API
@@ -225,7 +229,7 @@ A question that fits a skill of a built-in plugin (Mzizi's seven today) gets tha
 without the person turning anything on (`src/plugin-skills.ts`). The plugins Worker holds the text and picks the
 skill; the gateway sends it the last question and the one before it, only after the personal-scope branch has
 returned, and waits 400 ms at most. Without the `PLUGINS` binding, or when that Worker fails, the question is
-answered without the skill. See `workers/plugins/README.md`.
+answered without the skill. See the README of `workers/plugins` in shamwari-ai/plugins.
 
 The same question also gets what the plugin's server says about it, as sources to cite (`src/plugin-lookup.ts`,
 called from `ground()` under the gate that our own sites and live services use). The plugins Worker makes the one
@@ -237,7 +241,7 @@ read-only search; the gateway waits 1.5 s at most and goes on without it when th
 shows what is in a plugin before a person adds it: its skills word for word, what was left out, and what Shamwari does
 not use. A chat request may then carry `added_skills: [{ repository, commit, path, name }]`. They count with `skills`,
 at most three together. Both are for signed-in people; an API key gets 403. The reading is done by
-`workers/plugins-external`, over the `PLUGINS_EXTERNAL` binding.
+`workers/plugins-external` in shamwari-ai/plugins, over the `PLUGINS_EXTERNAL` binding.
 
 What holds it safe (`src/added-skills.ts`, `test/added-skills.test.ts`):
 

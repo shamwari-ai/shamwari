@@ -6,7 +6,7 @@ import type { Env, GroundChunk, Message } from './types';
 /**
  * What a built-in plugin's server knows about a question (Mzizi's today), as sources for the answer to cite.
  *
- * Chat has no tools. The plugins Worker (`workers/plugins/src/lookup.ts`) decides whether the question is one for
+ * Chat has no tools. The plugins Worker (shamwari-ai/plugins) decides whether the question is one for
  * the server, makes the one read-only search over its service binding, and returns short passages. This carries the
  * last question there, and the one before it, and nothing about the person.
  *

@@ -33,9 +33,7 @@ jobs:
       gateway: ${{ steps.f.outputs.gateway }}
       core: ${{ steps.f.outputs.core }}
       core_worker: ${{ steps.f.outputs.core_worker }}
-      plugins_worker: ${{ steps.f.outputs.plugins_worker }}
       projects: ${{ steps.f.outputs.projects }}
-      plugins_external: ${{ steps.f.outputs.plugins_external }}
       docs_site: ${{ steps.f.outputs.docs_site }}
       site: ${{ steps.f.outputs.site }}
       app: ${{ steps.f.outputs.app }}
@@ -76,9 +74,7 @@ jobs:
             echo "core=$(hit '^(core/|gateway/|scripts/|db/|\.github/workflows/(deploy|smoke-production)\.yml)')"
             # Its tests also check that the gateway no longer reads the queue.
             echo "core_worker=$(hit '^(workers/core/|gateway/wrangler\.jsonc)')"
-            echo "plugins_worker=$(hit '^workers/plugins/')"
             echo "projects=$(hit '^workers/projects/')"
-            echo "plugins_external=$(hit '^workers/plugins-external/')"
             echo "docs_site=$(hit '^docs-site/')"
             echo "site=$(hit '^(site/|docs/|skills/)')"
             echo "app=$(hit '^(site/|skills/)')"
@@ -172,32 +168,6 @@ jobs:
         run: npm test
         working-directory: workers/core
 
-  plugins-worker:
-    name: Plugins Worker (types, tests)
-    needs: changes
-    if: needs.changes.outputs.plugins_worker == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: workers/plugins/package-lock.json
-
-      - run: npm ci
-        working-directory: workers/plugins
-
-      - name: Type check
-        run: npm run typecheck
-        working-directory: workers/plugins
-
-      # The fixed list of servers and tools, where a sign-in may go, and what a server may send back.
-      - name: Unit tests
-        run: npm test
-        working-directory: workers/plugins
-
   projects:
     name: Projects Worker (types, tests, bundle)
     needs: changes
@@ -214,35 +184,6 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: workers/projects/package-lock.json
-
-      - run: npm ci
-
-      - name: Type check
-        run: npm run typecheck
-
-      - name: Unit tests
-        run: npm test
-
-      # Needs no Cloudflare credential: it bundles the Worker and reads its bindings.
-      - name: Bundle
-        run: npx wrangler deploy --dry-run
-
-  plugins-external:
-    name: Plugins from GitHub Worker (types, tests, bundle)
-    needs: changes
-    if: needs.changes.outputs.plugins_external == 'true'
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: workers/plugins-external
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: workers/plugins-external/package-lock.json
 
       - run: npm ci
 

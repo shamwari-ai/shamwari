@@ -56,14 +56,14 @@
 
   // The Workers this gateway calls. One list: a second "services" key would silently replace this one.
   "services": [
-    // Plugins, the official MCP servers (src/mcp.ts, workers/plugins). `props` name this gateway, and the plugins
+    // Plugins, the official MCP servers (src/mcp.ts, shamwari-ai/plugins). `props` name this gateway, and the plugins
     // Worker answers nobody else. Take this entry out to switch `/v1/mcp` off: it then answers 503.
     {
       "binding": "PLUGINS",
       "service": "shamwari-plugins",
       "props": { "caller": "shamwari-gateway" },
     },
-    // Plugins other people wrote, read from GitHub (src/added-skills.ts, workers/plugins-external). It answers only a caller
+    // Plugins other people wrote, read from GitHub (src/added-skills.ts, shamwari-ai/plugins). It answers only a caller
     // named here. Take this entry out to switch them off.
     {
       "binding": "PLUGINS_EXTERNAL",
@@ -86,7 +86,7 @@
   ],
 
   // Rate Limiting bindings, not keys. KV cannot count these: it loses counts under a burst. Plugin calls are counted
-  // in the plugins Worker (workers/plugins), not here.
+  // in the plugins Worker (shamwari-ai/plugins), not here.
   "ratelimits": [
     // Each person's reads of GitHub repositories (REPOSITORY_RATE_LIMIT in src/repositories.ts).
     {
