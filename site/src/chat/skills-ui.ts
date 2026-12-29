@@ -12,7 +12,7 @@
  */
 import { h } from './render';
 import { BODY_MAX, DESCRIPTION_MAX, NAME_MAX, normaliseName, parseSkillMd, validateSkill, writeSkillMd, type SkillFields, type SkillProblem } from './skill';
-import { allSkills, titleOf } from './skills';
+import { allSkills, isOurs, titleOf } from './skills';
 import type { SkillRecord, Store } from './store';
 import type { Strings } from './strings';
 import type { PageStrings } from './page-strings';
@@ -291,7 +291,7 @@ export function initSkills(root: Document, host: SkillsHost, words: () => String
   };
 
   // ---- one skill's page ----------------------------------------------------------------------------------------------
-  const kindOf = (r: SkillRecord) => (r.from ? `GitHub · ${r.from.repository}` : r.scope === 'personal' ? s().skillPersonal : r.source === 'platform' ? s().skillFromShamwari : s().skillGeneral);
+  const kindOf = (r: SkillRecord) => (isOurs(r.from) ? s().skillFromShamwari : r.from ? `GitHub · ${r.from.repository}` : r.scope === 'personal' ? s().skillPersonal : r.source === 'platform' ? s().skillFromShamwari : s().skillGeneral);
   const read = (r: SkillRecord): Partial<SkillFields> => {
     const p = parseSkillMd(r.skillMd);
     return p.ok ? p.skill : (p.partial ?? {});
@@ -304,7 +304,7 @@ export function initSkills(root: Document, host: SkillsHost, words: () => String
     title('skill').textContent = titleOf(r);
     root.querySelector('[data-page="plugins/skill/*"] [data-slot="profile-section-description"]')!.textContent = fields.description ?? '';
     $('skill-kind').textContent = kindOf(r);
-    $('skill-use').textContent = r.from ? t.skillUseAdded : own ? t.skillUsePick : t.skillUseOwn;
+    $('skill-use').textContent = isOurs(r.from) && fields.metadata?.when ? t.skillUseOwn : r.from ? t.skillUseAdded : own ? t.skillUsePick : t.skillUseOwn;
     // Strangers wrote an added one: all of the file is shown, as it is.
     if (r.from) fields.body = r.skillMd;
     $('skill-text').textContent = fields.body ?? '';

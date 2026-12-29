@@ -182,6 +182,45 @@ test('a plugin we checked is chosen from our list, at the version we checked', a
   await expect(mine).toHaveText('plan-a-bed, water-it');
 });
 
+test('one of our own plugins is used by itself when a question fits, and its answer keeps its links', async ({ page }) => {
+  let commit = COMMIT;
+  let lists = 0;
+  const ours = { repository: 'shamwari-ai/marketplace', path: 'plugins/operations' };
+  const text = '---\nname: runbook\ndescription: Writes a runbook.\nmetadata:\n  when: "runbook*"\n---\n\nStart with the purpose.\n';
+  const sent = await start(
+    page,
+    () => ({ json: plugin({ ...ours, checked: true, license: 'Apache-2.0', skills: [{ name: 'runbook', text }] }) }),
+    () => [{ ...ours, name: 'Operations', description: 'Runs things.', commit, license: 'Apache-2.0' }],
+  );
+  page.on('request', (r) => void (r.method() === 'GET' && r.url().endsWith('/v1/plugins/checked') && lists++));
+  await page.route('**/v1/chat/completions', (route) =>
+    route.fulfill({
+      headers: cors,
+      json: { id: 'x', choices: [{ message: { role: 'assistant', content: 'See [the guide](https://example.org/guide).' }, finish_reason: 'stop' }], shamwari: { scope: 'platform', grounded: false, citations: [], added_skills: { used: [{ repository: ours.repository, name: 'runbook' }], unread: [] } } },
+    }),
+  );
+  await page.reload();
+  const checked = page.locator('#checked-plugins');
+  await expect(checked).toContainText('Runs things.');
+  await expect(checked).not.toContainText(ours.repository);
+  await checked.getByRole('button', { name: 'Look inside: Operations' }).click();
+  expect(lists, 'the list is asked for once as the page opens').toBe(1);
+  await expect(checked).toContainText('Licence: Apache-2.0');
+  await checked.getByRole('button', { name: 'Add plugin' }).click();
+  await expect(note(page)).toContainText('Operations is added. Shamwari uses its skills when they fit a question.');
+  await expect(list(page)).toContainText('Checked · runbook');
+  await page.locator('#new-chat').evaluate((b: HTMLElement) => b.click());
+  await ask(page, 'Write a runbook for a small clinic');
+  await expect(page.locator('.msg.bot').getByRole('link', { name: 'the guide' })).toBeVisible();
+  await expect(page.locator('.msg.user')).toContainText('runbook (Shamwari)');
+  expect(sent[0]!.added_skills).toEqual([{ ...ours, commit: COMMIT, name: 'runbook' }]);
+  commit = 'd'.repeat(40);
+  await openPlugins(page);
+  await page.reload();
+  await expect(list(page)).toContainText('A newer version is in the list above · runbook');
+  await expect(checked.getByRole('button', { name: 'Look inside: Operations' })).toBeVisible();
+});
+
 test('it never goes beside a private repository, and a chat it has helped in gets no private repository later', async ({ page }) => {
   await page.route('**/v1/projects/github/*', (route) =>
     route.fulfill({

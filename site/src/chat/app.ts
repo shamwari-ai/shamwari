@@ -1090,6 +1090,8 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
         return;
       }
 
+      // One of our own plugins' skills is no stranger's (skills.ts allOurs).
+      if (res.ok && res.value.addedSkills && (await import('./skills').then((k) => k.allOurs(store, m.skills!)).catch(() => false))) delete res.value.addedSkills;
       if (res.ok && (unchecked || res.value.addedSkills)) {
         res.value.addedSkills = true;
         res.value.text = res.value.text.replace(/\[([^\]]*)\]\(\s*<?https?:[^)]*\)/gi, '$1');
@@ -1258,9 +1260,9 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       const kit = Promise.race([import('./skills'), ...slowly]);
       const on = await kit
         .then(async (k) => {
-          const of = await k.skillsForAsk(store, picked);
-          const skills = of.ownInformation ? [] : [...new Set([...of.skills, ...k.fitting(asked)])].slice(0, k.SKILLS_ON_MAX);
-          return { ...of, skills, names: await k.titlesFor(store, skills) };
+          const of = await k.skillsForAsk(store, picked, chat.projectId);
+          const skills = of.ownInformation ? [] : [...new Set([...of.skills, ...k.fitting(asked, auth.kind === 'mukoko' ? of.ours : [])])].slice(0, k.SKILLS_ON_MAX);
+          return { ownInformation: of.ownInformation, skills, names: await k.titlesFor(store, skills) };
         })
         .catch(() => ({ skills: [] as string[], ownInformation: picked.length > 0, names: [] as string[] }));
       if (on.ownInformation) m.ownInformation = true;

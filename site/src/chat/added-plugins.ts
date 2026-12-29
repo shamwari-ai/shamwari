@@ -1,6 +1,7 @@
 import { h } from './render';
 import type { RepositoriesHost } from './repositories-ui';
 import { fillRows, type Words } from './rows';
+import { isOurs } from './skills';
 import type { SkillsHost } from './skills-ui';
 import type { SkillRecord } from './store';
 
@@ -21,10 +22,10 @@ const COMMIT = /^[0-9a-f]{40}$/;
 const NAME = /^(?=.{1,64}$)[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 interface Found {
+  /** With the gateway's word on whether we checked this version. The page asks our list again: a version can be taken off it later. */
   from: Omit<NonNullable<SkillRecord['from']>, 'name'>;
-  /** The gateway's word for this look only. It is not kept: what we have read can be taken off our list later. */
-  checked: boolean;
   description: string;
+  license: string;
   skills: { name: string; text: string }[];
   leftOut: { name: string; why: string }[];
   more: number;
@@ -48,13 +49,15 @@ let turn = 0;
 let drawnFor = -1;
 /** Null until we have it, and when it cannot be had. */
 let listed: Listed[] | null = null;
+/** The list is on its way: the page is drawn more than once as it opens. */
+let asking = false;
 /** Where the person was, to go back to. */
 let asker: HTMLElement;
 
 const tell = (text: string) => void ($('plugin-note').textContent = text);
-/** A plugin goes by its address: the name it gives itself could pass for one of ours. */
-const nameOf = (f: Pick<Found['from'], 'repository' | 'path'>) => [f.repository, f.path].filter(Boolean).join('/');
 const sameOne = (a: Pick<Found['from'], 'repository' | 'path'>, b: Pick<Found['from'], 'repository' | 'path'>) => a.repository.toLowerCase() === b.repository.toLowerCase() && a.path === b.path;
+/** A plugin goes by its address: the name it gives itself could pass for one of ours. One on our list goes by the name we gave it there. */
+const nameOf = (f: Found['from']) => listed?.find((c) => sameOne(c, f) && (c.commit === f.commit || isOurs(f)))?.name ?? [f.repository, f.path].filter(Boolean).join('/');
 
 function parse(body: unknown, s: Words): Found | null {
   const p = ((body as { plugin?: unknown } | null)?.plugin ?? {}) as Record<string, unknown>;
@@ -64,9 +67,9 @@ function parse(body: unknown, s: Words): Found | null {
   const also = (p.also ?? {}) as Record<string, unknown>;
   const hosts = Array.isArray(also.mcp_hosts) ? also.mcp_hosts.map((x) => line(x, 100)).filter(Boolean) : [];
   return {
-    from: { repository, path, commit: p.commit },
-    checked: p.checked === true,
+    from: { repository, path, commit: p.commit, ...(p.checked === true && { checked: true as const }) },
     description: line(p.description, 400),
+    license: line(p.license, 60),
     skills: list(p.skills).flatMap((k) => (typeof k.name === 'string' && NAME.test(k.name) && typeof k.text === 'string' ? [{ name: k.name, text: k.text }] : [])).slice(0, SKILLS_SHOWN),
     leftOut: list(p.left_out).map((k) => ({ name: line(k.name, 64), why: line(k.why, 20) })).slice(0, SKILLS_SHOWN),
     more: typeof p.more === 'number' ? p.more : 0,
@@ -129,7 +132,8 @@ function show(f: Found) {
   open(
     h('h3', { tabindex: '-1' }, nameOf(f.from)),
     f.description ? h('p', {}, f.description) : null,
-    h('p', {}, h('strong', {}, f.checked ? s.pluginChecked : s.pluginUnchecked)),
+    h('p', {}, h('strong', {}, f.from.checked ? s.pluginChecked : s.pluginUnchecked)),
+    f.license ? h('p', {}, put(s.pluginLicence, { licence: f.license })) : null,
     ...f.skills.map((k) => h('details', {}, h('summary', {}, k.name), h('p', { class: 'page-text' }, k.text))),
     f.skills.length ? null : h('p', {}, s.pluginNoSkills),
     f.leftOut.length ? h('p', {}, put(s.pluginLeftOut, { names: f.leftOut.map((k) => `${k.name} (${why[k.why] ?? s.pluginTooMany})`).join(', ') })) : null,
@@ -163,7 +167,7 @@ async function keep(f: Found, button: HTMLButtonElement, gen: number) {
   }
   shut();
   $<HTMLInputElement>('plugin-repository').value = '';
-  tell(put(s.pluginAdded, { name: nameOf(f.from) }));
+  tell(put(isOurs(f.from) ? s.pluginAddedOurs : s.pluginAdded, { name: nameOf(f.from) }));
   await drawAdded();
   back();
 }
@@ -186,7 +190,7 @@ function blankRow(label: string, description: string): HTMLElement {
 /** One we checked. With this very version already added there is nothing to press; with another, looking inside offers this one. */
 function checkedRow(p: Listed, added: boolean): HTMLElement {
   const s = words();
-  const el = blankRow(p.name, `${p.description} · ${added ? s.pluginIsAdded : nameOf(p)}`);
+  const el = blankRow(p.name, [p.description, added && s.pluginIsAdded].filter(Boolean).join(' · '));
   const button = el.querySelector('button')!;
   if (added) {
     button.remove();
@@ -201,9 +205,11 @@ function checkedRow(p: Listed, added: boolean): HTMLElement {
 /** Our own list. When it cannot be had, or has nothing on it, the page is as it was without it. */
 async function drawListed() {
   const gen = host.store.generation;
+  asking = true;
   const res = await call('checked').catch(() => null);
   const body = res?.ok ? ((await res.json().catch(() => null)) as { plugins?: unknown } | null) : null;
   if (gen !== host.store.generation) return;
+  asking = false;
   listed = Array.isArray(body?.plugins) ? list(body.plugins).flatMap((p) => {
     const [repository, name] = [line(p.repository, 140), line(p.name, 80)];
     return repository && name && typeof p.path === 'string' && typeof p.commit === 'string' && COMMIT.test(p.commit) ? [{ repository, name, path: p.path, commit: p.commit, description: line(p.description, 300) }] : [];
@@ -215,7 +221,7 @@ function row(f: Found['from'], skills: SkillRecord[]): HTMLElement {
   const s = words();
   // Asked of our list as it is now, never of what this device keeps. Without the list, neither is said.
   const now = listed?.find((c) => sameOne(c, f));
-  const known = listed ? [now && skills.every((k) => k.from!.commit === now.commit) ? s.skillChecked : s.skillUnchecked] : [];
+  const known = listed ? [now && skills.every((k) => k.from!.commit === now.commit) ? s.skillChecked : now && isOurs(f) ? s.pluginNewer : s.skillUnchecked] : [];
   const el = blankRow(nameOf(f), `${[...known, ''].join(' · ')}${skills.map((k) => k.from!.name).join(', ')}`);
   const remove = el.querySelector('button')!;
   remove.setAttribute('aria-label', put(s.repositoryRemove, { name: nameOf(f) }));
@@ -287,9 +293,10 @@ export async function drawAddedPlugins(theHost: AddedHost, theWords: () => Words
   if (drawnFor !== host.store.generation) {
     drawnFor = host.store.generation;
     listed = null;
+    asking = false;
     shut();
     tell('');
   }
-  if (!listed) void drawListed();
+  if (!listed && !asking) void drawListed();
   await drawAdded();
 }
