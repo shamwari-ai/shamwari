@@ -458,7 +458,7 @@ test('Devices opens the one Security page of the Mukoko account, and this device
   await openAccount(page);
   await page.locator('#settings-page [data-page="settings"]').getByRole('link', { name: 'Devices' }).click();
   const devices = page.locator('[data-page="settings/devices"]');
-  await expect(devices.getByRole('link', { name: 'Where you are signed in' })).toHaveAttribute('href', 'https://identity.mukoko.com/security');
+  await expect(devices.getByRole('link', { name: 'Where you are signed in' })).toHaveAttribute('href', 'https://identity.mukoko.com/security?app=shamwari');
   await expect(devices).toContainText('up to five hours');
   await devices.getByRole('link', { name: 'Sign out', exact: true }).click();
   await page.locator('#signout-confirm').click();

@@ -15,7 +15,7 @@ import {
 import { rootResponse } from './root';
 import { gate, isGated, unavailable } from './gate';
 import { SIGNALS_PATH, signals, type Dataset } from './signals';
-import { makePort, type Port, type WorkerEnv } from './workos-port';
+import { makePort, secret, type Port, type WorkerEnv } from './workos-port';
 
 export { SessionRefresh } from './refresh-do';
 
@@ -166,6 +166,7 @@ export default {
         port,
         now: Date.now,
         randomState,
+        cookieKey: async () => (await secret(env.COOKIE_PASSWORD)) ?? '',
         waitUntil: (p) => ctx.waitUntil(p),
         async refresh(sid, sealed): Promise<RefreshResult> {
           const ns = env.SESSION_REFRESH;

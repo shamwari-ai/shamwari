@@ -239,6 +239,20 @@ describe('person', () => {
   });
 });
 
+describe('account', () => {
+  it('names the person the way the account site expects, and is null when the cookie names nobody', async () => {
+    const account = async (user: unknown) =>
+      (await makePort(env, fakeWorkos({ getSessionFromCookie: async () => (user ? { accessToken: jwt({ sid: 's' }), user } : undefined) }).w)).account('S');
+    expect(await account({ id: 'u1', firstName: 'Tendai', lastName: null, email: 't@example.com', metadata: { a: 'b' } })).toEqual({
+      id: 'u1',
+      email: 't@example.com',
+      first_name: 'Tendai',
+      last_name: null,
+    });
+    expect(await account(null)).toBeNull();
+  });
+});
+
 describe('sessions', () => {
   const at = new Date('2026-12-28T09:00:00Z');
   const session = (over: Record<string, unknown>) => ({ id: 's', userId: 'u1', ipAddress: '192.0.2.1', userAgent: 'UA', status: 'active', expiresAt: new Date(Date.now() + 60_000), updatedAt: at, ...over });

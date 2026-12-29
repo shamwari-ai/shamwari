@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CheckResult } from '../../worker/session';
 import {
+  AUTH_ACCOUNT,
   AUTH_CALLBACK,
   AUTH_DEVICES,
   AUTH_LOGIN,
@@ -179,8 +180,8 @@ describe('a device holding both an old /lite/ session cookie and a new one', () 
 });
 
 describe('the sign-in routes are at the root, never under the app\'s path (/chat/, or the old /lite/)', () => {
-  it('AUTH_ROUTES are /auth/login, /callback, /auth/token, /auth/me, /auth/devices and /auth/logout, and none starts with /lite/ or /chat/', () => {
-    expect([...AUTH_ROUTES].sort()).toEqual([AUTH_CALLBACK, AUTH_DEVICES, AUTH_LOGIN, AUTH_LOGOUT, AUTH_ME, AUTH_TOKEN].sort());
+  it('AUTH_ROUTES are /auth/login, /callback, /auth/token, /auth/me, /auth/devices, /auth/account and /auth/logout, and none starts with /lite/ or /chat/', () => {
+    expect([...AUTH_ROUTES].sort()).toEqual([AUTH_ACCOUNT, AUTH_CALLBACK, AUTH_DEVICES, AUTH_LOGIN, AUTH_LOGOUT, AUTH_ME, AUTH_TOKEN].sort());
     expect(AUTH_LOGIN).toBe('/auth/login');
     expect(AUTH_CALLBACK).toBe('/callback');
     for (const r of AUTH_ROUTES) expect(r.startsWith('/lite/') || r.startsWith('/chat/'), r).toBe(false);

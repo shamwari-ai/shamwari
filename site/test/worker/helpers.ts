@@ -1,4 +1,5 @@
 import type { SignedInSession } from '../../worker/device';
+import type { Answer } from '../../worker/handover';
 import type { AuthKitPort, CheckResult, Deps, Person, RefreshResult } from '../../worker/session';
 
 export const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
@@ -11,6 +12,7 @@ export interface Fake extends AuthKitPort {
   codeResult: { sealed: string } | null;
   checkResult: CheckResult;
   personResult: Person | null;
+  accountResult: Answer['user'] | null;
   revokeFails: boolean;
   /** Each person's live sessions, by their id. null: WorkOS cannot say. */
   sessionsOf: Record<string, SignedInSession[]> | null;
@@ -22,6 +24,7 @@ export function fakePort(): Fake {
     codeResult: { sealed: 'SEALED-NEW' },
     checkResult: { status: 'invalid' },
     personResult: { name: 'Tendai Moyo', email: 'tendai@example.com' },
+    accountResult: { id: 'user_1', email: 'tendai@example.com', first_name: 'Tendai', last_name: 'Moyo' },
     revokeFails: false,
     sessionsOf: {},
     authorizationUrl: (state) => `https://auth.example/authorize?state=${state}`,
@@ -36,6 +39,10 @@ export function fakePort(): Fake {
     async person(sealed) {
       f.calls.push(`person:${sealed}`);
       return f.personResult;
+    },
+    async account(sealed) {
+      f.calls.push(`account:${sealed}`);
+      return f.accountResult;
     },
     async sessions(userId) {
       f.calls.push(`sessions:${userId}`);
@@ -60,6 +67,7 @@ export function deps(port: AuthKitPort, refresh?: Deps['refresh']): Deps & { wai
     refresh: refresh ?? (async (): Promise<RefreshResult> => ({ status: 'denied' })),
     now: () => NOW,
     randomState: () => 'STATE123',
+    cookieKey: async () => 'k'.repeat(32),
     waitUntil: (p) => void waited.push(p),
     waited,
   };

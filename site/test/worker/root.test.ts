@@ -100,7 +100,7 @@ describe('the Worker', () => {
     expect(body).toBe('Not found');
   });
 
-  it('still hands each of the four sign-in routes to sign-in, not the 404', async () => {
+  it('still hands each sign-in route to sign-in, not the 404', async () => {
     // With nothing configured, sign-in cannot work and every route says "unavailable" (503) with a Retry-After. None
     // is the 404, and none redirects back to the app: the gate would send that straight back to sign-in (a loop).
     for (const path of AUTH_ROUTES) {
