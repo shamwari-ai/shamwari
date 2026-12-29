@@ -61,17 +61,17 @@ const showSkills = skillsEnabled(import.meta.env.PUBLIC_CHAT_SKILLS);
       <button type="button" id="side-search" class="icon-btn" data-section="search" aria-label={en.search} data-i18n-attr="aria-label:search"><Icon name="search" class="i" /></button>
     </div>
     <div class="chats" data-slot="sidebar-body">
-      <nav class="side-primary" aria-label={en.sections} data-i18n-attr="aria-label:sections">
-        <ul class="side-list">
-          <li><button type="button" class="side-row" data-section="chat" aria-current="page"><Icon name="message" class="side-icon" /><span data-i18n="navChat">{en.navChat}</span></button></li>
-          <li><button type="button" class="side-row" data-section="projects"><Icon name="folder" class="side-icon" /><span data-i18n="projects">{en.projects}</span></button></li>
-          <li><span class="side-row side-disabled" aria-disabled="true"><Icon name="hammer" class="side-icon" /><span data-i18n="navFactory">{en.navFactory}</span><span class="side-chip" data-i18n="comingSoon">{en.comingSoon}</span></span></li>
-          <li><button type="button" class="side-row" data-section="tasks"><Icon name="list-checks" class="side-icon" /><span data-i18n="tasks">{en.tasks}</span></button></li>
-          <li><button type="button" class="side-row" data-section="artifacts"><Icon name="files" class="side-icon" /><span data-i18n="artifacts">{en.artifacts}</span></button></li>
+      <nav class="side-primary" data-slot="side-nav" aria-label={en.sections} data-i18n-attr="aria-label:sections">
+        <div data-slot="nav-group"><ul class="side-list">
+          <li data-slot="nav-item"><button type="button" class="side-row" data-nav-row data-section="chat" aria-current="page"><Icon name="message" class="side-icon" /><span data-slot="nav-label" data-i18n="navChat">{en.navChat}</span></button></li>
+          <li data-slot="nav-item"><button type="button" class="side-row" data-nav-row data-section="projects"><Icon name="folder" class="side-icon" /><span data-slot="nav-label" data-i18n="projects">{en.projects}</span></button></li>
+          <li data-slot="nav-item"><span class="side-row side-disabled" data-nav-row aria-disabled="true"><Icon name="hammer" class="side-icon" /><span data-slot="nav-label" data-i18n="navFactory">{en.navFactory}</span><span data-slot="nav-badge" data-i18n="comingSoon">{en.comingSoon}</span></span></li>
+          <li data-slot="nav-item"><button type="button" class="side-row" data-nav-row data-section="tasks"><Icon name="list-checks" class="side-icon" /><span data-slot="nav-label" data-i18n="tasks">{en.tasks}</span></button></li>
+          <li data-slot="nav-item"><button type="button" class="side-row" data-nav-row data-section="artifacts"><Icon name="files" class="side-icon" /><span data-slot="nav-label" data-i18n="artifacts">{en.artifacts}</span></button></li>
           {showSkills
-            ? (<li><button type="button" class="side-row" data-section="plugins"><Icon name="puzzle" class="side-icon" /><span data-i18n="navPlugins">{en.navPlugins}</span></button></li>)
-            : (<li><span class="side-row side-disabled" aria-disabled="true"><Icon name="puzzle" class="side-icon" /><span data-i18n="navPlugins">{en.navPlugins}</span><span class="side-chip" data-i18n="comingSoon">{en.comingSoon}</span></span></li>)}
-        </ul>
+            ? (<li data-slot="nav-item"><button type="button" class="side-row" data-nav-row data-section="plugins"><Icon name="puzzle" class="side-icon" /><span data-slot="nav-label" data-i18n="navPlugins">{en.navPlugins}</span></button></li>)
+            : (<li data-slot="nav-item"><span class="side-row side-disabled" data-nav-row aria-disabled="true"><Icon name="puzzle" class="side-icon" /><span data-slot="nav-label" data-i18n="navPlugins">{en.navPlugins}</span><span data-slot="nav-badge" data-i18n="comingSoon">{en.comingSoon}</span></span></li>)}
+        </ul></div>
       </nav>
       {/* One chat's own menu in the list (its "..."): pin, project, delete. Inside the drawer, so opening it keeps the drawer open. */}
       <div id="row-menu" class="menu row-menu" popover role="group" aria-label={en.chatOptions} data-i18n-attr="aria-label:chatOptions">
@@ -82,12 +82,12 @@ const showSkills = skillsEnabled(import.meta.env.PUBLIC_CHAT_SKILLS);
       </div>
       <div class="side-scroll">
         <div data-panel="chat">
-          <details id="side-pinned" class="side-group" open hidden>
-            <summary class="chats-title"><span data-i18n="pinned">{en.pinned}</span><Icon name="chevron-down" class="chats-chev" /></summary>
+          <details id="side-pinned" class="side-group" data-slot="nav-group" open hidden>
+            <summary class="chats-title" data-slot="nav-group-label"><span data-i18n="pinned">{en.pinned}</span><Icon name="chevron-down" class="chats-chev" /></summary>
             <ul id="pinned-list" class="side-list"></ul>
           </details>
-          <details id="side-chats" class="side-group" open hidden>
-            <summary class="chats-title"><span data-i18n="recents">{en.recents}</span><Icon name="chevron-down" class="chats-chev" /></summary>
+          <details id="side-chats" class="side-group" data-slot="nav-group" open hidden>
+            <summary class="chats-title" data-slot="nav-group-label"><span data-i18n="recents">{en.recents}</span><Icon name="chevron-down" class="chats-chev" /></summary>
             <div id="history"><ul id="history-list" class="side-list"></ul></div>
           </details>
           <p id="history-unavailable" class="side-empty" role="status" hidden data-i18n="historyUnavailable">{en.historyUnavailable}</p>
@@ -96,11 +96,11 @@ const showSkills = skillsEnabled(import.meta.env.PUBLIC_CHAT_SKILLS);
       </div>
     </div>
       {/* The account row: it opens the Settings page, and the card there leads to the Profile page. */}
-      <div class="side-foot">
+      <div class="side-foot" data-slot="sidebar-foot">
         <nav class="side-nav" aria-label={en.settings} data-i18n-attr="aria-label:settings">
-          <button type="button" id="open-settings" class="side-row side-account" data-section="settings"><span class="avatar" aria-hidden="true"><Icon name="user" class="side-icon" /></span><span data-i18n="settings">{en.settings}</span><Icon name="chevrons-up-down" class="side-icon side-gear" /></button>
+          <button type="button" id="open-settings" class="side-row side-account" data-nav-row data-section="settings"><span class="avatar" aria-hidden="true"><Icon name="user" class="side-icon" /></span><span data-slot="nav-label" data-i18n="settings">{en.settings}</span><Icon name="chevrons-up-down" class="side-icon side-gear" /></button>
         </nav>
-        <button type="button" id="side-new" class="side-row"><Icon name="edit" class="side-icon" /><span data-i18n="newChat">{en.newChat}</span></button>
+        <button type="button" id="side-new" class="side-row" data-nav-row><Icon name="edit" class="side-icon" /><span data-slot="nav-label" data-i18n="newChat">{en.newChat}</span></button>
       </div>
   </aside>
 

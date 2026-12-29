@@ -10,6 +10,7 @@
 @import './tokens.css';
 @import './names.css';
 @import '@bundu/ui/styles/pattern/mzizi-shell.css' layer(mzizi-shell);
+@import '@bundu/ui/styles/pattern/mzizi-sidebar.css';
 @import '@bundu/ui/styles/pattern/mzizi-chat.css';
 @import './parts.css';
 
@@ -296,6 +297,7 @@ html.app body {
 [data-slot='app-main'] {
   flex: 1 1 0;
   min-width: 0;
+  min-height: 0;
   height: var(--chat-viewport-height, 100dvh);
   display: flex;
   flex-direction: column;
@@ -396,12 +398,7 @@ html[data-view='pending'] dialog {
 }
 
 .side-head {
-  flex: none;
-  display: flex;
-  align-items: center;
   justify-content: space-between;
-  gap: var(--gap-floor);
-  padding: var(--gap-floor) var(--page-inset);
   border-bottom: var(--hairline);
 }
 .brand {
@@ -435,11 +432,10 @@ html[data-view='pending'] dialog {
   overscroll-behavior: contain;
   scroll-padding-block-start: var(--gap-floor);
 }
-.side-list {
-  display: flex;
-  flex-direction: column;
+/* The rows are Mzizi's (mzizi-sidebar.css, by data-nav-row and data-slot): its shape, its place you are in, its tags and headings.
+   Here they keep the app's control size and the floor's gap, and a button answers a mouse as a link does. */
+.side-list[class] {
   gap: var(--gap-floor);
-  min-width: 0;
 }
 .side-scroll {
   flex: 1 0 auto;
@@ -448,78 +444,36 @@ html[data-view='pending'] dialog {
   gap: var(--gap-floor);
 }
 .side-foot {
-  flex: none;
-  display: flex;
   flex-direction: column;
+  align-items: stretch;
   gap: var(--gap-floor);
   margin-block-start: var(--gap-floor);
   padding-inline: var(--inset-floor);
   padding-block: var(--gap-floor) max(var(--gap-floor), env(safe-area-inset-bottom));
   border-top: var(--hairline);
 }
-/* A row reads as text: no border and no fill at rest, a soft fill on hover, a stronger one on the open section. */
-.side-row {
-  display: flex;
-  align-items: center;
-  gap: var(--gap-floor);
-  inline-size: 100%;
+[data-nav-row] {
   min-height: var(--ctl);
-  min-width: var(--ctl);
-  padding: 0 var(--gap-floor);
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--quiet);
-  font-size: var(--ui);
-  font-weight: 400;
-  line-height: 1.3;
-  text-decoration: none;
+  padding-block: 0;
   text-align: start;
-  white-space: normal;
-  overflow-wrap: normal;
 }
-.side-row:hover {
+[data-nav-row]:not([aria-disabled], [aria-current]):hover {
   background: var(--fill);
-  color: var(--foreground);
 }
-.side-row[aria-current] {
-  background: var(--fill);
-  color: var(--foreground);
-  font-weight: 500;
-}
-.side-disabled,
-.side-disabled:hover {
-  background: none;
+.side-disabled {
   color: var(--quiet);
-  cursor: default;
-}
-.side-chip {
-  margin-inline-start: auto;
-  padding: 0 0.4em;
-  border: var(--hairline);
-  border-radius: var(--radius-full);
-  font-size: var(--meta);
-  white-space: normal;
-  text-align: end;
 }
 .chats-title,
 .side-date {
   display: flex;
   align-items: center;
   min-height: var(--ctl);
-  padding-inline: var(--gap-floor);
-  font-size: var(--meta);
-  font-weight: 400;
-  color: var(--quiet);
   list-style: none;
-  cursor: default;
 }
-summary.chats-title {
-  font-size: var(--ui);
+.chats-title {
   cursor: pointer;
-  border-radius: var(--radius-sm);
 }
-summary.chats-title::-webkit-details-marker {
+.chats-title::-webkit-details-marker {
   display: none;
 }
 /* Mzizi's chevron, not a text triangle: down when the group is open, right when it is folded. */
@@ -531,7 +485,7 @@ details:not([open]) > summary .chats-chev {
   rotate: -90deg;
 }
 .side-empty {
-  padding-inline: var(--gap-floor);
+  padding-inline: var(--inset-floor);
   font-size: var(--meta);
   color: var(--quiet);
   line-height: var(--leading-floor);
@@ -547,15 +501,9 @@ details:not([open]) > summary .chats-chev {
   flex: 1 1 0;
   min-width: 0;
 }
-.chat-row-title {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .chat-row-when {
   flex: none;
+  font-weight: 400;
   font-variant-numeric: tabular-nums;
   font-size: var(--meta);
   color: var(--quiet);
@@ -1597,10 +1545,6 @@ summary > .cite-title {
    remembered). The account row at the foot is a card: a round avatar, the label and a chevrons mark. The brand reads in the
    family's serif. In the rail every label stays in the page for screen readers and is only
    drawn away, so each icon button keeps its name. */
-.side-account {
-  gap: var(--gap-floor);
-  padding-inline: var(--gap-floor);
-}
 .avatar {
   flex: none;
   display: inline-flex;
@@ -1611,15 +1555,6 @@ summary > .cite-title {
   border-radius: var(--radius-full);
   background: var(--fill-on);
   color: var(--foreground);
-}
-.side-account > span:not(.avatar) {
-  flex: 1 1 0;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--foreground);
-  font-weight: 500;
 }
 .side-gear {
   margin-inline-start: auto;
@@ -1641,8 +1576,9 @@ summary > .cite-title {
   html:is([data-side='closed'], [data-beside]) .side-primary .side-list {
     align-items: center;
   }
+  html:is([data-side='closed'], [data-beside]) .side-foot { align-items: center; }
+  html:is([data-side='closed'], [data-beside]) .side-head .brand { justify-content: center; }
   html:is([data-side='closed'], [data-beside]) .side-row {
-    position: relative;
     justify-content: center;
     inline-size: var(--ctl);
     padding: 0;
@@ -1757,10 +1693,8 @@ summary > .cite-title {
 [data-slot='mzizi-bottom-nav'] { display: none; }
 @media (max-width: 63.999rem) {
   .side-head, .chats { padding-inline: var(--inset-floor); }
-  .side-row { overflow-wrap: anywhere; }
-  .side-row > span { min-width: 0; }
-  .side-row.side-disabled { flex-wrap: wrap; }
-  .side-disabled .side-chip { margin-inline-start: 0; }
+  .side-disabled { flex-wrap: wrap; }
+  .side-disabled > [data-slot='nav-label'] { flex: 1 0 auto; }
   .side-foot {
     flex-direction: row;
     align-items: center;
@@ -1790,8 +1724,8 @@ summary > .cite-title {
     background: var(--foreground);
     font-weight: 600;
   }
+  .side-foot #side-new > svg { color: inherit; }
   .side-foot #side-new:hover { background: var(--quiet); }
-  .side-primary .side-row:not(.side-disabled), .chat-row { color: var(--foreground); }
   [data-slot='mzizi-bottom-nav'][data-look='shell'] {
     position: relative;
     inset: auto;

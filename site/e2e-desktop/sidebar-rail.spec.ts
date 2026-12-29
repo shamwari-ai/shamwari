@@ -22,6 +22,15 @@ test('the panel button collapses the sidebar to an icon rail, names kept, and it
   }
   expect(await page.locator('#chat-sidebar .side-head .wordmark').evaluate((el) => el.getBoundingClientRect().width), 'the wordmark is drawn away').toBeLessThanOrEqual(1);
   expect(await underTheFloor(page, { minHit: 24, minBody: 15 }), 'the rail meets the floor with a mouse').toEqual([]);
+  // Every picture stands on one line down the middle, the mark at the top and the two at the foot included.
+  const middles = await side.evaluate((el) =>
+    [...el.querySelectorAll('.brand-mark, .side-head .i, .side-row > svg:not(.side-gear), .side-row > .avatar')]
+      .map((p) => p.getBoundingClientRect())
+      .filter((r) => r.width > 0)
+      .map((r) => r.x + r.width / 2),
+  );
+  expect(middles.length).toBeGreaterThan(8);
+  expect(Math.max(...middles) - Math.min(...middles), 'the pictures line up').toBeLessThanOrEqual(1);
   // The choice is remembered.
   await page.reload();
   await page.waitForSelector('html[data-ready="true"]');
