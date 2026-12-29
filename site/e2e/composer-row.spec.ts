@@ -15,8 +15,17 @@ for (const width of [320, 360, 390]) {
     expect(send.x + send.width).toBeLessThanOrEqual(form.x + form.width);
     expect(await page.locator('#composer').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     for (const label of await page.locator('[data-slot="bottom-nav-label"]').all()) {
-      // Noto's descenders need about 1.36 of the size; a shorter line clips them.
-      expect(await label.evaluate((el) => el.clientHeight / parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(1.36);
+      // The label clips what is outside its box, so the letters' own ink has to end above the bottom of it.
+      const room = await label.evaluate((el) => {
+        const css = getComputedStyle(el);
+        const pen = document.createElement('canvas').getContext('2d')!;
+        pen.font = `${css.fontWeight} ${css.fontSize} ${css.fontFamily}`;
+        const m = pen.measureText(el.textContent!.trim());
+        const baseline = (el.clientHeight - m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2 + m.fontBoundingBoxAscent;
+        return { below: el.clientHeight - baseline - m.actualBoundingBoxDescent, across: el.clientWidth - el.scrollWidth };
+      });
+      expect(room.below).toBeGreaterThanOrEqual(0);
+      expect(room.across).toBe(0);
     }
   });
 }
