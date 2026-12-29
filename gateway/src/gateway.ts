@@ -42,6 +42,8 @@ export interface InferOptions {
    * left, and a long prompt may be what the first one ran out of time on.
    */
   fallbackMessages?: Message[];
+  /** The prompt holds something only this person may see, so AI Gateway keeps no copy of the answer. */
+  skipCache?: boolean;
 }
 
 /**
@@ -359,7 +361,7 @@ export async function infer(
   options?: InferOptions,
 ): Promise<InferenceResult> {
   const failures: StepFailure[] = [];
-  const first = await viaGateway(env, target, messages, meta, false, maxTokens, failures, options);
+  const first = await viaGateway(env, target, messages, meta, options?.skipCache, maxTokens, failures, options);
   if (first) return first;
   try {
     return await viaWorkersAI(env, target, options?.fallbackMessages ?? messages, meta.scope, maxTokens, options);
@@ -585,7 +587,7 @@ async function viaGatewayStream(
     const aigToken = await gatewayToken(env);
     const res = await post(
       `https://gateway.ai.cloudflare.com/v1/${env.CF_ACCOUNT_ID}/${env.CF_GATEWAY_ID}/compat/chat/completions`,
-      aigRequestHeaders(aigToken, meta),
+      aigRequestHeaders(aigToken, meta, options?.skipCache),
       gatewayModel(env, target),
       messages,
       Math.min(maxTokens, DEFAULT_MAX_OUTPUT_TOKENS),

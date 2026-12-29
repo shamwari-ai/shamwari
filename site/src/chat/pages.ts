@@ -7,6 +7,7 @@ import { appState, onAppState } from './app-state';
 import { chatText, saveText } from './chat-text';
 import { applyStrings, lookup } from './i18n';
 import { PAGE_STRINGS, type PageStrings } from './page-strings';
+import { forgetGithubAccount } from './github-account-ui';
 import type { Store } from './store';
 import { LANGUAGES, type Strings } from './strings';
 import { applyTheme, savedTheme } from './theme';
@@ -318,6 +319,7 @@ export function forget(): void {
   find('#devices')?.replaceChildren();
   find('#usage')?.replaceChildren();
   if (filled) beside.closePanel();
+  forgetGithubAccount();
   document.querySelectorAll(':is(main > [data-panel], #side-panel) .page-rows').forEach((el) => el.replaceChildren());
   document.querySelectorAll<HTMLInputElement>('main > [data-panel] input[type="search"]').forEach((el) => (el.value = ''));
   if (host) drawPerson();

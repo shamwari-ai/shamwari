@@ -424,10 +424,16 @@ notes and finished tasks. `src/chat/task.ts` holds what may follow what, `src/ch
   `#projects/edit/new` (or `/edit/<id>`) names it and says what it is for. A task, chat or answer says which project it is in; a
   project keeps no list of its own, so the project's page and the Tasks page cannot disagree. What a project is for is shown to the
   person only: it is not sent with a question.
-- **GitHub repositories** (`src/chat/repositories-ui.ts`). A project can name up to three public repositories. The gateway checks
+- **GitHub repositories** (`src/chat/repositories-ui.ts`). A project can name up to three repositories. The gateway checks
   one when it is added (`POST /v1/projects/repositories`) and reads them for each question asked in the project's chats; the device
   keeps only which ones were chosen. They are not sent with a question about the person's own information. When one could not be
-  read, the answer says so. Signed-in people only. Private repositories need a linked GitHub account, which is not here yet.
+  read, the answer says so. Signed-in people only.
+- **A person's own GitHub account** (`src/chat/github-account-ui.ts`), for private repositories. Nothing shows until the gateway says
+  linking is on. **Link GitHub** goes to GitHub, which sends the browser back to `/chat/github/`: that is the app itself under another
+  address (`worker/gate.ts`), which takes GitHub's code out of the address before anything else runs (`src/chat/github-return.ts`), opens
+  the project the person left and finishes the link as whoever is signed in. What Shamwari does with a private repository is said above
+  the choice, before one can be picked. A private repository goes with a question as `private: true`; that gives nobody access, because
+  GitHub decides what the asking person's account may open. The page never holds a GitHub token.
 
 ## Attachments, phase 1: on this device only (2026-11-12)
 

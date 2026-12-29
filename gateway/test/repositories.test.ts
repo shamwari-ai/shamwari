@@ -17,7 +17,8 @@ const KEY_AUTH: AuthContext = { apiKeyId: 'k1', ownerEntityId: 'e1', ownerPerson
 describe('the repositories field', () => {
   it('takes up to three names with their numbers, and nothing else', () => {
     expect(parseRepositories(undefined)).toEqual([]);
-    expect(parseRepositories([{ ...CHOSEN, extra: 1 }])).toEqual([CHOSEN]);
+    expect(parseRepositories([{ ...CHOSEN, extra: 1, private: 'yes' }])).toEqual([CHOSEN]);
+    expect(parseRepositories([{ ...CHOSEN, private: true }])).toEqual([{ ...CHOSEN, private: true }]);
     for (const bad of [null, 'a/b', [null], [{ repository: 'a/b' }], [{ ...CHOSEN, repository_id: 0 }], [{ ...CHOSEN, repository: '../x/y' }], Array(4).fill(CHOSEN)]) {
       expect(parseRepositories(bad)).toBeNull();
     }
@@ -49,6 +50,8 @@ describe('through the gateway', () => {
   let module: () => Response | Promise<Response>;
   let model: () => Response;
   let prompt: string;
+  let skipped: string | null;
+  let coreDown: boolean;
   let taken: number;
   let core: Record<string, unknown>;
 
@@ -91,6 +94,8 @@ describe('through the gateway', () => {
     taken = 0;
     core = {};
     prompt = '';
+    skipped = null;
+    coreDown = false;
     module = () => Response.json({ passages: [PASSAGE], unread: [] });
     model = () => Response.json({ choices: [{ message: { content: 'An answer.' }, finish_reason: 'stop' }], usage: { prompt_tokens: 1, completion_tokens: 1 } });
     vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -99,9 +104,11 @@ describe('through the gateway', () => {
       const u = String(input instanceof Request ? input.url : input);
       if (u === 'https://jwks.example/keys') return Response.json({ keys: [jwk] });
       if (new URL(u).hostname === 'gateway.ai.cloudflare.com') {
+        skipped = new Headers(init?.headers).get('cf-aig-skip-cache');
         prompt = (JSON.parse(String(init?.body)) as { messages: { content: string }[] }).messages[0]!.content;
         return model();
       }
+      if (u.includes('/ground/search') && coreDown) return new Response('down', { status: 503 });
       if (u.includes('/ground/search')) return Response.json({ chunks: [], hit: false, scope: 'platform', ...core });
       return Response.json({ total_tokens: 0 });
     });
@@ -139,6 +146,19 @@ describe('through the gateway', () => {
     expect(asked[0]!.body).toEqual({ repositories: [CHOSEN], question: 'When does the seeds project say to plant?' });
     expect([...asked[0]!.headers.keys()]).toEqual(['content-type']);
     expect(JSON.stringify(asked)).not.toContain('person_a');
+    expect(skipped, 'AI Gateway keeps no copy of the answer').toBe('true');
+    expect(prompt).toContain(`> Link: ${PASSAGE.url}`);
+    expect(prompt).not.toMatch(/^Link: /m);
+  });
+
+  it('stores no conversation, whichever app asked, and leaves an ordinary chat cacheable', async () => {
+    const stored: { collection: string }[] = [];
+    const SINK = { send: async (m: { collection: string }) => void stored.push(m), sendBatch: async (ms: { body: { collection: string } }[]) => void stored.push(...ms.map((m) => m.body)) };
+    await chat({}, makeEnv({ SINK }));
+    expect(stored.filter((m) => m.collection === 'conversations')).toEqual([]);
+    await chat({ repositories: undefined }, makeEnv({ SINK }));
+    expect(stored.filter((m) => m.collection === 'conversations')).toHaveLength(1);
+    expect(skipped).toBeNull();
   });
 
   it('keeps text that poses as our instructions inside the quoting', async () => {
@@ -238,6 +258,75 @@ describe('through the gateway', () => {
     const body = (await (await chat({ repositories: undefined })).json()) as Answer;
     expect(body.shamwari.repositories).toBeUndefined();
     expect(asked).toEqual([]);
+  });
+
+  describe('a private repository', () => {
+    const OWN = { ...CHOSEN, private: true };
+
+    it('is read as the person who is signed in, whoever the request names, and not out of what everybody shares', async () => {
+      const env = makeEnv({ REPOSITORY_TOTAL_LIMITER: { limit: async () => ({ success: false }) } });
+      const res = await chat({ repositories: [OWN], person: 'person_b' }, env);
+      expect(asked.map((a) => a.body.person)).toEqual(['person_a']);
+      expect(asked[0]!.body.repositories).toEqual([OWN]);
+      expect(((await res.json()) as Answer).shamwari.repositories).toEqual({ unread: [] });
+    });
+
+    it('is left alone when Core could not be asked what the question is about, and a public one is still read', async () => {
+      coreDown = true;
+      const wells = { repository: 'bundu/wells', repository_id: 8 };
+      const res = (await (await chat({ repositories: [OWN, wells] })).json()) as Answer;
+      expect(asked.map((a) => a.body.repositories)).toEqual([[wells]]);
+      expect(asked[0]!.body.person).toBeUndefined();
+      expect(res.shamwari.repositories).toEqual({ unread: [{ repository: 'bundu/seeds', why: 'unavailable' }] });
+      await chat({ repositories: [OWN] });
+      expect(asked).toHaveLength(1);
+    });
+
+    it('says when the account has to be linked again', async () => {
+      module = () => Response.json({ passages: [], unread: [{ repository: 'bundu/seeds', why: 'not_linked' }] });
+      const body = (await (await chat({ repositories: [OWN] })).json()) as Answer;
+      expect(body.shamwari.repositories?.unread).toEqual([{ repository: 'bundu/seeds', why: 'not_linked' }]);
+    });
+  });
+
+  describe("a person's own GitHub account", () => {
+    const at = (action: string) => `/v1/projects/github/${action}`;
+
+    it.each(['status', 'start', 'repositories', 'remove'])('%s is asked for the person who is signed in, and nothing they send goes along', async (action) => {
+      module = () => Response.json({ available: true });
+      const res = await post(at(action), { person: 'person_b', code: 'c' }, undefined, undefined, { Origin: 'https://shamwari.ai' });
+      expect([res.status, res.headers.get('Access-Control-Allow-Origin')]).toEqual([200, 'https://shamwari.ai']);
+      expect(asked).toMatchObject([{ path: `/v1/github/${action}` }]);
+      expect(asked[0]!.body).toEqual({ person: 'person_a' });
+    });
+
+    it('finish takes the two things GitHub sent back, and no less', async () => {
+      module = () => Response.json({ linked: true, login: 'tariro' });
+      expect((await post(at('finish'), { code: 'c', state: 's', person: 'person_b' })).status).toBe(200);
+      expect(asked[0]!.body).toEqual({ code: 'c', state: 's', person: 'person_a' });
+      for (const bad of [null, {}, { code: 'c' }, { state: 's' }, { code: '', state: 's' }, { code: 'x'.repeat(2_000), state: 's' }]) expect((await post(at('finish'), bad)).status).toBe(400);
+      expect(asked).toHaveLength(1);
+    });
+
+    it('is for signed-in people, within the limit, and each action has its own', async () => {
+      expect((await post(at('status'), {}, undefined, KEY)).status).toBe(403);
+      expect((await post(at('status'), {}, undefined, 'sk_wrong')).status).toBe(401);
+      expect((await post(at('read'), {})).status).toBe(404);
+      const REPOSITORY_LIMITER = { limit: async ({ key }: { key: string }) => ({ success: key !== 'github-status:person_a' }) };
+      expect((await post(at('status'), {}, makeEnv({ REPOSITORY_LIMITER }))).status).toBe(429);
+      expect(asked).toEqual([]);
+      expect((await post(at('remove'), {}, makeEnv({ REPOSITORY_LIMITER }))).status).toBe(200);
+    });
+
+    it('keeps a refusal the page can act on, and says nothing of any other', async () => {
+      module = () => Response.json({ error: 'not_linked' }, { status: 409 });
+      const res = await post(at('repositories'), {});
+      expect([res.status, await res.json()]).toEqual([409, { error: 'not_linked' }]);
+      module = () => new Response('secret detail', { status: 500 });
+      const down = await post(at('repositories'), {});
+      expect(down.status).toBe(503);
+      expect(await down.text()).not.toContain('secret');
+    });
   });
 
   describe('checking a repository for a project', () => {

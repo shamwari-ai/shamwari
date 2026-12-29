@@ -1,11 +1,12 @@
 import type { Project, ProjectRepository, Store } from './store';
 import type { PageStrings } from './page-strings';
+import { bindGithubAccount, drawGithubAccount } from './github-account-ui';
 
 /**
  * The GitHub repositories of a project, on its page: up to three, added by name or address. The gateway checks each one when it is
  * added (gateway/src/repositories.ts) and reads them again for every question asked in the project's chats. This device keeps only
  * which ones were chosen, with GitHub's own number, so a repository that later takes the same name is not read in its place.
- * Names and descriptions were written by the repository's owner: they are only ever set as text.
+ * A private one is read with the person's own GitHub account (github-account-ui.ts). Names and descriptions were written by the repository's owner: they are only ever set as text.
  */
 export interface RepositoriesHost {
   apiBase: string;
@@ -22,7 +23,7 @@ let words: () => PageStrings;
 let project = '';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const tell = (text: string) => ($('repository-note').textContent = text);
+const tell = (text: string) => void ($('repository-note').textContent = text);
 const text = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
 
 /** What the gateway says about one repository, or the words for why it cannot be added. */
@@ -66,7 +67,7 @@ function row(r: ProjectRepository): HTMLElement {
   el.setAttribute('aria-label', r.name);
   el.querySelector('[data-slot="settings-row-label"]')!.textContent = r.name;
   const about = el.querySelector('[data-slot="settings-row-description"]')!;
-  if (r.description) about.textContent = r.description;
+  if (r.description || r.private) about.textContent = r.description ?? s.repositoryPrivate;
   else about.remove();
   const remove = el.querySelector('button')!;
   remove.setAttribute('aria-label', s.repositoryRemove.replace('{name}', r.name));
@@ -95,16 +96,26 @@ export function drawRepositories(p: Project): void {
   const held = rows.contains(at) && at!.getAttribute('aria-label');
   rows.replaceChildren(...list.map(row));
   form.hidden = list.length >= REPOSITORIES_MAX;
+  drawGithubAccount(p.id, form.hidden);
   // Drawing again must not drop the focus. When the field goes with the last one added, it moves to that row.
   const buttons = [...rows.querySelectorAll('button')];
   if (held) buttons.find((b) => b.getAttribute('aria-label') === held)?.focus();
   else if (typing && form.hidden) buttons.at(-1)?.focus();
 }
 
+/** Adds one to a project, unless the person has gone elsewhere meanwhile. True when it was saved. */
+async function add(asked: string, gen: number, found: ProjectRepository): Promise<boolean> {
+  const saved = await change(asked, gen, (now) => [...now.filter((x) => x.id !== found.id), found]);
+  if (asked === project && gen === host.store.generation) tell(saved ? words().repositoryAdded.replace('{name}', found.name) : '');
+  return saved;
+}
+
 /** Once, when the markup is in the page. */
 export function bindRepositories(theHost: RepositoriesHost, theWords: () => PageStrings): void {
   host = theHost;
   words = theWords;
+  // `host` itself, not a copy: `store.generation` is read as it is now.
+  bindGithubAccount(Object.assign(Object.create(theHost) as RepositoriesHost, { tell, add: async (r: ProjectRepository) => void (await add(project, host.store.generation, r)) }), theWords);
   let busy = false;
   $('repository-form').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -118,10 +129,7 @@ export function bindRepositories(theHost: RepositoriesHost, theWords: () => Page
       const found = await lookUp(name);
       const here = () => asked === project && gen === host.store.generation;
       if (typeof found === 'string') return void (here() && tell(found));
-      const saved = await change(asked, gen, (now) => [...now.filter((x) => x.id !== found.id), found]);
-      if (!here()) return;
-      if (saved) field.value = '';
-      tell(saved ? s.repositoryAdded.replace('{name}', found.name) : '');
+      if ((await add(asked, gen, found)) && here()) field.value = '';
     } finally {
       busy = false;
     }

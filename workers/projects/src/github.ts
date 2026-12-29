@@ -1,3 +1,4 @@
+import { askLink, type Keep } from './account';
 import type { Chosen, Context, Env, Passage, Repository } from './types';
 
 /** The host shamwari-github-mcp answers on for a service binding only. */
@@ -24,24 +25,28 @@ export function repositoryName(text: string): string | null {
 }
 
 export class Unread extends Error {
-  constructor(readonly why: 'not_found' | 'unavailable') {
+  constructor(readonly why: 'not_found' | 'unavailable' | 'not_linked') {
     super(why);
   }
 }
 
-async function ask(env: Env, body: object, ms: number): Promise<Record<string, unknown>> {
+/** With `own`, the person's own account does the reading and GitHub decides what it may open. */
+async function ask(env: Env, body: object, ms: number, own?: { person: string; keep: Keep }): Promise<Record<string, unknown>> {
   const signal = AbortSignal.timeout(ms);
   const late = new Promise<never>((_, reject) => signal.addEventListener('abort', () => reject(new Unread('unavailable')), { once: true }));
   const read = async () => {
-    const res = await env.GITHUB.fetch(ROUTE, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-      signal,
-    });
+    const res = own
+      ? await askLink(env, own.keep, 'read', { ...body, person: own.person })
+      : await env.GITHUB.fetch(ROUTE, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+          signal,
+        });
     // An older release of that Worker answers this route 404 with other words: that is not "no such repository".
     if (!res.ok) {
       const { error } = (await res.json().catch(() => ({}))) as { error?: string };
+      if (error === 'not_linked' || error === 'link_expired') throw new Unread('not_linked');
       throw new Unread(error === 'not_found' || error === 'invalid_repository' ? 'not_found' : 'unavailable');
     }
     return (await res.json()) as Record<string, unknown>;
@@ -75,8 +80,9 @@ function repositoryOf(v: unknown): Repository {
 export const describe = async (env: Env, repository: string): Promise<Repository> =>
   repositoryOf((await ask(env, { repository }, DESCRIBE_TIMEOUT_MS)).repository);
 
-async function readOne(env: Env, chosen: Chosen, question: string): Promise<Passage[]> {
-  const got = await ask(env, { ...chosen, question }, READ_TIMEOUT_MS);
+async function readOne(env: Env, { private: own, ...chosen }: Chosen, question: string, keep: Keep, person: string | null): Promise<Passage[]> {
+  if (own && !person) throw new Unread('not_linked');
+  const got = await ask(env, { ...chosen, question }, READ_TIMEOUT_MS, own ? { person: person!, keep } : undefined);
   const { id, full_name } = repositoryOf(got.repository);
   if (id !== chosen.repository_id) throw new Unread('not_found');
   return (Array.isArray(got.passages) ? got.passages : [])
@@ -91,8 +97,8 @@ async function readOne(env: Env, chosen: Chosen, question: string): Promise<Pass
 }
 
 /** The passages of each chosen repository that bear on a question. One that fails costs only its own. */
-export async function context(env: Env, chosen: Chosen[], question: string): Promise<Context> {
-  const all = await Promise.allSettled(chosen.map((c) => readOne(env, c, question)));
+export async function context(env: Env, chosen: Chosen[], question: string, keep: Keep, person: string | null): Promise<Context> {
+  const all = await Promise.allSettled(chosen.map((c) => readOne(env, c, question, keep, person)));
   const out: Context = { passages: [], unread: [] };
   all.forEach((r, i) => {
     if (r.status === 'fulfilled') out.passages.push(...r.value);

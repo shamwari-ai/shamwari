@@ -958,7 +958,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
           : {};
       // The repositories of the chat's project, as they are now. Never with a question about the person themselves.
       const chosen = th.projectId && !m.ownInformation && auth.kind === 'mukoko' ? (await store.projects().catch(() => [])).find((p) => p.id === th.projectId)?.repositories : undefined;
-      const withRepositories = chosen?.length ? { repositories: chosen.map((r) => ({ repository: r.name, repository_id: r.id })) } : {};
+      const withRepositories = chosen?.length ? { repositories: chosen.map((r) => ({ repository: r.name, repository_id: r.id, ...(r.private && { private: true as const }) })) } : {};
       let res: Awaited<ReturnType<typeof client.ask>> = withSkills
         ? await client.ask(
             { messages: saveData() ? contextFor(th.messages, m, CONTEXT_SAVER) : contextFor(th.messages, m, CONTEXT, { chars: memoryChars(th.messages), ...(th.summary ? { summary: th.summary } : {}) }), scope: m.scope === 'community' ? 'community' : GENERAL, ...(!m.ownInformation && m.model ? { model: m.model } : {}), ...withSkills, ...withRepositories },
@@ -1522,6 +1522,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     showSection('chat');
     rememberUser(null);
     await store.switchTo(null);
+    forgetProfile(); // again: a page may have been drawn once more from the store that was just left
     live.clear();
     void renderHistory();
   }

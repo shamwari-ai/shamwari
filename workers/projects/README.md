@@ -1,7 +1,7 @@
 # shamwari-projects
 
-The projects module: what a project in Shamwari needs from a server. Its first job is letting a project use a public
-GitHub repository as context. It has no public address. Only `shamwari-gateway` calls it, over a service binding.
+The projects module: what a project in Shamwari needs from a server. Its first job is letting a project use GitHub
+repositories as context: public ones, and private ones the person can open with their own GitHub account. It has no public address. Only `shamwari-gateway` calls it, over a service binding.
 
 ```text
 shamwari-gateway  ->  shamwari-projects  ->  shamwari-github-mcp (shamwari-ai/github-app)  ->  GitHub
@@ -20,11 +20,28 @@ only the repository part says to try again.
 `describe` answers 404 `repository_not_found` or 503 with `Retry-After`. `context` always answers: a repository that
 could not be read is listed in `unread`, as `not_found` or `unavailable`, and costs nothing but its own passages.
 
+`POST /v1/github/<action>` acts on the GitHub account of the `person` in the body, whom the gateway has checked:
+
+| Action         | Gives                                                                           |
+| -------------- | ------------------------------------------------------------------------------- |
+| `status`       | `available`, `linked`, `login`                                                  |
+| `start`        | `url`, GitHub's page to agree on                                                |
+| `finish`       | `linked`, `login`, for the `code` and `state` GitHub sent the browser back with |
+| `repositories` | `repositories`, `more`, `choose_url`                                            |
+| `remove`       | `linked: false`, `revoked`, `settings_url`                                      |
+
+It refuses with `not_linked` or `link_expired` (409, link again), `organisation_sign_in_required` (403), `linking_off`
+or `unavailable` (503). A repository in `context` with `"private": true` is read with the account of `person`, and is
+listed in `unread` as `not_linked` when there is none.
+
 ## Rules
 
-- **Public repositories only, read only.** `shamwari-github-mcp` checks that with GitHub before it reads anything. A
+- **The person is named by the gateway**, from their checked sign-in, never from what a browser sent. It is always the
+  person asking, never the owner of a project.
+- **Private only when marked.** An unmarked repository is read as public and never touches the account.
+- **Read only.** `shamwari-github-mcp` checks with GitHub before it reads anything. Without the person's account, a
   private repository looks the same as one that doesn't exist.
-- **No keys here**, and nothing is stored.
+- **No keys or tokens here**, and nothing is stored.
 - **A repository is known by GitHub's number**, not only its name: a name can be given up and taken by somebody else.
 - **Passages are written by strangers.** They are data. The gateway must fence them before a model sees them.
 - **Personal questions must not arrive.** The gateway makes the rule 1 check before it calls. The question goes no further

@@ -5,17 +5,20 @@ import type { AuthContext, Env, GroundChunk } from './types';
 /**
  * GitHub repositories a person has chosen for a project, read by the Projects module (workers/projects).
  *
- * The person is decided here (signed in or not) and the module is told nothing about them. Only public
- * repositories can be read today. What comes back was written by whoever owns the repository, so it reaches
+ * The person is decided here. For public repositories the module is told nothing about them. A private one is read
+ * with the asking person's own GitHub account, which they link (`githubAccount`): the module is then told their id,
+ * always the one in the checked sign-in and never one a browser sent. What comes back was written by whoever owns the repository, so it reaches
  * the model as quoted data (quoteRepositories), and is never used on a request that carries tools.
  */
 export interface ChosenRepository {
   repository: string;
   repository_id: number;
+  /** Read with the person's own GitHub account. Saying so gives nobody access: GitHub decides what that account may open. */
+  private?: true;
 }
 
 /** `own_information`: the question was about the person themselves, so it was not sent anywhere (rule 1). */
-export type NotRead = 'not_found' | 'unavailable' | 'rate_limited' | 'own_information';
+export type NotRead = 'not_found' | 'not_linked' | 'unavailable' | 'rate_limited' | 'own_information';
 
 export interface RepositoryContext {
   chunks: GroundChunk[];
@@ -46,7 +49,7 @@ export function parseRepositories(raw: unknown): ChosenRepository[] | null {
   for (const r of raw as Partial<ChosenRepository>[]) {
     const id = r?.repository_id;
     if (typeof r?.repository !== 'string' || !NAME.test(r.repository) || !Number.isSafeInteger(id) || id! <= 0) return null;
-    out.push({ repository: r.repository, repository_id: id! });
+    out.push({ repository: r.repository, repository_id: id!, ...(r.private === true && { private: true as const }) });
   }
   return out;
 }
@@ -54,13 +57,13 @@ export function parseRepositories(raw: unknown): ChosenRepository[] | null {
 /** Reads are for signed-in people: an API key has no projects, and an open door here would be a free GitHub proxy. */
 export const mayChoose = (auth: AuthContext): boolean => auth.keyType === WORKOS_KEY_TYPE;
 
-/** Every read spends an allowance all of Shamwari shares with GitHub. With no counter, or a broken one, nothing is read. */
-async function takeSlots(env: Env, auth: AuthContext, n: number): Promise<boolean> {
+/** A public read spends an allowance all of Shamwari shares with GitHub (`shared`). With no counter, or a broken one, nothing is read. */
+async function takeSlots(env: Env, auth: AuthContext, shared: boolean[], use = 'repositories'): Promise<boolean> {
   try {
-    for (let i = 0; i < n; i++) {
+    for (const all of shared) {
       // The person's own first, so that somebody who has used theirs up takes nothing from everybody's.
-      if (!(await env.REPOSITORY_LIMITER?.limit({ key: `repositories:${auth.ownerPersonId || auth.apiKeyId}` }))?.success) return false;
-      if (!(await env.REPOSITORY_TOTAL_LIMITER?.limit({ key: 'repositories' }))?.success) return false;
+      if (!(await env.REPOSITORY_LIMITER?.limit({ key: `${use}:${auth.ownerPersonId || auth.apiKeyId}` }))?.success) return false;
+      if (all && !(await env.REPOSITORY_TOTAL_LIMITER?.limit({ key: 'repositories' }))?.success) return false;
     }
     return true;
   } catch (e) {
@@ -88,8 +91,45 @@ export async function describeRepository(req: Request, env: Env, auth: AuthConte
   }
   // A pasted address is accepted too: the module reads the owner and name out of it.
   if (typeof repository !== 'string' || !repository.trim()) return json({ error: 'invalid_repository' }, 400);
-  if (!(await takeSlots(env, auth, 1))) return json({ error: 'rate_limited' }, 429, { 'Retry-After': String(REPOSITORY_RATE_WINDOW_SEC) });
+  if (!(await takeSlots(env, auth, [true]))) return json({ error: 'rate_limited' }, 429, { 'Retry-After': String(REPOSITORY_RATE_WINDOW_SEC) });
   return moduleResponse('projects', () => ask(env, '/v1/repositories/describe', { repository: repository.trim() }));
+}
+
+/** What a person can do with their own GitHub account: see it, link it, choose from it, unlink it. */
+const GITHUB_ACTIONS = ['status', 'start', 'finish', 'repositories', 'remove'] as const;
+const GITHUB_PREFIX = '/v1/projects/github/';
+export const GITHUB_PATHS = GITHUB_ACTIONS.map((a) => GITHUB_PREFIX + a);
+/** GitHub is asked several things in turn, and a sign-in half finished has to be started again. */
+export const GITHUB_TIMEOUT_MS = 20_000;
+
+/** `POST /v1/projects/github/<action>`: the asking person's own account, whoever the body says they are. */
+export async function githubAccount(req: Request, env: Env, auth: AuthContext, ctx: ExecutionContext, path: string): Promise<Response> {
+  const person = auth.ownerPersonId;
+  if (!mayChoose(auth) || !person) return json({ error: 'sign_in_required' }, 403);
+  const action = path.slice(GITHUB_PREFIX.length);
+  let sent: { code?: string; state?: string } = {};
+  if (action === 'finish') {
+    const text = await req.text();
+    try {
+      const b = (text.length <= MAX_BODY ? JSON.parse(text) : null) as { code?: unknown; state?: unknown } | null;
+      if (typeof b?.code !== 'string' || !b.code || typeof b.state !== 'string' || !b.state) throw new Error();
+      sent = { code: b.code, state: b.state };
+    } catch {
+      return json({ error: 'invalid_request' }, 400);
+    }
+  }
+  // Each action has its own count, so that looking at the page never stops somebody from unlinking.
+  if (!(await takeSlots(env, auth, [false], `github-${action}`))) return json({ error: 'rate_limited' }, 429, { 'Retry-After': String(REPOSITORY_RATE_WINDOW_SEC) });
+  return moduleResponse(
+    'projects',
+    () => {
+      const asked = ask(env, `/v1/github/${action}`, { ...sent, person });
+      // Goes on when the page is closed: a renewal or a sign-in cut off half way would lose the link.
+      ctx.waitUntil(asked.catch(() => undefined));
+      return asked;
+    },
+    GITHUB_TIMEOUT_MS,
+  );
 }
 
 const oneLine = (s: string): string => s.replace(/[\s\p{Cc}]+/gu, ' ').trim();
@@ -108,13 +148,19 @@ function githubUrl(raw: unknown, repository: string): string | null {
 export async function repositoryContext(
   env: Env,
   auth: AuthContext,
-  repositories: ChosenRepository[],
+  wanted: ChosenRepository[],
   question: string,
+  /** Core was asked whether the question is about the person. If it could not be, private repositories are left alone. */
+  checked: boolean,
 ): Promise<RepositoryContext> {
-  const none = (why: NotRead): RepositoryContext => ({ chunks: [], unread: repositories.map((r) => ({ repository: r.repository, why })) });
-  if (!(await takeSlots(env, auth, repositories.length))) return none('rate_limited');
+  const repositories = checked ? wanted : wanted.filter((r) => !r.private);
+  const notRead = (list: ChosenRepository[], why: NotRead): RepositoryContext['unread'] => list.map((r) => ({ repository: r.repository, why }));
+  const held = notRead(wanted.filter((r) => !repositories.includes(r)), 'unavailable');
+  if (!repositories.length) return { chunks: [], unread: held };
+  const none = (why: NotRead): RepositoryContext => ({ chunks: [], unread: [...held, ...notRead(repositories, why)] });
+  if (!(await takeSlots(env, auth, repositories.map((r) => !r.private)))) return none('rate_limited');
   const got = await fromModule('projects', async () => {
-    const res = await ask(env, '/v1/repositories/context', { repositories, question });
+    const res = await ask(env, '/v1/repositories/context', { repositories, question, ...(repositories.some((r) => r.private) && { person: auth.ownerPersonId }) });
     if (!res.ok) throw new Error(`status ${res.status}`);
     const body = (await res.json()) as { passages: unknown; unread: unknown };
     if (!Array.isArray(body.passages) || !Array.isArray(body.unread)) throw new Error('not a context');
@@ -139,10 +185,10 @@ export async function repositoryContext(
   }
   return {
     chunks,
-    unread: got.unread.flatMap((u) => {
+    unread: [...held, ...got.unread.flatMap((u): RepositoryContext['unread'] => {
       const repository = chosen.get(String(u?.repository).toLowerCase());
-      return repository ? [{ repository, why: u.why === 'not_found' ? ('not_found' as const) : ('unavailable' as const) }] : [];
-    }),
+      return repository ? [{ repository, why: u.why === 'not_found' || u.why === 'not_linked' ? u.why : ('unavailable' as const) }] : [];
+    })],
   };
 }
 
