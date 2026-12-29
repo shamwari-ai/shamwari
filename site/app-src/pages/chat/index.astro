@@ -166,7 +166,7 @@ const showSkills = skillsEnabled(import.meta.env.PUBLIC_CHAT_SKILLS);
           </div>
           <p class="trust"><span data-i18n="wrongNote">{en.wrongNote}</span><span aria-hidden="true"> · </span><a class="footer-link" href="/chat/disclaimer/" data-i18n="privacyLink">{en.privacyLink}</a></p>
         </section>
-        <div id="log" role="log" aria-live="polite" aria-relevant="additions"></div>
+        <div id="log" data-slot="chat-messages" role="log" aria-live="polite" aria-relevant="additions"></div>
         <noscript>Shamwari Chat needs JavaScript to run. Your questions go only to the Shamwari API.</noscript>
         {/* The icons the answers are drawn with (render.ts `glyph`): Mzizi's own glyphs, cloned at run time, so no SVG path is ever
             written by hand in the script and none of it adds to the first-load JavaScript. */}
@@ -195,7 +195,7 @@ const showSkills = skillsEnabled(import.meta.env.PUBLIC_CHAT_SKILLS);
         <button type="button" id="jump-latest" class="jump-latest" hidden aria-label={en.jumpLatest} data-i18n-attr="aria-label:jumpLatest"><Icon name="arrow-right" class="i down" /></button>
         <section class="ask" aria-labelledby="ask-title">
           <h2 id="ask-title" class="sr-only" data-i18n="askRegion">Ask a question</h2>
-          <form id="composer" class="composer" autocomplete="off">
+          <form id="composer" class="composer" autocomplete="off" data-slot="mzizi-message-box" data-state="idle">
             {/* Status chips, at the top of the box: offline, offline mode, and the skills picked with "/". */}
             <div class="status-chips">
               <div id="offline-mode-note" class="status-chip" role="status" hidden>
@@ -213,14 +213,14 @@ const showSkills = skillsEnabled(import.meta.env.PUBLIC_CHAT_SKILLS);
             </div>
             <label class="sr-only" for="q" data-i18n="placeholder">Ask a question</label>
             <ul id="attach-list" class="attach-list" hidden aria-label={en.attachments} data-i18n-attr="aria-label:attachments"></ul>
-            <textarea id="q" rows="1" enterkeyhint="send" aria-describedby="key-hints" data-i18n-attr="placeholder:placeholder" placeholder="Ask a question"></textarea>
-            <div class="composer-bar">
+            <textarea id="q" data-slot="message-box-text" rows="1" enterkeyhint="send" aria-describedby="key-hints" data-i18n-attr="placeholder:placeholder" placeholder="Ask a question"></textarea>
+            <div class="composer-bar" data-slot="message-box-bar">
               <button type="button" id="plus" class="bar-icon" aria-haspopup="dialog" aria-expanded="false" aria-controls="plus-menu" aria-label={en.addTo} data-i18n-attr="aria-label:addTo"><Icon name="plus" class="i" /></button>
               <button type="button" class="model-chip" id="choose-model" aria-haspopup="dialog" aria-labelledby="model-label selected-model"><span id="model-label" class="sr-only" data-i18n="modelChoice">{en.modelChoice}</span><span id="selected-model">{en.modelAutomatic}</span><Icon name="chevron-down" class="i" /></button>
               <span class="composer-gap"></span>
               <button type="button" id="mic" class="bar-icon" aria-pressed="false" aria-label={en.recordVoice} data-i18n-attr="aria-label:recordVoice"><Icon name="mic" class="i" /></button>
-              <button type="submit" id="send" class="send-round" disabled aria-label={en.send} data-i18n-attr="aria-label:send"><Icon name="arrow-up" class="i" /><span class="sr-only" data-i18n="send">{en.send}</span></button>
-              <button type="button" id="stop-current" class="send-round" hidden aria-label={en.stop} data-i18n-attr="aria-label:stop"><span class="stop-glyph" aria-hidden="true"></span></button>
+              <button type="submit" id="send" class="send-round" data-slot="message-box-send" disabled aria-label={en.send} data-i18n-attr="aria-label:send"><Icon name="arrow-up" class="i" /><span class="sr-only" data-i18n="send">{en.send}</span></button>
+              <button type="button" id="stop-current" class="send-round" data-slot="message-box-stop" aria-label={en.stop} data-i18n-attr="aria-label:stop"><Icon name="square" class="i" /></button>
             </div>
           </form>
           <p id="key-hints" class="key-hints" data-i18n="keyHints">{en.keyHints}</p>

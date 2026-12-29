@@ -228,7 +228,9 @@ export async function underTheFloor(page: Page, opts: { minHit?: number; minBody
     // Mzizi's profile tabs and the rows of one settings card are one piece on purpose: a line between them, no gap (the pattern's own
     // `mzizi-spacing-exempt`). Each is still held to the hit region above, and to never overlapping; only the gap is left out, and
     // only between two of the same bar or card.
+    // The name and the line under it in one row of a pick list are one option, read together: the row round them has the inset.
     const joined = (a: Element, b: Element) => {
+      if (a.matches('[data-slot="pick-label"]') && b.matches('[data-slot="pick-about"]')) return true;
       const piece = '[data-slot="profile-tab-list"], [data-slot="settings-group-card"][data-rows]';
       const same = a.closest(piece);
       return !!same && same === b.closest(piece) && [a, b].every((el) => el.matches('[data-slot="profile-tab"], [data-slot="mzizi-settings-row"]'));

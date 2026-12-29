@@ -35,7 +35,7 @@ test('Ctrl+K opens the palette: it filters as you type, arrows move, Enter runs,
   const field = page.getByRole('combobox', { name: 'Type a command' });
   await expect(field).toBeFocused();
   await expect(field).toHaveAttribute('aria-controls', 'cmd-list');
-  const options = page.locator('#cmd-list [role="option"]');
+  const options = page.locator('#cmd-list [role="option"]:not([hidden])');
   expect(await options.count()).toBeGreaterThan(5);
   await expect(options.first()).toHaveAttribute('aria-selected', 'true');
   await field.fill('offline');
@@ -61,7 +61,7 @@ test('"/" lists the skills above the box, narrows as you type, and picking one k
   const list = page.getByRole('listbox', { name: 'Skills' });
   await expect(list).toBeVisible();
   await expect(q).toHaveAttribute('aria-controls', 'slash-list');
-  await expect(list.locator('.cmd-group')).toHaveText('Skills');
+  await expect(list.locator('[data-slot="pick-title"]')).toHaveText('Skills');
   await expect(list.getByRole('option').first()).toHaveAttribute('aria-selected', 'true');
   await expect(list).not.toContainText('New chat'); // the commands are in the palette
   await q.pressSequentially('zim');
@@ -162,7 +162,7 @@ for (const scheme of ['light', 'dark'] as const) {
     expect(await underTheFloor(page), 'slash menu').toEqual([]);
     await page.keyboard.press('Escape');
     await page.keyboard.press('Control+k');
-    await expect(page.locator('dialog.palette')).toBeVisible();
-    expect((await new AxeBuilder({ page }).include('dialog.palette').withTags(tags).analyze()).violations.map((v) => v.id), 'palette').toEqual([]);
+    await expect(page.locator('[data-slot="command-dialog"]')).toBeVisible();
+    expect((await new AxeBuilder({ page }).include('[data-slot="command-dialog"]').withTags(tags).analyze()).violations.map((v) => v.id), 'palette').toEqual([]);
   });
 }

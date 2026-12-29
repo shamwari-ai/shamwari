@@ -133,7 +133,7 @@ for (const width of [1000, 1280, 1440]) {
   }
 }
 
-test('Mzizi identity: buttons, badges, chips and inputs are pills; nav rows keep the 7px corner and the prompt box 17px', async ({ page }) => {
+test('Mzizi identity: buttons, badges, chips and inputs are pills; nav rows keep the 7px corner and the prompt box Mzizi\'s 28px', async ({ page }) => {
   await openChat(page);
   const radius = (sel: string) =>
     page.locator(sel).first().evaluate((el) => {
@@ -147,7 +147,7 @@ test('Mzizi identity: buttons, badges, chips and inputs are pills; nav rows keep
   }
   // Rows in the sidebar are nav rows, which Mzizi's sidebar draws with the small radius; the prompt box is a multi-line field.
   expect((await radius('#side-new')).r, 'a nav row uses the 7px radius').toBe(7);
-  expect((await radius('.composer')).r, 'the prompt box uses the 17px radius').toBe(17);
+  expect((await radius('.composer')).r, 'the prompt box uses the radius of Mzizi\'s message box').toBe(28);
   // The answer's actions are pills too.
   await ask(page, 'Is it legal?');
   const act = await radius('article.msg.bot:not(.pending) .copy-answer');
@@ -163,6 +163,8 @@ test('hierarchy: New chat is a plain row, the round send button is the one fille
   await page.locator('#q').fill('hello');
   await expect(page.locator('#send')).toBeEnabled();
   expect(await bg('#send'), 'Send fills in once there is text').not.toBe(muted);
+  const send = (await page.locator('#send').boundingBox())!;
+  expect(send.width, 'as wide as it is high').toBeCloseTo(send.height, 0);
   expect(await page.locator('#send').evaluate((el) => Number.parseFloat(getComputedStyle(el).borderTopLeftRadius) * 2 >= el.getBoundingClientRect().width), 'a round button').toBe(true);
 });
 
