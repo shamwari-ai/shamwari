@@ -606,11 +606,11 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   const threadButton = (t: Thread): HTMLElement => {
     const b = h(
       'button',
-      { type: 'button', class: 'btn link side-row chat-row', title: t.title || '' },
-      h('span', { class: 'chat-row-title' }, t.title || '…'),
+      { type: 'button', class: 'side-row chat-row', 'data-nav-row': '', title: t.title || '' },
+      h('span', { 'data-slot': 'nav-label' }, t.title || '…'),
       h('span', { class: 'chat-row-when', 'aria-hidden': 'true' }, whenOf(t.updatedAt)),
     );
-    if (t.id === thread.id) b.setAttribute('aria-current', 'true');
+    if (t.id === thread.id) b.setAttribute('aria-current', 'page');
     b.addEventListener('click', () => void openThread(t.id));
     // The row's own "...": shown on hover and on focus (always on touch), it opens the shared menu for THIS chat.
     const more = h(
@@ -619,7 +619,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       h('span', { 'aria-hidden': 'true' }, '…'),
     );
     more.addEventListener('click', () => openRowMenu(t, more));
-    return h('li', { class: 'chat-li', 'data-id': t.id }, b, more);
+    return h('li', { class: 'chat-li', 'data-slot': 'nav-item', 'data-id': t.id }, b, more);
   };
 
   // ---- the menu of one chat in the list -------------------------------------------------------------------
@@ -721,7 +721,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     }
     return buckets
       .filter(([, list]) => list.length)
-      .map(([name, list]) => h('li', { class: 'side-date-group' }, h('h2', { class: 'side-date' }, name), h('ul', { class: 'side-list' }, ...list.map(threadButton))));
+      .map(([name, list]) => h('li', { class: 'side-date-group' }, h('h2', { class: 'side-date', 'data-slot': 'nav-group-label' }, name), h('ul', { class: 'side-list' }, ...list.map(threadButton))));
   };
 
   const saveProject = async (p: Project) => {
@@ -774,7 +774,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
 
   /** A pinned project in the side menu: a way to its page. */
   const projectItem = (p: Project, all: Thread[]): HTMLElement =>
-    h('li', {}, h('a', { class: 'btn link side-row chat-row', href: `#projects/${p.id}` }, h('span', { class: 'chat-row-title' }, p.name), h('span', { class: 'chat-row-when' }, String(all.filter((t) => t.projectId === p.id).length))));
+    h('li', { 'data-slot': 'nav-item' }, h('a', { class: 'side-row chat-row', 'data-nav-row': '', href: `#projects/${p.id}` }, h('span', { 'data-slot': 'nav-label' }, p.name), h('span', { 'data-slot': 'nav-count' }, String(all.filter((t) => t.projectId === p.id).length))));
   /** Its chats are kept: they go back to being loose chats. */
   const deleteProject = async (p: Project): Promise<boolean> => {
     if (!confirm(strings().deleteProjectConfirm)) return false;

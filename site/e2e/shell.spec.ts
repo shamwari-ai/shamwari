@@ -18,7 +18,7 @@ test('history is grouped by day, one line per chat with its time, and Search fin
   await expect(rows.first().locator('.chat-row-when')).not.toHaveText('');
   // One line each: the title is cut with an ellipsis, never wrapped.
   for (const h of await rows.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height))) expect(h).toBeLessThanOrEqual(50);
-  await expect(page.locator('#history-list button.chat-row[aria-current="true"]')).toHaveCount(1);
+  await expect(page.locator('#history-list button.chat-row[aria-current="page"]')).toHaveCount(1);
 
   // Search is a page of its own: a chat's name, or anything said in it, and nothing is sent while typing.
   await makeProject(page, 'Searched homes');
