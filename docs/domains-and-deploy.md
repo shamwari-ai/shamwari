@@ -236,7 +236,8 @@ is gated; it is never automatic.
    unauthenticated is a 302 to `/auth/login`; `/lite/` is a 301 to `/chat/` with its query; `/chat/disclaimer/`,
    `/chat/manifest.webmanifest`, `/chat/sw.js` and `/lite/sw.js` are 200; a `/chat/_astro/*.js` script named in
    `sw.js` is 401 without a session; `www.shamwari.ai` is 200; `/health` is 200 on the gateway
-   and the GitHub App; the gateway's `/ready` says `ready` (it asks the Servers API over the private link, because the
+   and the GitHub App; after a release, the `commit` in the gateway's `/health` holds the newest change to `gateway/` (its build
+   runs `npm run deploy`, which tags the version with the commit); the gateway's `/ready` says `ready` (it asks the Servers API over the private link, because the
    public address answers GitHub's machines with a bot check); and `/auth/login`, followed through every redirect, does not end on
    `redirect-uri-invalid` (the WorkOS redirect address is registered; docs/chat-signin.md). It also runs every 30 minutes. On failure it opens an
    issue (or comments on the one that is open).

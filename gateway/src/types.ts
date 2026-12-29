@@ -86,6 +86,8 @@ export interface Env {
   STANDARD_MODEL: string;
   SURFACE: string;
   MIND_AVAILABLE: string;
+  /** Which version is running; its tag is the commit (wrangler.jsonc). Absent in tests. */
+  CF_VERSION_METADATA?: WorkerVersionMetadata;
 
   /**
    * Channels (SMS, USSD). Both are secrets set by the owner; a channel with

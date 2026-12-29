@@ -44,6 +44,19 @@ test('history is grouped by day, one line per chat with its time, and Search fin
   await expect(page.locator('#thread article.msg.user')).toContainText('searched');
 });
 
+test('Search opens a chat at the message that has the words, and marks them', async ({ page }) => {
+  await openChat(page);
+  for (const q of ['Is it legal to be searched?', 'How do I register a company?', 'Who may vote?', 'What is a fair trial?']) await ask(page, q);
+  await expect(page.locator('#thread article.msg.bot:not(.pending)')).toHaveCount(4); // an answer still on its way would move the chat
+  await page.evaluate(() => void (location.hash = 'search'));
+  await page.locator('#search-all').fill('LEGAL to be');
+  await page.locator('#found-chats a').first().click();
+  const asked = page.locator('#thread article.msg.user').first();
+  await expect(asked).toBeInViewport();
+  await expect(page.locator('#thread article.msg.user').last()).not.toBeInViewport();
+  expect(await page.evaluate(() => [...(CSS.highlights.get('found') as unknown as Set<Range>)].map(String))).toContain('legal to be');
+});
+
 test('Search finds a task by its notes, and it can be ticked there', async ({ page }) => {
   await openChat(page);
   await page.evaluate(() => void (location.hash = 'tasks/edit/new'));

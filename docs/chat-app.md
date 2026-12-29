@@ -365,7 +365,7 @@ behaviour; the geometry tests moved with it. Screenshots (light and dark; 390, 1
   chat, Search chats, then the sections (Chat, Projects, Factory, Artifacts, Plugins); the history under muted, collapsible labels
   (Pinned, Recents) and, inside Recents, Today / Yesterday / Previous 7 days / Older; one line per chat, the title cut with an
   ellipsis and the time muted at the right (the hour today, the weekday this week, else the day and month); the open chat has a
-  soft fill. Search opens a page of its own (since 2026-12-29). The account row is pinned at the bottom and opens
+  soft fill. Search opens a page of its own (since 2026-12-29); a chat found there opens at the message that has the words, with them marked. The account row is pinned at the bottom and opens
   the Settings page. There is no version line, Install
   pill or big button in the drawer itself.
 - **Page:** one centred column (46rem). The top bar is thin and shows the chat's title (it is the page's `h1`; with no messages it
@@ -405,6 +405,10 @@ notes and finished tasks. `src/chat/task.ts` holds what may follow what, `src/ch
   exist yet; no step leads to them from a person's task, so the app never looks as if it had done the work.
 - **On this device**, in the same per-account store as the chats. Nothing is sent. Delete everything removes tasks too; deleting a
   project keeps its tasks.
+- **The board** (`src/chat/board-ui.ts`). `#tasks/board/all` shows the same tasks side by side by where they stand, and
+  `#tasks/board/<project id>` those of one project. A menu on each card moves it, so it works by touch, keyboard and screen reader;
+  dragging is an extra for a mouse. The board keeps no order or state of its own. "Needs you" shows only when something is in it,
+  because none of a person's own tasks ever is. Done shows the latest ten and links to the rest.
 - **In a project** (`src/chat/projects-ui.ts`). `#projects/<id>` shows the project's tasks, chats and saved answers, and
   `#projects/edit/new` (or `/edit/<id>`) names it and says what it is for. A task, chat or answer says which project it is in; a
   project keeps no list of its own, so the project's page and the Tasks page cannot disagree. What a project is for is shown to the

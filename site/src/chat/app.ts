@@ -416,7 +416,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     signOut: (alsoDelete: boolean) => signOut(alsoDelete),
     chats: async () => (await listThreads()).filter((t) => t.messages.length),
     whenOf: (at: number) => whenOf(at),
-    openChat: (id: string) => void openThread(id),
+    openChat: (id: string) => openThread(id),
     newChatIn: (projectId: string) => {
       $('#new-chat').click();
       thread.projectId = projectId;
@@ -522,9 +522,9 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     if (!found) return;
     thread = found;
     attach.clear(); // what was being added belongs to the chat it was added in
+    showSection('chat'); // first: a hidden thread cannot be scrolled to where the reader left off
     rebuild();
     void renderHistory();
-    showSection('chat');
     closeDrawer();
     threadEl.focus({ preventScroll: true });
   };
