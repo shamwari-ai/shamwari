@@ -298,9 +298,12 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
 
     if (checked.status === 'valid') {
       const exp = jwtExp(checked.accessToken);
-      const iat = jwtClaims(checked.accessToken)?.iat;
+      const claims = jwtClaims(checked.accessToken);
+      const iat = claims?.iat;
+      // Made before the person's account was: the gateway refuses it (not_provisioned), and only a new one can say who they are.
+      const known = typeof claims?.person_id === 'string';
       const young = typeof iat !== 'number' || deps.now() / 1000 - iat < RENEW_AFTER_AGE_SECONDS;
-      if (exp !== null && young && exp - deps.now() / 1000 > RENEW_BELOW_SECONDS) {
+      if (exp !== null && known && young && exp - deps.now() / 1000 > RENEW_BELOW_SECONDS) {
         return json(200, { access_token: checked.accessToken, expires_at: exp }, { Vary: 'Cookie' });
       }
     }

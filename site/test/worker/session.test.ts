@@ -23,7 +23,7 @@ import {
 import { NOW, b64, deps, fakePort, jwt, req, setCookies } from './helpers';
 
 const secs = NOW / 1000;
-const live = jwt({ exp: secs + 300, sid: 's1' });
+const live = jwt({ exp: secs + 300, sid: 's1', person_id: 'p1' });
 const aboutToLapse = jwt({ exp: secs + 20, sid: 's1' });
 
 describe('login and callback', () => {
@@ -306,11 +306,19 @@ describe('token', () => {
     expect(await res.json()).toEqual({ access_token: fresh, expires_at: secs + 5 * 3600 });
 
     // A token issued ten minutes ago with hours left is still handed out as it is.
-    const young = jwt({ iat: secs - 600, exp: secs + 4 * 3600, sid: 's1' });
+    const young = jwt({ iat: secs - 600, exp: secs + 4 * 3600, sid: 's1', person_id: 'p1' });
     port.checkResult = { status: 'valid', accessToken: young, sid: 's1' };
     const again = await handle(withCookie(), deps(port, async () => (refreshed++, { status: 'denied' })));
     expect(refreshed).toBe(1);
     expect(((await again.json()) as { access_token: string }).access_token).toBe(young);
+  });
+
+  it('refreshes a token that does not say who the person is yet, so a brand new person is not refused for an hour', async () => {
+    const port = fakePort();
+    port.checkResult = { status: 'valid', accessToken: jwt({ iat: secs - 5, exp: secs + 4 * 3600, sid: 's1' }), sid: 's1' };
+    const fresh = jwt({ iat: secs, exp: secs + 5 * 3600, sid: 's1', person_id: 'p1' });
+    const res = await handle(withCookie(), deps(port, async () => ({ status: 'ok', sealed: 'SEALED2', accessToken: fresh })));
+    expect(((await res.json()) as { access_token: string }).access_token).toBe(fresh);
   });
 
   it('refreshes an expired token, keyed by the session id', async () => {

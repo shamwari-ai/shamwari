@@ -253,6 +253,27 @@ describe('a 401 and the silent renewal', () => {
     expect(idem).toEqual(['k9', 'k9']);
   });
 
+  it('a brand new person: renews once, and if the account is still not ready says so instead of blaming a key', async () => {
+    let token = 'old';
+    let ready = true;
+    let calls = 0;
+    const c = createClient({
+      baseUrl: base,
+      getKey: () => token,
+      onUnauthorized: async () => ((token = 'new'), true),
+      fetch: (async (_u: string, init: RequestInit) => {
+        calls += 1;
+        const known = ready && new Headers(init.headers).get('authorization') === 'Bearer new';
+        return known ? answer() : new Response('{"error":"not_provisioned","reason":"no_person_id"}', { status: 403 });
+      }) as typeof fetch,
+    });
+    expect((await c.ask(q('hi'))).ok).toBe(true);
+    ready = false;
+    calls = 0;
+    expect(await c.ask(q('hi'))).toMatchObject({ ok: false, error: { kind: 'setting_up', status: 403 } });
+    expect(calls).toBe(2);
+  });
+
   it('never loops: a second 401 is final', async () => {
     let calls = 0;
     let renewals = 0;

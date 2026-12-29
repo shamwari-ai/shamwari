@@ -204,6 +204,7 @@ export const sn: Strings = {
     unauthorized: 'Key yenyu haina kugamuchirwa. Tarisai, kana mupinde zvakare.',
     payment_required: 'Chirongwa chenyu chapera. Wedzerai mari kuti mupfuurire kubvunza.',
     forbidden_scope: 'Key iyi haibvumirwi kubvunza mubvunzo wakadaro.',
+    setting_up: 'Tichiri kugadzirira account yako. Mubvunzo wako wachengetwa; edza zvakare mushure memineti.',
     rate_limited: 'Mapedza muganhu wenyu parizvino. Edzai zvakare gare gare.',
     unavailable: 'Shamwari ine dambudziko parizvino. Mubvunzo wenyu hauna kurasika; edzai zvakare kanguva.',
     busy: 'Shamwari ichiri kupindura mubvunzo uyu. Mirai kanguva.',

@@ -132,6 +132,13 @@ Where the chat departs from the library, and why:
 - **An update is seen, and applied, from any page.** The card "A new Shamwari is ready" stands outside the chat's dock, because
   every other page hides the dock. "Check for updates" in Settings is a request, so the new version then applies by itself; a
   draft holds it back and is named as the reason, and a download that fails says so (`main.ts`, `update-reload.ts`).
+- **One chat in two tabs loses nothing.** Each tab has its own copy, and a chat is stored whole. So the store joins what is
+  already there into the copy before it writes it, in one transaction (`merge.ts`): messages another tab added are kept in the
+  order they were asked, a question answered twice keeps one answer, and what this tab discarded stays gone. A tab also
+  catches up whenever it reads the chats, for example when it is shown again.
+- **A brand new person is not told their key is wrong.** Until their account is ready the gateway answers 403
+  `not_provisioned`. The app renews the sign-in once (`/auth/token` never hands back a token without a `person_id` when it can
+  get a new one), then says the account is being set up, keeps the question and tries again by itself.
 - **A part that fails says so where it stands.** Projects, tasks, artifacts and plugins are modules: each has a file of its own
   (`projects-ui.ts`, `tasks-ui.ts`, `artifacts-ui.ts`, `plugins-ui.ts`), is read on its own (`readEach`), and `work.ts` opens
   the one asked for. When one cannot be read, every card that shows its things (`data-of` in the markup), on any page or in the

@@ -99,6 +99,7 @@ export type AskErrorKind =
   | 'unauthorized' // 401: no key, or a bad one
   | 'payment_required' // 402: the plan or credit is used up
   | 'forbidden_scope' // 403: this key does not hold the scope it asked for
+  | 'setting_up' // 403 not_provisioned: a new person whose account is still being made
   | 'rate_limited' // 429: quota_exceeded or too many requests
   | 'unavailable' // 5xx: gateway, Core or auth backend down
   | 'busy' // 409 request_in_progress: the same ask is still being answered

@@ -1,3 +1,4 @@
+import { join, remember } from './merge';
 import type { Answer, AskError, ChatMessage, Scope } from './types';
 import type { Rating, Reason } from './signals';
 import type { Task } from './task';
@@ -24,7 +25,7 @@ export interface StoredMessage {
   /** What the person said about this answer, so it is still shown after a reload (chat/signals.ts). */
   rating?: { vote: Rating; reason?: Reason };
   /** Why a queued question is waiting, when it is not simply offline (a brief 503, say). */
-  hint?: 'offline' | 'unavailable' | 'busy' | 'stopped';
+  hint?: 'offline' | 'unavailable' | 'busy' | 'setting_up' | 'stopped';
   /** Delivery attempts that got no answer while the browser said it was online. */
   attempts?: number;
   /** user messages whose ask failed: why, so a reload still shows it. */
@@ -391,7 +392,20 @@ export async function openStore(userKey: string | null = null): Promise<Store> {
       close,
       list: async () =>
         ((await wrap(tx(TABLE, 'readonly').getAll())) as Thread[]).sort((a, b) => b.updatedAt - a.updatedAt),
-      put: (t) => put(TABLE, t),
+      // Read and written in one transaction, so nothing another tab wrote can be missed between the two.
+      put: async (t) => {
+        let stored = () => {};
+        await commitWrite(db, [TABLE], (write) => {
+          const table = write.objectStore(TABLE);
+          const now = table.get(t.id);
+          now.onsuccess = () => {
+            if (now.result) join(t, now.result as Thread);
+            table.put(t);
+            stored = remember(t);
+          };
+        });
+        stored();
+      },
       remove: (id) => remove(TABLE, id),
       clear: async () => {
         const names = [TABLE, PROJECTS, ARTIFACTS, FILES, TASKS];
