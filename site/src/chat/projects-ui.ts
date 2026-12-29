@@ -1,7 +1,10 @@
+import { PROJECT_ICONS, PROJECT_TONES, projectIcon } from '@bundu/ui/project-icons';
+import { h } from './render';
+import { iconOf, projectRow, type ProjectLook } from './project-icon';
 import type { Project, Store, Thread } from './store';
 import { groupOf, type Task } from './task';
 import { taskRow, tasksOf, type TaskData } from './tasks-ui';
-import { chatCount, fillRows, has, rowOf, wordsIn, type Words } from './rows';
+import { chatCount, fillRows, has, wordsIn, type Words } from './rows';
 
 /**
  * The Projects pages: every project, one project with what is in it, and the form that makes or changes one. Drawn from the rows and
@@ -46,7 +49,7 @@ function drawList({ tasks, chats, projects }: TaskData): void {
     'project-list',
     projects
       .filter((p) => has(query, p.name, p.purpose))
-      .map((p) => rowOf('project', { label: p.name, description: about(p), note: p.pinned ? s.pinned : '', href: addressOf(p.id) })),
+      .map((p) => projectRow(p, { description: about(p), note: p.pinned ? s.pinned : '' })),
     query ? s.noMatch : s.projectsEmpty,
     query ? undefined : 'project',
   );
@@ -65,12 +68,51 @@ function drawForm(item: string, projects: Project[]): void {
   filledFor = key;
   $<HTMLInputElement>('project-name').value = project?.name ?? '';
   $<HTMLTextAreaElement>('project-purpose').value = project?.purpose ?? '';
+  $<HTMLAnchorElement>('project-cancel').href = project ? addressOf(project.id) : '#projects';
+  kept = { icon: project?.icon, tone: project?.tone };
+  toneChosen = !!project;
+  drawPicks();
+  preview();
+}
+
+/** What the project had when the form was filled. A name this version does not know is on no button, and is kept as it was. */
+let kept: ProjectLook = {};
+/** An icon brings its own colour until the person has chosen one. */
+let toneChosen = false;
+const picked = (name: 'icon' | 'tone') => $('project-form').querySelector<HTMLInputElement>(`[name="project-${name}"]:checked`);
+const look = (): ProjectLook => {
+  const icon = picked('icon');
+  const tone = picked('tone');
+  return { icon: icon ? icon.value || undefined : kept.icon, tone: tone ? tone.value || undefined : kept.tone };
+};
+const choice = (name: 'icon' | 'tone', value: string, label: string, shown: ProjectLook, checked: boolean) => {
+  const input = h('input', { type: 'radio', name: `project-${name}`, value, 'aria-label': label });
+  input.checked = checked;
+  return h('label', { class: 'page-pick', title: label }, input, iconOf(shown), name === 'tone' && h('span', {}, label));
+};
+function drawPicks(): void {
+  const s = words();
+  const fill = (id: string, all: HTMLElement[]) => $(id).replaceChildren($(id).querySelector('legend')!, ...all);
+  fill('project-icons', [choice('icon', '', s.projectIconNone, {}, !kept.icon), ...PROJECT_ICONS.map((i) => choice('icon', i.id, i.name, { icon: i.id }, i.id === kept.icon))]);
+  fill('project-tones', [
+    choice('tone', '', s.projectToneNone, {}, !kept.tone),
+    ...PROJECT_TONES.map((t) => choice('tone', t, t[0]!.toUpperCase() + t.slice(1), { tone: t }, t === kept.tone)),
+  ]);
+}
+/** The row as it will stand in every list. */
+function preview(): void {
+  const s = words();
+  const { icon, tone } = look();
+  $('project-preview').replaceChildren(
+    projectRow({ id: 'new', name: wordsOf('project-name', 60) || s.newProject, icon, tone, updatedAt: 0 }, { description: projectIcon(icon)?.name ?? s.projectIconNone }),
+  );
 }
 
 function drawOne(item: string, { tasks, chats, projects }: TaskData, extras: Extras): void {
   const s = words();
   const project = projects.find((p) => p.id === item);
   heading('projects/*', project?.name ?? s.projectGone);
+  if (project) section('projects/*').querySelector('h2')!.prepend(iconOf(project));
   const about = section('projects/*').querySelector<HTMLElement>('[data-slot="profile-section-description"]')!;
   about.textContent = project?.purpose ?? '';
   about.hidden = !project?.purpose;
@@ -117,6 +159,15 @@ export function bindProjects(theHost: ProjectsHost, theWords: () => Words, redra
   const current = async (id: string) => (await host.store.projects()).find((p) => p.id === id);
   $('projects-search').addEventListener('input', () => void redraw());
   const form = $<HTMLFormElement>('project-form');
+  form.addEventListener('input', (e) => {
+    const field = e.target as HTMLInputElement;
+    if (field.name === 'project-tone') toneChosen = true;
+    if (field.name === 'project-icon' && !toneChosen) {
+      const own = projectIcon(field.value)?.tone ?? '';
+      form.querySelector<HTMLInputElement>(`[name="project-tone"][value="${own}"]`)!.checked = true;
+    }
+    preview();
+  });
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const save = form.querySelector<HTMLButtonElement>('[type="submit"]')!;
@@ -128,10 +179,11 @@ export function bindProjects(theHost: ProjectsHost, theWords: () => Words, redra
       const gen = host.store.generation;
       const before = asked === 'new' ? { id: host.newId() } : await current(asked);
       if (!before || gen !== host.store.generation) return;
-      const { purpose: _, ...rest } = before as Project;
+      const { purpose: _, icon: __, tone: ___, ...rest } = before as Project;
+      const { icon, tone } = look();
       const purpose = wordsOf('project-purpose', 300);
       // Not saved: the words stay in the form.
-      if (await host.saveProject({ ...rest, name, ...(purpose && { purpose }) })) host.go('projects', before.id);
+      if (await host.saveProject({ ...rest, name, ...(purpose && { purpose }), ...(icon && { icon }), ...(tone && { tone }) })) host.go('projects', before.id);
     } finally {
       save.disabled = false;
     }

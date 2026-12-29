@@ -411,6 +411,9 @@ notes and finished tasks. `src/chat/task.ts` holds what may follow what, `src/ch
   `#tasks/board/<project id>` those of one project. A menu on each card moves it, so it works by touch, keyboard and screen reader;
   dragging is an extra for a mouse. The board keeps no order or state of its own. "Needs you" shows only when something is in it,
   because none of a person's own tasks ever is. Done shows the latest ten and links to the rest.
+- **A project's icon and colour** (`src/chat/project-icon.ts`). The form offers the 40 subjects and five colours every Mukoko app
+  shares (`@bundu/ui/project-icons`). The project stores their names, never a drawing or a colour value; a name this version does
+  not know is drawn as a folder and kept. The drawings are one file, `/chat/pages/project-icons.svg`, kept for offline use.
 - **In a project** (`src/chat/projects-ui.ts`). `#projects/<id>` shows the project's tasks, chats and saved answers, and
   `#projects/edit/new` (or `/edit/<id>`) names it and says what it is for. A task, chat or answer says which project it is in; a
   project keeps no list of its own, so the project's page and the Tasks page cannot disagree. What a project is for is shown to the

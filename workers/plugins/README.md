@@ -50,21 +50,17 @@ Both calls answer `{ status, body, retryAfter? }`, plain data that the gateway t
 Shamwari GitHub (`shamwari-github-mcp`) is not listed, on purpose: its tools act with the GitHub App's own
 access and do not check what the caller may see. It stays out until it checks the caller itself.
 
-## Putting it in front of people
+## How it is connected
 
-This Worker is connected to nothing when it is first deployed, so deploying it changes nothing. In this order:
+The gateway has a `PLUGINS` binding to this Worker, with the `props` above, and passes `/v1/mcp` on through
+the shared module call (`gateway/src/modules.ts`, `gateway/src/mcp.ts`). The list of servers is here and
+nowhere else.
 
-1. This Worker is live.
-2. A second pull request gives the gateway a `PLUGINS` binding to it (with the `props` above), points
-   `/v1/mcp` at it through the shared module call (`gateway/src/modules.ts`), and removes
-   `gateway/src/mcp.ts`, the gateway's four MCP bindings and its `MCP_LIMITER`. The gateway cannot be deployed
-   with a binding to a Worker that does not exist, which is why this is a second step.
-3. With a credential, `GET https://api.shamwari.ai/v1/mcp` lists five servers, and a `tools/list` on `kweli`
-   returns only read tools.
+To check it after a release: with a credential, `GET https://api.shamwari.ai/v1/mcp` lists five servers, and a
+`tools/list` on `kweli` returns only read tools.
 
-**To undo it:** revert the second pull request. This Worker keeps no state, so it can stay or go.
-
-Until step 2, the list of servers is in two places: here and in `gateway/src/mcp.ts`. Change both.
+**To switch plugins off:** take the `PLUGINS` entry out of `gateway/wrangler.jsonc`. `/v1/mcp` then answers
+503 and nothing else changes. This Worker keeps no state, so it can stay or go.
 
 A server we do not run (shamwari-ai/shamwari#493) does not belong in this Worker. It goes in a sub-worker,
 `workers/plugins-external`, with its own token and never the person's Mukoko one.

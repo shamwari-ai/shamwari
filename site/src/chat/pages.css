@@ -19,6 +19,23 @@
 }
 /* Rows drawn by the script sit one level down in their card, so they carry Mzizi's line between rows themselves. */
 :is(#devices, .page-rows) > * + * { border-top: var(--hairline); }
+/* A project's colour, by name: Mzizi's minerals, which have a value for light and for dark. */
+[data-tone='cobalt'] { color: var(--color-cobalt); }
+[data-tone='tanzanite'] { color: var(--color-tanzanite); }
+[data-tone='malachite'] { color: var(--color-malachite); }
+[data-tone='gold'] { color: var(--color-gold); }
+[data-tone='terracotta'] { color: var(--color-terracotta); }
+[data-slot='profile-section'] h2 > svg { margin-inline-end: var(--gap-floor); vertical-align: middle; }
+/* Icons and colours to choose from: radio buttons, so the arrow keys move between them. */
+.page-picks { display: flex; flex-wrap: wrap; gap: var(--gap-floor); min-inline-size: 0; padding: 0; border: 0; }
+.page-picks > legend { padding: 0 0 var(--gap-floor); }
+.page-pick { position: relative; display: flex; align-items: center; justify-content: center; gap: var(--gap-floor); min-inline-size: var(--ctl); min-block-size: var(--ctl); }
+.page-pick:has(span) { padding-inline: var(--inset-floor); }
+.page-pick > input { appearance: none; position: absolute; inset: 0; margin: 0; border: var(--hairline); border-radius: var(--box); cursor: pointer; }
+.page-pick > input:checked { background: var(--fill-on); border: var(--control-line); outline: var(--control-line); }
+.page-pick > input:focus-visible { outline: var(--focus-ring); }
+.page-pick > :not(input) { position: relative; pointer-events: none; }
+#project-preview { align-self: stretch; border: var(--hairline); border-radius: var(--box); }
 /* On the board: the column a card is dragged over, and a card a mouse can take hold of. */
 [data-slot='task-columns'] [data-over] { border-radius: var(--box); outline: var(--focus-ring); }
 [data-slot='mzizi-task-item'][draggable='true'] { cursor: grab; }

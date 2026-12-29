@@ -99,19 +99,10 @@ export interface Env {
   CHANNEL_API_KEY?: string;
 
   /**
-   * First-party MCP Workers (src/mcp.ts). Optional: local dev and staging fall
-   * back to HTTPS when a binding is absent. Docs has no binding (it is
-   * Mintlify, not a Worker of ours).
+   * The plugins module (src/mcp.ts, workers/plugins): a service binding with typed calls. Optional: without it,
+   * `/v1/mcp` answers 503 and everything else carries on.
    */
-  KWELI_MCP?: Fetcher;
-  NEWS_MCP?: Fetcher;
-  EVENTS_MCP?: Fetcher;
-  MZIZI_MCP?: Fetcher;
-  /**
-   * Counts each caller's MCP calls (wrangler.jsonc `ratelimits`). Optional: local dev and tests fall back to a KV
-   * count, which is not accurate under a burst.
-   */
-  MCP_LIMITER?: RateLimit;
+  PLUGINS?: unknown;
   /** Each person's reads of GitHub repositories (repositories.ts). Without it nothing is read. */
   REPOSITORY_LIMITER?: RateLimit;
   REPOSITORY_TOTAL_LIMITER?: RateLimit;

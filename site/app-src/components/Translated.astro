@@ -11,6 +11,8 @@ const say = (key: string): string => {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 };
 const html = (await Astro.slots.render('default'))
+  // Mzizi's Tailwind classes do nothing here: the app has no Tailwind, and its stylesheets go by data-slot.
+  .replace(/<\w+[^>]*\bdata-slot="(?:page-header|empty-state|alert|icon)[^>]*>/g, (tag) => tag.replace(/ class="([^"]*)"/, (_, all: string) => (/(^| )i$/.test(all) ? ' class="i"' : '')))
   .replace(/ placeholder="t:(\w+)"/g, (_, key: string) => ` placeholder="${say(key)}" data-t-attr="placeholder:${key}"`)
   .replace(/ aria-label="t:(\w+)"/g, (_, key: string) => ` aria-label="${say(key)}" data-t-attr="aria-label:${key}"`)
   .replace(/>(\s*)t:(\w+)(\s*)</g, (_, before: string, key: string, after: string) => `>${before}<span data-t="${key}">${say(key)}</span>${after}<`)
