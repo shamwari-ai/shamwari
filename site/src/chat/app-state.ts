@@ -2,7 +2,7 @@
 export interface AppState {
   /** The release this page is running, once the service worker has said. */
   version: string | null;
-  update: 'checking' | 'latest' | 'updating' | 'failed' | null;
+  update: 'checking' | 'latest' | 'updating' | 'waiting' | 'failed' | null;
   /** Look for a new version. null: there is no service worker, so nothing to update. */
   check: (() => void) | null;
   /** Put the app on the home screen. null: the browser has not offered it. */

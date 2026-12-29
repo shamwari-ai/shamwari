@@ -124,6 +124,11 @@ Where the chat departs from the library, and why:
   be loaded the page says so and offers Try again. A row is added only when Shamwari can really do the thing: there are no
   alerts, interests or places here because nothing is behind them yet. `src/chat/work.ts` fills the lists by copying Mzizi's
   own row, never by drawing one, and `e2e/sidenav.spec.ts` compares every page's title and cards with those of Settings.
+- **An update is seen, and applied, from any page.** The card "A new Shamwari is ready" stands outside the chat's dock, because
+  every other page hides the dock. "Check for updates" in Settings is a request, so the new version then applies by itself; a
+  draft holds it back and is named as the reason, and a download that fails says so (`main.ts`, `update-reload.ts`).
+- **The brand colour in the dark.** `--primary` fills buttons. Words, icons and the mark take `--brand-ink`, which is the same
+  blue in light and halfway to Mzizi's light sodalite in dark. `e2e/brand.spec.ts` measures both.
 - **One search.** `#search` (`src/chat/search.ts`) looks in chats and everything said in them, projects, saved answers and
   skills, on this device only. It replaced the side menu's field, which knew only the names of chats.
   - Profile: You (your details, what is on this device), Usage (`docs/usage-limits.md`, asked for again each time it is shown;

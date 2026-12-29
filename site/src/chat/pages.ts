@@ -209,7 +209,7 @@ function drawApp(): void {
   const about = line?.closest<HTMLElement>('[data-slot="mzizi-settings-group"]');
   if (about) about.hidden = !appState.version && !appState.check;
   const status = find('#update-status');
-  const said = { checking: s.checkingUpdates, latest: s.upToDate, updating: s.updating, failed: s.updateFailed };
+  const said = { checking: s.checkingUpdates, latest: s.upToDate, updating: s.updating, waiting: s.updateWait, failed: s.updateFailed };
   if (status) status.textContent = appState.update ? said[appState.update] : '';
 
   const installed = matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;

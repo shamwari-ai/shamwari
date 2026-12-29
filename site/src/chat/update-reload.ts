@@ -92,6 +92,22 @@ export async function checkForUpdate(reg: Pick<ServiceWorkerRegistration, 'updat
 }
 
 /**
+ * How a new worker's installation ended. A worker whose files could not all be fetched is thrown away by the browser without a
+ * word, so whoever told the person "updating" has to watch for it and say so.
+ */
+export function settled(worker: Pick<ServiceWorker, 'state' | 'addEventListener' | 'removeEventListener'> | null): Promise<'active' | 'failed'> {
+  return new Promise((done) => {
+    const look = () => {
+      if (worker && worker.state !== 'activated' && worker.state !== 'redundant') return;
+      worker?.removeEventListener('statechange', look);
+      done(worker?.state === 'redundant' ? 'failed' : 'active');
+    };
+    worker?.addEventListener('statechange', look);
+    look();
+  });
+}
+
+/**
  * Ask for a newer worker now, whenever the tab comes back to the front, and every two minutes while visible. The browser fetches sw.js
  * itself (served no-cache, and registered with updateViaCache: 'none'), so a check is never answered from a stale copy.
  */
