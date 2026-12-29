@@ -53,22 +53,34 @@ export async function drain(batch: MessageBatch<SinkMessage>, env: Env): Promise
     (byDb[database] ??= []).push({ msg, collection, doc });
   }
 
+  // One database refusing its records must not hold back another's: each is tried, then the
+  // first failure is thrown, so only what was not acknowledged is retried.
+  let failure: unknown;
   for (const [database, entries] of Object.entries(byDb)) {
-    // Core refuses these itself; the Servers API does not look at consent, so ask here.
-    const parked: Parked[] = env.SERVERS_API ? entries.filter(lacksConsent).map(noConsent) : [];
-    const allowed = parked.length > 0 ? entries.filter((e) => !lacksConsent(e)) : entries;
-    await send(database, allowed, env, parked);
-    if (parked.length === 0) continue;
-    if (parked.length === entries.length && entries.length > 1) {
-      throw new Error(`sink ${parked[0]!.status}: every document in the batch was refused`);
+    try {
+      await drainDatabase(database, entries, env);
+    } catch (e) {
+      failure ??= e;
     }
-    for (const p of parked) {
-      // Identifiers only: never the document, a message body or the response text.
-      console.error(
-        `sink parked a document: status=${p.status} error=${p.error} collection=${safe(p.entry.collection)} requestId=${safe(p.entry.doc.requestId)}`,
-      );
-      p.entry.msg.ack();
-    }
+  }
+  if (failure !== undefined) throw failure;
+}
+
+async function drainDatabase(database: string, entries: Entry[], env: Env): Promise<void> {
+  // Core refuses these itself; the Servers API does not look at consent, so ask here.
+  const parked: Parked[] = env.SERVERS_API ? entries.filter(lacksConsent).map(noConsent) : [];
+  const allowed = parked.length > 0 ? entries.filter((e) => !lacksConsent(e)) : entries;
+  await send(database, allowed, env, parked);
+  if (parked.length === 0) return;
+  if (parked.length === entries.length && entries.length > 1) {
+    throw new Error(`sink ${parked[0]!.status}: every document in the batch was refused`);
+  }
+  for (const p of parked) {
+    // Identifiers only: never the document, a message body or the response text.
+    console.error(
+      `sink parked a document: status=${p.status} error=${p.error} collection=${safe(p.entry.collection)} requestId=${safe(p.entry.doc.requestId)}`,
+    );
+    p.entry.msg.ack();
   }
 }
 

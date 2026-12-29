@@ -206,6 +206,14 @@ describe('over the Servers API binding', () => {
     expect(sent.collections.conversations).toHaveLength(2);
   });
 
+  it('still saves one database when the other refuses its records, and retries only the refused', async () => {
+    const s = servers(503, 200);
+    const usage: SinkMessage = { database: 'platform', collection: 'usageEvents', doc: { requestId: 'p1' } };
+    const b = batch([doc('r1'), usage]);
+    await expect(drain(b.batch, s.live)).rejects.toThrow('sink 503');
+    expect(b.acked).toEqual([usage]);
+  });
+
   it('keeps the batch for a retry when the Servers API does not know the gateway', async () => {
     const s = servers(401);
     const b = batch([doc('r1')]);

@@ -3,6 +3,7 @@
 // why they rot. These tests cover the probe that reads both.
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { probe, healthDoc } from '../src/probe';
+import { refusedFields } from './store-rules';
 import type { Env } from '../src/types';
 
 function fakeEnv(aiOk = true) {
@@ -140,6 +141,16 @@ describe('healthDoc', () => {
     expect(doc.doc.workersAiOk).toBe(false);
     expect(doc.doc.allPathsHealthy).toBe(false);
     expect(doc.doc.check).toBe('inference-degradation');
+  });
+
+  it('is a record the database takes, with a status that says what the paths did', async () => {
+    stubFetch(() => new Response(okBody, { status: 200 }));
+    const oneDown = await probe(fakeEnv(false));
+    const row = healthDoc(oneDown).doc;
+    expect(refusedFields('serviceHealth', row)).toEqual([]);
+    expect(row.status).toBe('degraded');
+    expect(healthDoc({ ...oneDown, allPathsHealthy: true }).doc.status).toBe('healthy');
+    expect(healthDoc({ ...oneDown, serviceable: false }).doc.status).toBe('outage');
   });
 
   it('carries no message content into the health row', async () => {
