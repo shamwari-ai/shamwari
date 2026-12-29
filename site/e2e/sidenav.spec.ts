@@ -176,13 +176,15 @@ test('mobile drawer reveals 85% behind the page, with the same toggle, footer ac
         body: parseFloat(getComputedStyle(document.body).fontSize),
         icon: icon.getBoundingClientRect().width,
         stroke: getComputedStyle(icon).stroke,
-        color: getComputedStyle(el).color,
+        quiet: getComputedStyle(document.documentElement).getPropertyValue('--muted-foreground').trim(),
       };
     });
     expect(sizes.text).toBe(sizes.body);
     expect(sizes.text).toBeGreaterThanOrEqual(17);
     expect(sizes.icon, 'the size beside words, from the icon scale').toBe(20);
-    expect(sizes.stroke).toBe(sizes.color);
+    // The picture is a step quieter than the name, as in Mzizi's sidebar: its muted colour still reads at 7:1.
+    const hex = '#' + sizes.stroke.match(/\d+/g)!.map((v) => Number(v).toString(16).padStart(2, '0')).join('');
+    expect(hex).toBe(sizes.quiet);
   }
   expect(await drawer.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   await opener.click();

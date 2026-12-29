@@ -1,4 +1,5 @@
-import { isZimbabwe, placesIn, townsIn } from './places';
+import { isZimbabwe, townsIn } from './places';
+import { TIME, topicOf, W } from './topic';
 import type { Env, LiveAnswer, LiveItem, LiveQuestion, LiveService } from './types';
 
 /**
@@ -8,8 +9,6 @@ import type { Env, LiveAnswer, LiveItem, LiveQuestion, LiveService } from './typ
  * forecast or present conditions, not weather as a subject ("why does it rain", "average rainfall"). The Shona and
  * Ndebele words have not been checked by a native speaker yet.
  */
-
-const W = (body: string) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${body})(?![\\p{L}\\p{N}])`, 'iu');
 
 /** Enough on its own. */
 const WEATHER = W(
@@ -30,14 +29,6 @@ const MAYBE = W(
     'izulu|kuyatshisa|kuzatshisa|kuyaqanda|kuzaqanda|kuyabanda|kuzabanda',
   ].join('|'),
 );
-const TIME = W(
-  [
-    'now|today|tonight|tomorrow|this (?:week|weekend|morning|afternoon|evening)|(?:next|coming) (?:week|weekend|few days|days)|weekend',
-    '(?:mon|tues|wednes|thurs|fri|satur|sun)day|outside',
-    'nhasi|zvino|mangwana|manheru|masikati|svondo rino|vhiki rino',
-    'lamuhla|namuhla|manje|kusasa|ntambama',
-  ].join('|'),
-);
 /** Weather as a subject, the past, or the word used for something else. */
 const NOT_A_FORECAST = W(
   [
@@ -48,40 +39,13 @@ const NOT_A_FORECAST = W(
     'inflation|budget|gdp|econom(?:y|ic)|sales|revenue|exchange|prices?|election|market',
   ].join('|'),
 );
-const FOLLOW_UP = /^\s*(?:and|what about|how about|ok(?:ay)?|so|ko|ko ku|njalo)(?![\p{L}])/iu;
-const FILLER = /^\s*(?:thanks?|thank you|thanx|ok(?:ay)?|yes|no|hi|hello|hey|cool|great|good|nice|maita|ndatenda|tatenda|ngiyabonga|hesi|sawubona|stop)(?![\p{L}])/iu;
-
-/** Long texts are pasted work, not a question about the sky. */
-const MAX_QUESTION = 300;
-/** "Harare or Bulawayo?" */
-const MAX_PLACES = 2;
-
 export function asksWeather(text: string): boolean {
-  if (text.length > MAX_QUESTION || NOT_A_FORECAST.test(text)) return false;
+  if (NOT_A_FORECAST.test(text)) return false;
   return WEATHER.test(text) || (MAYBE.test(text) && (TIME.test(text) || townsIn(text).length > 0));
 }
 
 /** The places to look up; an empty list when it is a weather question with no place; null when it is not one. */
-export function weatherPlaces({ question, previous }: LiveQuestion): string[] | null {
-  const earlier = previous && asksWeather(previous) ? placesIn(previous) : null;
-  if (asksWeather(question)) {
-    const here = placesIn(question);
-    return (here.length ? here : (earlier ?? [])).slice(0, MAX_PLACES);
-  }
-  if (!earlier || question.length > 80 || NOT_A_FORECAST.test(question) || FILLER.test(question)) return null;
-  const towns = townsIn(question);
-  const wordCount = question.trim().split(/\s+/).length;
-  // "And tomorrow?", "What about Gweru?"
-  if (FOLLOW_UP.test(question) || (wordCount <= 3 && TIME.test(question))) {
-    const here = placesIn(question);
-    if (here.length) return here.slice(0, MAX_PLACES);
-    return TIME.test(question) ? earlier.slice(0, MAX_PLACES) : null;
-  }
-  // The town on its own, after being asked which one.
-  if (wordCount <= 4 && towns.length) return towns.slice(0, MAX_PLACES);
-  if (!earlier.length && wordCount <= 3) return [question.replace(/[^\p{L}\s'’-]/gu, '').trim()].filter(Boolean);
-  return null;
-}
+export const weatherPlaces = (q: LiveQuestion): string[] | null => topicOf(q, asksWeather, NOT_A_FORECAST)?.places ?? null;
 
 interface Forecast {
   attribution?: string;

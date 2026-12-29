@@ -22,13 +22,13 @@
     "e2e": "playwright test"
   },
   "dependencies": {
-    "@astrojs/react": "^7.1.10",
-    "@bundu/ui": "^2.0.0",
+    "@astrojs/react": "^7.1.11",
+    "@bundu/ui": "^2.5.0",
     "@fontsource-variable/noto-sans": "6.0.1",
     "@fontsource/noto-serif": "6.0.1",
     "@tailwindcss/vite": "^4.3.5",
     "@workos-inc/node": "^12.6.0",
-    "astro": "^7.5.2",
+    "astro": "^7.5.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tailwindcss": "^4.3.5"
@@ -44,6 +44,6 @@
     "sharp": "^0.35.6",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2",
-    "wrangler": "^4.176.0"
+    "wrangler": "^4.176.2"
   }
 }

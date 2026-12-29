@@ -179,12 +179,26 @@ export interface Thread {
   place?: 'device' | 'adding';
 }
 
+/** A GitHub repository a person chose for a project. `id` is GitHub's own number: a name can pass to somebody else. */
+export interface ProjectRepository {
+  id: number;
+  name: string;
+  description?: string;
+  /** Read with the person's own GitHub account. */
+  private?: true;
+}
+
 /** A named group of chats. Kept on this device like the chats are. */
 export interface Project {
   id: string;
   name: string;
   /** What it is for, in the person's words. */
   purpose?: string;
+  /** Read for the questions asked in this project (repositories-ui.ts). */
+  repositories?: ProjectRepository[];
+  /** The names of its icon and colour, never a drawing or a colour value (project-icon.ts). */
+  icon?: string;
+  tone?: string;
   pinned?: boolean;
   updatedAt: number;
 }

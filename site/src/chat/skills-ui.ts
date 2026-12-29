@@ -1,6 +1,6 @@
 /**
  * The Skills tab: the person's Agent Skills (agentskills.io), a page for each, a builder to write one, and import and export of
- * SKILL.md files. The pages are markup (app-src/pages/chat/pages) and the rows Mzizi's (work.ts). Loaded the first time the
+ * SKILL.md files. The pages are markup (app-src/pages/chat/pages) and the rows Mzizi's (rows.ts). Loaded the first time the
  * Plugins section is opened, so the chat's first load does not carry it.
  *
  * Everything here stays on this device (chat/store.ts, `skills`). A skill is used from the message box, not from here: Shamwari
@@ -16,7 +16,7 @@ import { allSkills, titleOf } from './skills';
 import type { SkillRecord, Store } from './store';
 import type { Strings } from './strings';
 import type { PageStrings } from './page-strings';
-import { fillRows, rowOf } from './work';
+import { fillRows, rowOf } from './rows';
 
 export interface SkillsHost {
   store: Pick<Store, 'skills' | 'putSkill' | 'removeSkill'>;
@@ -33,7 +33,7 @@ export interface SkillsHost {
 const fill = (t: string, v: Record<string, string | number>) => t.replace(/\{(\w+)\}/g, (_m, k: string) => String(v[k] ?? ''));
 
 /** One problem, in the chosen language. */
-export function problemText(p: SkillProblem, s: Strings): string {
+export function problemText(p: SkillProblem, s: PageStrings): string {
   switch (p.code) {
     case 'missing':
       return s.skillErrMissing;
@@ -333,7 +333,7 @@ export function initSkills(root: Document, host: SkillsHost, words: () => String
   /** Draw the page at an address: the list, `skill/<id>`, `edit/<id>` or `edit/new`. A failing store reads as no skills, never as a crash. */
   return {
     show: async (item) => {
-      records = await allSkills(host.store).catch(() => [] as SkillRecord[]);
+      records = await allSkills(host.store);
       const [page, id] = item.split('/') as [string, string?];
       label();
       drawList();

@@ -1,0 +1,28 @@
+// The projects module. See README.md in this folder.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "shamwari-projects",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-08-01",
+  // Nyuchi Web Services.
+  "account_id": "125a2dfbc21f76a25c980609609e8218",
+  // No public address: only shamwari-gateway reaches it, over a service binding.
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": {
+    "enabled": true,
+    "redact_query_string": true,
+    "logs": { "enabled": true, "invocation_logs": true, "persist": true },
+    "traces": { "enabled": true, "head_sampling_rate": 0.1, "persist": true },
+  },
+  // No keys here. The Shamwari for GitHub Worker holds GitHub's, and each person's own link to it.
+  "services": [
+    { "binding": "GITHUB", "service": "shamwari-github-mcp" },
+    // `props` is how that Worker knows this one may act on a person's own account. Nobody outside this Cloudflare account can set it.
+    {
+      "binding": "GITHUB_LINK",
+      "service": "shamwari-github-mcp",
+      "props": { "github_link": true },
+    },
+  ],
+}

@@ -1,16 +1,17 @@
+import { projectRow } from './project-icon';
 import { h, plainText, sizeLabel } from './render';
 import { allSkills, titleOf } from './skills';
 import type { Artifact, AttachmentMeta, Store, Thread } from './store';
-import type { Strings } from './strings';
-import type { PageStrings } from './page-strings';
 import { taskRow, tasksOf } from './tasks-ui';
 import type { Citation } from './types';
-import { artifactRow, beside, fillRows, rowOf, type WorkHost } from './work';
+import { artifactRow } from './artifacts-ui';
+import { fillRows, readEach, rowOf, showFailed, type Words } from './rows';
+import { beside, refreshWork, type WorkHost } from './work';
 
 /**
  * The panel beside the chat: what this chat works with, its tasks, the answers kept from it, and one of those opened. On a wide
  * screen it is a column that stays while the chat goes on; on a smaller one it is a sheet from the bottom that a person opens. It
- * is made of the rows and cards every page uses (work.ts) and shows only what is on this device: it asks nobody anything.
+ * is made of the rows and cards every page uses (rows.ts) and shows only what is on this device: it asks nobody anything.
  */
 export interface PanelHost extends Omit<WorkHost, 'store'> {
   store: WorkHost['store'] & Pick<Store, 'putArtifact' | 'removeArtifact'>;
@@ -25,7 +26,7 @@ export interface PanelHost extends Omit<WorkHost, 'store'> {
 type Tab = 'context' | 'tasks' | 'artifacts' | 'artifact';
 
 let host: PanelHost;
-let words: () => Strings & PageStrings;
+let words: () => Words;
 let tab: Tab = 'context';
 let shown: Artifact | null = null;
 let shownFor = -1;
@@ -77,12 +78,11 @@ async function draw(): Promise<void> {
   const s = words();
   const t = host.thread();
   const gen = host.store.generation;
-  // Each on its own: one that cannot be read leaves its own part empty and the others as they are.
-  const or = <T>(read: Promise<T[]>): Promise<T[]> => read.catch(() => []);
-  const [projects, tasks, artifacts, skills, chats] = await Promise.all([or(host.store.projects()), or(host.store.tasks()), or(host.store.artifacts()), or(allSkills(host.store)), or(host.chats())]);
+  // Each on its own: one that cannot be read says so in its own card and leaves the others as they are.
+  const { projects, tasks, artifacts, skills, chats, failed } = await readEach({ projects: host.store.projects(), tasks: host.store.tasks(), artifacts: host.store.artifacts(), skills: allSkills(host.store), chats: host.chats() });
   if (turn !== drawn || gen !== host.store.generation) return; // drawn again, or somebody else's, meanwhile
   const project = projects.find((p) => p.id === t.projectId);
-  fillRows('chat-in-project', [project ? rowOf('project', { label: project.name, href: `#projects/${encodeURIComponent(project.id)}` }) : h('p', { class: 'page-empty' }, `${s.notInProject}. ${s.notInProjectLine}`)], '');
+  fillRows('chat-in-project', [project ? projectRow(project) : h('p', { class: 'page-empty' }, `${s.notInProject}. ${s.notInProjectLine}`)], '');
   const picked = t.skills ?? [];
   const used = t.messages.flatMap((m) => m.skills ?? []);
   const files = t.messages.flatMap((m) => m.attachments ?? []);
@@ -90,11 +90,12 @@ async function draw(): Promise<void> {
     fill('chat-skills', skills.filter((k) => picked.includes(k.id) || used.includes(k.id)).map((k) => rowOf('skill', { label: titleOf(k), description: picked.includes(k.id) ? s.skillPicked : s.skillUsed, href: `#plugins/skill/${k.id}` }))) +
     fill('chat-files', files.map((f) => rowOf('file', { label: f.name, description: `${sizeLabel(f.size)} · ${s.attachKept} ${s.attachLocalOnly}`, href: '#chat', open: () => host.openFile(f) }))) +
     fill('chat-sources', sourcesOf(t.messages).map(sourceRow));
-  $('chat-context-empty').hidden = found > 0;
+  $('chat-context-empty').hidden = found > 0 || failed.includes('skills');
   fillRows('chat-tasks', tasksOf(tasks, { threadId: t.id }).map((task) => taskRow(task, projects)), s.chatNoTasks);
   $<HTMLAnchorElement>('chat-task-new').href = `#tasks/edit/new/chat/${encodeURIComponent(t.id)}`;
   $('chat-task-new').hidden = !t.messages.length; // a chat is kept once something is said in it
-  fillRows('chat-artifacts', artifacts.filter((a) => a.threadId === t.id).map((a) => artifactRow(a, projects, s)), s.chatNoArtifacts);
+  fillRows('chat-artifacts', artifacts.filter((a) => a.threadId === t.id).map((a) => artifactRow(a, projects)), s.chatNoArtifacts);
+  showFailed(panel(), failed, refreshWork);
   if (!shown) return;
   if (shownFor !== gen) return closePanel();
   const origin = tasks.find((x) => x.id === shown!.taskId);
@@ -131,7 +132,7 @@ function openPanel(next: Tab, quiet = false): void {
   }
   if (quiet) at?.focus({ preventScroll: true });
   else (next === 'artifact' ? el.querySelector<HTMLElement>('[data-page="panel/artifact"] [data-slot="profile-section"] > h2') : $('panel-title'))?.focus({ preventScroll: true });
-  el.scrollTop = 0;
+  el.querySelector('[data-slot="side-panel-body"]')!.scrollTop = 0;
   void draw().catch(() => undefined);
 }
 export function closePanel(): void {

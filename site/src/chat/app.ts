@@ -420,7 +420,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     sync,
     chats: async () => (await listThreads()).filter((t) => t.messages.length),
     whenOf: (at: number) => whenOf(at),
-    openChat: (id: string) => void openThread(id),
+    openChat: (id: string) => openThread(id),
     newChatIn: (projectId: string) => {
       $('#new-chat').click();
       thread.projectId = projectId;
@@ -529,9 +529,9 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     if (!found) return;
     thread = found;
     attach.clear(); // what was being added belongs to the chat it was added in
+    showSection('chat'); // first: a hidden thread cannot be scrolled to where the reader left off
     rebuild();
     void renderHistory();
-    showSection('chat');
     closeDrawer();
     threadEl.focus({ preventScroll: true });
   };
@@ -654,11 +654,11 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   const threadButton = (t: Thread): HTMLElement => {
     const b = h(
       'button',
-      { type: 'button', class: 'btn link side-row chat-row', title: t.title || '' },
-      h('span', { class: 'chat-row-title' }, t.title || '…'),
+      { type: 'button', class: 'side-row chat-row', 'data-nav-row': '', title: t.title || '' },
+      h('span', { 'data-slot': 'nav-label' }, t.title || '…'),
       h('span', { class: 'chat-row-when', 'aria-hidden': 'true' }, whenOf(t.updatedAt)),
     );
-    if (t.id === thread.id) b.setAttribute('aria-current', 'true');
+    if (t.id === thread.id) b.setAttribute('aria-current', 'page');
     b.addEventListener('click', () => void openThread(t.id));
     // The row's own "...": shown on hover and on focus (always on touch), it opens the shared menu for THIS chat.
     const more = h(
@@ -667,7 +667,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       h('span', { 'aria-hidden': 'true' }, '…'),
     );
     more.addEventListener('click', () => openRowMenu(t, more));
-    return h('li', { class: 'chat-li', 'data-id': t.id }, b, more);
+    return h('li', { class: 'chat-li', 'data-slot': 'nav-item', 'data-id': t.id }, b, more);
   };
 
   // ---- the menu of one chat in the list -------------------------------------------------------------------
@@ -775,7 +775,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     }
     return buckets
       .filter(([, list]) => list.length)
-      .map(([name, list]) => h('li', { class: 'side-date-group' }, h('h2', { class: 'side-date' }, name), h('ul', { class: 'side-list' }, ...list.map(threadButton))));
+      .map(([name, list]) => h('li', { class: 'side-date-group' }, h('h2', { class: 'side-date', 'data-slot': 'nav-group-label' }, name), h('ul', { class: 'side-list' }, ...list.map(threadButton))));
   };
 
   const saveProject = async (p: Project) => {
@@ -795,7 +795,11 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     const s = strings();
     const gen = store.generation;
     const all = (await listThreads()).filter((t) => t.messages.length);
-    projectsNow = await store.projects().catch(() => [] as Project[]);
+    let unread = false;
+    projectsNow = await store.projects().catch(() => {
+      unread = true;
+      return [] as Project[];
+    });
     if (gen !== store.generation) return; // a switch happened while this was reading: the next render is the right one
 
     // Pinned: pinned projects, then pinned chats that are not already inside a project.
@@ -807,8 +811,8 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     );
     $('#side-pinned').hidden = pinnedProjects.length + pinnedChats.length === 0;
 
-    // Loose chats: not pinned, not in a project. The one on screen is among them, marked as the current one.
-    const loose = all.filter((t) => !t.pinned && !t.projectId);
+    // Loose chats: not pinned, not in a project (or in one that cannot be read now). The one on screen is among them, marked as the current one.
+    const loose = all.filter((t) => !t.pinned && (unread || !t.projectId));
     $('#history-list').replaceChildren(...groupedChats(loose, s));
     $('#side-chats').hidden = loose.length === 0;
     const none = loose.length + pinnedProjects.length + pinnedChats.length === 0;
@@ -824,7 +828,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
 
   /** A pinned project in the side menu: a way to its page. */
   const projectItem = (p: Project, all: Thread[]): HTMLElement =>
-    h('li', {}, h('a', { class: 'btn link side-row chat-row', href: `#projects/${p.id}` }, h('span', { class: 'chat-row-title' }, p.name), h('span', { class: 'chat-row-when' }, String(all.filter((t) => t.projectId === p.id).length))));
+    h('li', { 'data-slot': 'nav-item' }, h('a', { class: 'side-row chat-row', 'data-nav-row': '', href: `#projects/${p.id}` }, h('span', { 'data-slot': 'nav-label' }, p.name), h('span', { 'data-slot': 'nav-count' }, String(all.filter((t) => t.projectId === p.id).length))));
   /** Its chats are kept: they go back to being loose chats. */
   const deleteProject = async (p: Project): Promise<boolean> => {
     if (!confirm(strings().deleteProjectConfirm)) return false;
@@ -1006,9 +1010,12 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
         : m.skills?.length
           ? await import('./skills').then((k) => k.requestFields(store, m.skills!)).catch(() => null)
           : {};
+      // The repositories of the chat's project, as they are now. Never with a question about the person themselves.
+      const chosen = th.projectId && !m.ownInformation && auth.kind === 'mukoko' ? (await store.projects().catch(() => [])).find((p) => p.id === th.projectId)?.repositories : undefined;
+      const withRepositories = chosen?.length ? { repositories: chosen.map((r) => ({ repository: r.name, repository_id: r.id, ...(r.private && { private: true as const }) })) } : {};
       let res: Awaited<ReturnType<typeof client.ask>> = withSkills
         ? await client.ask(
-            { messages: saveData() ? contextFor(th.messages, m, CONTEXT_SAVER) : contextFor(th.messages, m, CONTEXT, { chars: memoryChars(th.messages), ...(th.summary ? { summary: th.summary } : {}) }), scope: m.scope === 'community' ? 'community' : GENERAL, ...(!m.ownInformation && m.model ? { model: m.model } : {}), ...withSkills },
+            { messages: saveData() ? contextFor(th.messages, m, CONTEXT_SAVER) : contextFor(th.messages, m, CONTEXT, { chars: memoryChars(th.messages), ...(th.summary ? { summary: th.summary } : {}) }), scope: m.scope === 'community' ? 'community' : GENERAL, ...(!m.ownInformation && m.model ? { model: m.model } : {}), ...withSkills, ...withRepositories },
             {
               idempotencyKey: key,
               signal: stopper.signal,
@@ -1017,7 +1024,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
                   updatePendingText(pending, text);
                   const question = nodes.get(m.id);
                   // A streamed response is evidence that something came back; a sent request alone is not.
-                  if (text && question) setMessageReceipt(question, 'eye', strings().receiptStarted);
+                  if (text && question) setMessageReceipt(question, 'read', strings().receiptStarted);
                 }
               },
             },
@@ -1388,8 +1395,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   const currentStop = () => [...thread.messages].reverse().map((m) => stoppers.get(m.id)).find((c) => c && !c.signal.aborted);
   function syncComposer() {
     const stop = !input.value.trim() && !!currentStop();
-    sendBtn.hidden = stop;
-    stopBtn.hidden = !stop;
+    form.dataset.state = stop ? 'busy' : 'idle'; // the round button sends, or stops (Mzizi's message box)
   }
   stopBtn.addEventListener('click', () => {
     currentStop()?.abort();
@@ -1483,9 +1489,9 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   });
   input.addEventListener('input', autosize);
   input.addEventListener('keydown', (e) => {
-    if (commands?.onSlashKey(commandHost, e)) return; // the "/" menu has Up, Down, Enter and Escape while it is open
-    // Enter sends; Shift+Enter is a new line. Composition (IME) Enter must not send.
-    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+    // Enter sends; Shift+Enter is a new line. Composition (IME) Enter must not send: Safari tells that one by the key code alone.
+    // While the "/" list is open it takes Up, Down, Enter and Escape before they get here.
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
       e.preventDefault();
       form.requestSubmit();
     }
@@ -1570,6 +1576,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     showSection('chat');
     rememberUser(null);
     await store.switchTo(null);
+    forgetProfile(); // again: a page may have been drawn once more from the store that was just left
     live.clear();
     void renderHistory();
   }

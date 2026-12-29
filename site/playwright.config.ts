@@ -31,6 +31,7 @@ export default defineConfig({
       name: 'mukoko-auth',
       testDir: 'e2e-auth',
       fullyParallel: false, // one stub session, one mock log: these tests take turns
+      workers: 1, // and so do the files
       use: { ...devices['Pixel 5'], viewport: { width: 360, height: 640 }, baseURL: SITE_MUKOKO },
     },
   ],

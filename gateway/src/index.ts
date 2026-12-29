@@ -64,6 +64,7 @@ import { isSavedChatsPath, savedChats } from './saved-chats';
 
 export { PersonUsage } from './allowance';
 import { handleMcpCall, handleMcpList } from './mcp';
+import { describeRepository, GITHUB_PATHS, githubAccount, isRepository, mayChoose, parseRepositories, REPOSITORIES_MAX, repositoryContext, type NotRead, type RepositoryContext } from './repositories';
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body, null, 2), {
@@ -219,6 +220,8 @@ interface ChatBody {
   /** OpenAI tools. Honoured only on the authorised factory / agentic path (src/agentic.ts). */
   tools?: unknown;
   tool_choice?: unknown;
+  /** The GitHub repositories of the project this chat is in (src/repositories.ts). For signed-in people. */
+  repositories?: unknown;
 }
 
 /** The response for a failed authentication, the same on every authenticated endpoint. */
@@ -412,6 +415,9 @@ async function groundContext(req: Request, env: Env, ctx: ExecutionContext): Pro
   });
 }
 
+/** The part of an answer that says which chosen repositories it was written without. */
+type Unread = (g: GroundResult) => { repositories?: { unread: RepositoryContext['unread'] } };
+
 /**
  * The extractive rung: the cited passage from Ground, with no generation.
  *
@@ -438,9 +444,10 @@ function extractiveResponse(
     started: number;
     degraded: boolean;
     reach: Reach | undefined;
+    unread: Unread;
   },
 ): Response {
-  const { auth, decision, g, language, requestId, started, degraded, reach } = a;
+  const { auth, decision, g, language, requestId, started, degraded, reach, unread } = a;
   // r0 is SMS/USSD: typographic characters would force UCS-2 and turn three
   // segments into seven, so the text is plain there.
   const built = extractiveAnswer(
@@ -502,6 +509,7 @@ function extractiveResponse(
       truncated: built?.truncated ?? false,
       latency_ms: latencyMs,
       citations: citationsOf(used),
+      ...unread(g),
     },
   });
 }
@@ -516,6 +524,8 @@ const worker = {
         service: 'shamwari-gateway',
         version: '1.0.0',
         mind: env.MIND_AVAILABLE === 'true',
+        // The commit this was built from (gateway/package.json, deploy). Null when it was deployed another way.
+        commit: env.CF_VERSION_METADATA?.tag || null,
       });
     }
     // Whether the service that holds people's data answers too (src/ready.ts). Public, like /health: yes or no, nothing else.
@@ -552,6 +562,16 @@ const worker = {
       const authed = await authenticate(req, env);
       if (!authed.ok) return authFailure(authed);
       return req.method === 'GET' ? handleMcpList(req, env, authed.auth) : handleMcpCall(req, env, authed.auth);
+    }
+    // Checks a GitHub repository before a project keeps it (src/repositories.ts).
+    if (url.pathname === '/v1/projects/repositories' && req.method === 'POST') {
+      const authed = await authenticate(req, env);
+      return authed.ok ? describeRepository(req, env, authed.auth) : authFailure(authed);
+    }
+    // A person's own GitHub account, for private repositories (src/repositories.ts).
+    if (GITHUB_PATHS.includes(url.pathname) && req.method === 'POST') {
+      const authed = await authenticate(req, env);
+      return authed.ok ? githubAccount(req, env, authed.auth, ctx, url.pathname) : authFailure(authed);
     }
     if (url.pathname === '/v1/ground/context' && req.method === 'POST') {
       return groundContext(req, env, ctx);
@@ -630,6 +650,14 @@ const worker = {
         403,
       );
     }
+    const repositories = parseRepositories(body.repositories);
+    if (!repositories) {
+      return json({ error: 'invalid_repositories', max: REPOSITORIES_MAX, hint: 'repositories is a list of {repository, repository_id}' }, 400);
+    }
+    if (repositories.length && !mayChoose(auth)) return json({ error: 'sign_in_required' }, 403);
+    // A repository's text is written by other people. It must never sit in a prompt that can call tools.
+    if (repositories.length && agentic) return json({ error: 'repositories_not_with_tools' }, 400);
+
     let inferOpts: InferOptions | undefined;
     if (agentic) {
       const parsed = parseTools(body.tools, body.tool_choice);
@@ -680,8 +708,14 @@ const worker = {
             language,
             personSessionToken(req, auth),
             body.mode === 'extractive',
+            repositories.length ? (question, checked) => repositoryContext(env, auth, repositories, question, checked) : undefined,
           );
-      const rung = { auth, decision, g, language, requestId, started, reach };
+      // Never silent about a repository that was not read: the answer is then without it.
+      const unread: Unread = ({ repositories: read }) =>
+        repositories.length && !summarise
+          ? { repositories: { unread: read?.unread ?? repositories.map((r) => ({ repository: r.repository, why: body.mode === 'extractive' ? 'unavailable' : 'own_information' })) } }
+          : {};
+      const rung = { auth, decision, g, language, requestId, started, reach, unread };
       if (body.mode === 'extractive') {
         // "Ground could not be asked" is not "Ground has nothing": only the
         // second may be said to a person as a fact about the corpus.
@@ -755,6 +789,8 @@ const worker = {
           };
         }
       }
+      // A repository's text may be private, so AI Gateway is told to keep nothing of the answer.
+      if (repositories.length) inferOpts = { ...inferOpts, skipCache: true };
       // A summary is not an answer on a small screen, so the reach's length limit is not for it.
       const maxOutput = summarise ? undefined : limits?.max_output_tokens;
       const inferMeta = {
@@ -791,7 +827,9 @@ const worker = {
         // answer to give; without one there is nothing honest to say, so the
         // failure stands, as a 503 the caller can retry (with when), not a 500:
         // nothing is wrong with the request, the models are just not answering.
-        if (!g.hit) {
+        // A repository's text is not a vetted passage, so it is never given word for word as the answer.
+        const vetted = g.chunks.filter((c) => !isRepository(c));
+        if (!vetted.length) {
           // Say WHY, all the way to the app: each step's reason (cleaned, failure.ts) and the request id
           // that finds this in the logs. A bare "unavailable" hid an AI Gateway guardrail block for days.
           const reasons = publicReasons(e instanceof InferenceFailed ? e.failures : [fromError('worker', e)]);
@@ -805,7 +843,9 @@ const worker = {
           );
         }
         console.error('inference unavailable, answering from Ground', String(e));
-        return asWanted(extractiveResponse(ctx, env, { ...rung, degraded: true }));
+        // Written without any of them, so all of them are named.
+        const none = repositories.map((r) => ({ repository: r.repository, why: 'unavailable' as NotRead }));
+        return asWanted(extractiveResponse(ctx, env, { ...rung, g: { ...g, chunks: vetted, repositories: { chunks: [], unread: none } }, degraded: true }));
       }
 
       // Once per answer: a stopped stream is counted when it stops, and may still finish here afterwards.
@@ -877,7 +917,9 @@ const worker = {
               // conversation is not consent to train on it. Core refuses a
               // trainable row that does not carry trainingConsent: true.
               trainingConsent: auth.trainingConsent === true,
+              // Nor is an answer drawn from a repository: its text is somebody else's, under their own licence.
               trainingEligible:
+                !repositories.length &&
                 conversationTrainable(
                   decision.scope,
                   served.licenseClass,
@@ -941,7 +983,8 @@ const worker = {
         // answer text is stored and nothing from it can become training material.
         // What remains is the usage event, which already carries the request id,
         // scope, model, token counts, path and time, and never any text.
-        if (isPwa(req) || isFactory(req) || summarise) {
+        // Nor is an answer kept that was written with a repository chosen, whoever asked: it may quote a private one.
+        if (isPwa(req) || isFactory(req) || summarise || repositories.length) {
           for (let i = sink.length - 1; i >= 0; i--) if (sink[i]?.collection === 'conversations') sink.splice(i, 1);
         }
 
@@ -1002,6 +1045,7 @@ const worker = {
             // How much of this chat the device should send next time, in characters. Zero: the last few messages.
             ...(remembers === null ? {} : { memory_chars: remembers ? deviceChars(chosen?.contextTokens) : 0 }),
             citations: citationsOf(g.chunks),
+            ...unread(g),
           },
         };
       };
@@ -1100,6 +1144,7 @@ const worker = {
       format: body.format,
       ...(wantStream ? { stream: true } : {}),
       ...(summarise ? { summarise: true } : {}),
+      ...(repositories.length ? { repositories } : {}),
       ...(agentic && body.tools !== undefined ? { tools: body.tools } : {}),
       ...(agentic && body.tool_choice !== undefined ? { tool_choice: body.tool_choice } : {}),
     });

@@ -1,8 +1,11 @@
 import type { Env, LiveAnswer, LiveQuestion, LiveService } from './types';
+import { events } from './events';
+import { kweli } from './kweli';
+import { news, refresh } from './news';
 import { weather } from './weather';
 
 /** Each one is asked only when the question is for it. Add the next service here. */
-export const SERVICES: readonly LiveService[] = [weather];
+export const SERVICES: readonly LiveService[] = [weather, events, kweli, news];
 
 /** The gateway caps a question well above this; past it a question is not one of ours. */
 const MAX_BODY = 16_384;
@@ -49,5 +52,10 @@ export default {
     const q = text.length <= MAX_BODY ? parse(text) : null;
     if (!q) return Response.json({ error: 'invalid_request' }, { status: 400 });
     return Response.json(await answer(q, env), { headers: { 'Cache-Control': 'no-store' } });
+  },
+
+  /** Collects the headlines ahead of time. A failure shows as a failed run and is tried again at the next one. */
+  async scheduled(_: ScheduledController, env: Env): Promise<void> {
+    await refresh(env);
   },
 };

@@ -54,15 +54,19 @@
     { "binding": "AUTH_CACHE", "id": "aef87f10881e4ba99f68045026ce18b1" },
   ],
 
-  // First-party MCP Workers, verified on this account 2026-12-26 (src/mcp.ts).
-  // Absent in local dev: the gateway falls back to the public HTTPS URL.
-  // Docs (docs.shamwari.ai, Mintlify) has no Worker of ours to bind, so it
-  // stays HTTPS-only. shamwari-github-mcp is deliberately not bound (src/mcp.ts).
+  // The Workers this gateway calls. One list: a second "services" key would silently replace this one.
   "services": [
-    { "binding": "KWELI_MCP", "service": "kweli-mcp" },
-    { "binding": "NEWS_MCP", "service": "mukoko-news-gateway" },
-    { "binding": "EVENTS_MCP", "service": "mukoko-events-mcp" },
-    { "binding": "MZIZI_MCP", "service": "mzizi-mcp" },
+    // Plugins, the official MCP servers (src/mcp.ts, workers/plugins). `props` name this gateway, and the plugins
+    // Worker answers nobody else. Take this entry out to switch `/v1/mcp` off: it then answers 503.
+    {
+      "binding": "PLUGINS",
+      "service": "shamwari-plugins",
+      "props": { "caller": "shamwari-gateway" },
+    },
+    // The Projects module (workers/projects): reads the public GitHub repositories chosen for a project.
+    { "binding": "PROJECTS", "service": "shamwari-projects" },
+    // Weather, events and places for a general question (src/live.ts, workers/live). Take this line out to switch it off.
+    { "binding": "LIVE", "service": "shamwari-live" },
     // The Servers API: plans and usage records. The sink queue also writes over this binding with no key: `props`
     // tells the Servers API who is calling, and nobody outside this Cloudflare account can set it (src/servers-api.ts).
     {
@@ -72,14 +76,20 @@
     },
   ],
 
-  // Each caller's MCP budget: 30 calls a minute (MCP_RATE_LIMIT in src/mcp.ts). A binding, not a key. KV cannot count
-  // this: it loses counts under a burst. The count is per Cloudflare location and approximate, which is enough to
-  // stop one caller flooding a first-party server through the gateway.
+  // Rate Limiting bindings, not keys. KV cannot count these: it loses counts under a burst. Plugin calls are counted
+  // in the plugins Worker (workers/plugins), not here.
   "ratelimits": [
+    // Each person's reads of GitHub repositories (REPOSITORY_RATE_LIMIT in src/repositories.ts).
     {
-      "name": "MCP_LIMITER",
-      "namespace_id": "457001",
-      "simple": { "limit": 30, "period": 60 },
+      "name": "REPOSITORY_LIMITER",
+      "namespace_id": "457003",
+      "simple": { "limit": 6, "period": 60 },
+    },
+    // And everybody's together (REPOSITORY_TOTAL_LIMIT).
+    {
+      "name": "REPOSITORY_TOTAL_LIMITER",
+      "namespace_id": "457004",
+      "simple": { "limit": 9, "period": 60 },
     },
   ],
 
@@ -107,6 +117,10 @@
   // Three small completions a week. If that cost ever matters, the fallback
   // paths are not being relied on enough to be worth keeping.
   "triggers": { "crons": ["0 6 * * 1"] },
+
+  // Which version is running. `npm run deploy` tags it with the commit, and /health says it, so a
+  // release can be checked from outside (.github/workflows/smoke-production.yml).
+  "version_metadata": { "binding": "CF_VERSION_METADATA" },
 
   "queues": {
     "producers": [{ "binding": "SINK", "queue": "shamwari-sink" }],
