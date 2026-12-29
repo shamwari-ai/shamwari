@@ -291,7 +291,7 @@ export function initSkills(root: Document, host: SkillsHost, words: () => String
   };
 
   // ---- one skill's page ----------------------------------------------------------------------------------------------
-  const kindOf = (r: SkillRecord) => (r.from ? `${s().skillUnchecked} · ${r.from.repository}` : r.scope === 'personal' ? s().skillPersonal : r.source === 'platform' ? s().skillFromShamwari : s().skillGeneral);
+  const kindOf = (r: SkillRecord) => (r.from ? `GitHub · ${r.from.repository}` : r.scope === 'personal' ? s().skillPersonal : r.source === 'platform' ? s().skillFromShamwari : s().skillGeneral);
   const read = (r: SkillRecord): Partial<SkillFields> => {
     const p = parseSkillMd(r.skillMd);
     return p.ok ? p.skill : (p.partial ?? {});
