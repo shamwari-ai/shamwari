@@ -235,13 +235,13 @@ const themes = [
       }
       <div data-page="plugins/plugins">
         <ProfileTabs label="t:navPlugins" tabs={pluginTabs} current="#plugins/plugins">
-          <SettingsGroup title="t:pluginsTab" hideTitle><p>t:pluginsEmpty</p></SettingsGroup>
+          <SettingsGroup title="t:pluginsTab" description="t:pluginsIntro" hideTitle rows><div id="plugin-list" class="page-rows" /></SettingsGroup>
           <p class="note">t:thirdPartyNote</p>
         </ProfileTabs>
       </div>
       <div data-page="plugins/mcp">
         <ProfileTabs label="t:navPlugins" tabs={pluginTabs} current="#plugins/mcp">
-          <SettingsGroup title="t:mcpTab" hideTitle><p>t:mcpEmpty</p></SettingsGroup>
+          <SettingsGroup title="t:mcpTab" description="t:mcpIntro" hideTitle rows><div id="mcp-list" class="page-rows" /></SettingsGroup>
           <p class="note">t:thirdPartyNote</p>
         </ProfileTabs>
       </div>
