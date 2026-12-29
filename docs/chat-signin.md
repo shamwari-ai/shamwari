@@ -196,8 +196,14 @@ browser                    shamwari-app Worker (worker/)         WorkOS
   that same account (else 404), never the one asking (409, it leaves through sign-out). Both need a session that has not
   lapsed (401) and refuse another site (403). The access token already on the other device works until it expires (about
   five hours with the Mukoko Account application, see below), and the page says so. Since 2026-12-29 the app's Devices page
-  links to the account's own Security page (`https://identity.mukoko.com/security`) and draws no list itself; this route
+  links to the account's own Security page (`https://identity.mukoko.com/security?app=shamwari`) and draws no list itself; this route
   stays for installed copies of the app that have not updated yet.
+- **Telling the account site who is signed in** (`GET` and `POST /auth/account`, `site/worker/handover.ts`): links to
+  `identity.mukoko.com` carry `?app=shamwari`, and that site asks here before it asks anybody to sign in again. The browser goes back
+  with a code, which is the current access token sealed for one minute and for that site's PKCE challenge; the site posts it back with
+  the verifier and gets the token and the person's id, name and email. Only `identity.mukoko.com` and its preview are answered, and the
+  refresh token never leaves the Worker. Nobody signed in, or any fault, sends the browser back without a code, and the person signs in
+  there. Events, News and Weather do the same.
 - **What the gateway expects of the token** (unchanged, `gateway/src/workos.ts`): `iss`, `client_id`,
   `exp`, `iat`, `sub`, `sid`, and `person_id` from the JWT template. The Worker adds and changes none.
 - **Refresh is serialised per session** by a Durable Object (`SessionRefresh`, keyed by WorkOS `sid`),
@@ -397,7 +403,7 @@ owning-entity key.
 
 ## Sign-in at the root, one session for the whole origin (2026-11-12, owner's decision)
 
-- **Routes** are at the root: `GET /auth/login`, `GET /callback`, `GET /auth/token`, `GET /auth/me`, `GET` and `POST /auth/devices`, `POST /auth/logout`. None is under
+- **Routes** are at the root: `GET /auth/login`, `GET /callback`, `GET /auth/token`, `GET /auth/me`, `GET` and `POST /auth/devices`, `GET` and `POST /auth/account`, `POST /auth/logout`. None is under
   `/lite/`; a test fails if one is. The WorkOS redirect URI is `https://shamwari.ai/callback` and the logout return
   `https://shamwari.ai/`. `/lite/auth/login`, `/lite/callback` and `/lite/auth/logout` redirect to them for one release
   (a callback started before the move fails once, because its state cookie was set for `/lite/`; signing in again works),

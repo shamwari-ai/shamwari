@@ -17,6 +17,8 @@
  *   GET  /auth/me       {name, email} of the person signed in, for the profile card, no-store; 401 = no session
  *   GET  /auth/devices  {devices}: where this person is signed in (device.ts), no-store; 401 = no live session
  *   POST /auth/devices  {end: id} signs one of their own OTHER devices out, 204
+ *   GET  /auth/account  the Mukoko account site asks who is signed in here: 302 back to it with a one-minute code, or without
+ *   POST /auth/account  the account site itself trades that code, with its PKCE verifier, for {access_token, user} (handover.ts)
  *   POST /auth/logout   revokes the session, clears the cookies, 204
  * The old /lite/ sign-in addresses live on for a release so open tabs and installed PWAs keep working: /lite/auth/login,
  * /lite/callback and /lite/auth/logout redirect to the root routes (legacyRedirect), and /lite/auth/token is answered
@@ -33,6 +35,7 @@
  */
 
 import { devicesOf, type SignedInSession } from './device';
+import { backTo, openCode, readAsk, sealCode, type Answer } from './handover';
 
 export type CheckResult =
   | { status: 'valid'; accessToken: string; sid: string }
@@ -60,6 +63,8 @@ export interface AuthKitPort {
   check(sealed: string): Promise<CheckResult>;
   /** The person the sealed cookie names. Read from the cookie: no WorkOS call. */
   person(sealed: string): Promise<Person | null>;
+  /** The same person as the account site knows them (handover.ts). Read from the cookie: no WorkOS call. */
+  account(sealed: string): Promise<Answer['user'] | null>;
   /** Every live session of this person. Throws when WorkOS cannot say. */
   sessions(userId: string): Promise<SignedInSession[]>;
   /** End one session, by its id. The caller has checked whose it is. */
@@ -74,6 +79,8 @@ export interface Deps {
   refresh(sid: string, sealed: string): Promise<RefreshResult>;
   now(): number;
   randomState(): string;
+  /** The key that seals the cookie, which the account site's code is sealed from (handover.ts). */
+  cookieKey(): Promise<string>;
   waitUntil?(p: Promise<unknown>): void;
 }
 
@@ -97,8 +104,9 @@ export const AUTH_CALLBACK = '/callback';
 export const AUTH_TOKEN = '/auth/token';
 export const AUTH_ME = '/auth/me';
 export const AUTH_DEVICES = '/auth/devices';
+export const AUTH_ACCOUNT = '/auth/account';
 export const AUTH_LOGOUT = '/auth/logout';
-export const AUTH_ROUTES: readonly string[] = [AUTH_LOGIN, AUTH_CALLBACK, AUTH_TOKEN, AUTH_ME, AUTH_DEVICES, AUTH_LOGOUT];
+export const AUTH_ROUTES: readonly string[] = [AUTH_LOGIN, AUTH_CALLBACK, AUTH_TOKEN, AUTH_ME, AUTH_DEVICES, AUTH_ACCOUNT, AUTH_LOGOUT];
 /** Where a failed sign-in lands: the app, which says so and stays on its sign-in screen (the gate does not loop it). */
 export const SIGNIN_FAILED = '/chat/?signin=failed';
 /** The old addresses, kept for one release (see the header). */
@@ -115,6 +123,8 @@ export const LEGACY_ROUTES: readonly string[] = [LEGACY_LOGIN, LEGACY_CALLBACK, 
 export const MAX_COOKIE_VALUE = 3800;
 /** Renew when the token has less than this left, so the page never holds one about to lapse. */
 export const RENEW_BELOW_SECONDS = 60;
+/** The account site keeps what it is given until it lapses, so it gets a token with more of its life left. */
+export const HANDOVER_BELOW_SECONDS = 240;
 /**
  * Renew when the token is older than this, whatever `exp` says. The gateway refuses any token issued more than
  * an hour ago (WORKOS_MAX_TOKEN_AGE_SECONDS, 3600), and the Mukoko Account application's access tokens live for
@@ -258,6 +268,48 @@ export function legacyRedirect(req: Request): Response | null {
 /** A request that browsers say came from another site must not read a token or end a session. */
 const crossSite = (req: Request) => req.headers.get('Sec-Fetch-Site') === 'cross-site';
 
+type CurrentToken =
+  | { status: 'ok'; accessToken: string; exp: number; sealed: string; cookies: string[] }
+  /** The session is over: its cookies are to be cleared. */
+  | { status: 'over' }
+  /** Not now. Never a sign-out. */
+  | { status: 'later'; retryAfter: number; cookies?: string[] };
+
+/**
+ * The access token of the session the request carries, renewed when it has less than `minLeft` seconds left. Whatever the
+ * outcome, `cookies` must be set on the response: once renewed, the refresh token inside the OLD cookie is spent.
+ */
+async function currentToken(req: Request, deps: Deps, minLeft: number): Promise<CurrentToken> {
+  const found = await findSession(deps.port, req);
+  if (!found) return { status: 'over' };
+  const { sealed, checked } = found;
+  if (checked.status === 'invalid') return { status: 'over' };
+  if (checked.status === 'unavailable') return { status: 'later', retryAfter: 5 };
+
+  if (checked.status === 'valid') {
+    const exp = jwtExp(checked.accessToken);
+    const claims = jwtClaims(checked.accessToken);
+    const iat = claims?.iat;
+    // Made before the person's account was: the gateway refuses it (not_provisioned), and only a new one can say who they are.
+    const known = typeof claims?.person_id === 'string';
+    const young = typeof iat !== 'number' || deps.now() / 1000 - iat < RENEW_AFTER_AGE_SECONDS;
+    if (exp !== null && known && young && exp - deps.now() / 1000 > minLeft) {
+      return { status: 'ok', accessToken: checked.accessToken, exp, sealed, cookies: [] };
+    }
+  }
+  const r = await deps.refresh(checked.sid, sealed);
+  if (r.status === 'denied') return { status: 'over' };
+  if (r.status === 'retry') return { status: 'later', retryAfter: Math.max(1, Math.min(120, Math.ceil(r.retryAfter ?? 5))) };
+  // The refresh token inside the OLD cookie is spent now: from here the NEW sealed session is the
+  // only copy that works, so it is set on every outcome below that is not "we cannot keep it".
+  if (r.sealed.length > MAX_COOKIE_VALUE) return { status: 'over' };
+  const exp = jwtExp(r.accessToken);
+  const cookies = sessionCookies(r.sealed);
+  // A token with no readable expiry is not handed out, but the new cookie is kept.
+  if (exp === null) return { status: 'later', retryAfter: 1, cookies };
+  return { status: 'ok', accessToken: r.accessToken, exp, sealed: r.sealed, cookies };
+}
+
 export async function handle(req: Request, deps: Deps): Promise<Response> {
   const url = new URL(req.url);
   // /lite/auth/token is the old address of /auth/token, answered in place (a redirect would cost every old tab a round trip).
@@ -288,47 +340,12 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
     if (crossSite(req)) return json(403, { error: 'cross_site' }, { Vary: 'Cookie' });
     if (!readCookie(req, SESSION_COOKIE)) return json(401, { error: 'signed_out' }, { Vary: 'Cookie' });
 
-    const end = () => json(401, { error: 'signed_out' }, { Vary: 'Cookie', 'Set-Cookie': clearSessionCookies() });
-    const found = (await findSession(deps.port, req))!;
-    const { sealed, checked } = found;
-    if (checked.status === 'invalid') return end();
-    const later = (seconds: number) =>
-      json(503, { error: 'unavailable' }, { Vary: 'Cookie', 'Retry-After': String(seconds) });
-    if (checked.status === 'unavailable') return later(5);
-
-    if (checked.status === 'valid') {
-      const exp = jwtExp(checked.accessToken);
-      const claims = jwtClaims(checked.accessToken);
-      const iat = claims?.iat;
-      // Made before the person's account was: the gateway refuses it (not_provisioned), and only a new one can say who they are.
-      const known = typeof claims?.person_id === 'string';
-      const young = typeof iat !== 'number' || deps.now() / 1000 - iat < RENEW_AFTER_AGE_SECONDS;
-      if (exp !== null && known && young && exp - deps.now() / 1000 > RENEW_BELOW_SECONDS) {
-        return json(200, { access_token: checked.accessToken, expires_at: exp }, { Vary: 'Cookie' });
-      }
-    }
-    const r = await deps.refresh(checked.sid, sealed);
-    if (r.status === 'denied') return end();
-    if (r.status === 'retry') {
-      return json(
-        503,
-        { error: 'unavailable' },
-        {
-          Vary: 'Cookie',
-          'Retry-After': String(Math.max(1, Math.min(120, Math.ceil(r.retryAfter ?? 5)))),
-        },
-      );
-    }
-    // The refresh token inside the OLD cookie is spent now: from here the NEW sealed session is the
-    // only copy that works, so it is set on every outcome below that is not "we cannot keep it".
-    if (r.sealed.length > MAX_COOKIE_VALUE) return end();
-    const exp = jwtExp(r.accessToken);
-    const fresh = sessionCookies(r.sealed);
-    if (exp === null) {
-      // A token with no readable expiry is not handed out, but the new cookie is kept.
-      return json(503, { error: 'unavailable' }, { Vary: 'Cookie', 'Retry-After': '1', 'Set-Cookie': fresh });
-    }
-    return json(200, { access_token: r.accessToken, expires_at: exp }, { Vary: 'Cookie', 'Set-Cookie': fresh });
+    const t = await currentToken(req, deps, RENEW_BELOW_SECONDS);
+    const later = (seconds: number, cookies: string[] = []) =>
+      json(503, { error: 'unavailable' }, { Vary: 'Cookie', 'Retry-After': String(seconds), 'Set-Cookie': cookies });
+    if (t.status === 'over') return json(401, { error: 'signed_out' }, { Vary: 'Cookie', 'Set-Cookie': clearSessionCookies() });
+    if (t.status === 'later') return later(t.retryAfter, t.cookies);
+    return json(200, { access_token: t.accessToken, expires_at: t.exp }, { Vary: 'Cookie', 'Set-Cookie': t.cookies });
   }
 
   if (path === AUTH_ME) {
@@ -372,6 +389,31 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
     } catch {
       return later();
     }
+  }
+
+  if (path === AUTH_ACCOUNT) {
+    if (req.method === 'POST') {
+      // Asked by the account site's own server, so there is no cookie to check: the code and its verifier are the proof.
+      const body = (await req.json().catch(() => null)) as { code?: unknown; code_verifier?: unknown } | null;
+      const answer = await openCode(await deps.cookieKey(), body?.code, body?.code_verifier, deps.now());
+      return answer ? json(200, answer) : json(400, { error: 'invalid_grant' });
+    }
+    if (req.method !== 'GET') return json(405, { error: 'method_not_allowed' }, { Allow: 'GET, POST' });
+    const ask = readAsk(url.searchParams);
+    if (!ask) return json(400, { error: 'bad_request' });
+    // Whatever goes wrong here the person goes back without a code, and signs in on the account site instead.
+    const t = await currentToken(req, deps, HANDOVER_BELOW_SECONDS);
+    let code: string | null = null;
+    if (t.status === 'ok') {
+      try {
+        const user = await deps.port.account(t.sealed);
+        if (user) code = await sealCode(await deps.cookieKey(), ask.challenge, { access_token: t.accessToken, user }, deps.now());
+      } catch (err) {
+        console.error('account handover failed:', err instanceof Error ? err.message : 'unknown error');
+      }
+    }
+    // The browser is on its way elsewhere, so an over session is left for the app itself to end and say so.
+    return redirect(backTo(ask, code), t.status === 'over' ? [] : (t.cookies ?? []));
   }
 
   if (path === AUTH_LOGOUT) {

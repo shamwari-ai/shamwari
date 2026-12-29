@@ -151,6 +151,11 @@ export async function makePort(env: WorkerEnv, workosOverride?: WorkOS): Promise
       }
     },
 
+    async account(sealed) {
+      const user = (await um.getSessionFromCookie({ sessionData: sealed, cookiePassword }))?.user;
+      return user ? { id: user.id, email: user.email, first_name: user.firstName, last_name: user.lastName } : null;
+    },
+
     async sessions(userId) {
       try {
         const all = await (await um.listSessions(userId, { limit: 100 })).autoPagination();

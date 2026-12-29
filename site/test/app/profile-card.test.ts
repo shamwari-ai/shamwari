@@ -26,6 +26,6 @@ describe('"Complete your profile"', () => {
 
   it('opens the step with the page to come back to, and leaves the query behind', () => {
     const page = { origin: 'https://shamwari.ai', pathname: '/chat/', hash: '#settings/privacy', search: '?q=private' };
-    expect(stepUrl('https://identity.mukoko.com/welcome', page)).toBe('https://identity.mukoko.com/welcome?return_to=https%3A%2F%2Fshamwari.ai%2Fchat%2F%23settings%2Fprivacy');
+    expect(stepUrl('https://identity.mukoko.com/welcome?app=shamwari', page)).toBe('https://identity.mukoko.com/welcome?app=shamwari&return_to=https%3A%2F%2Fshamwari.ai%2Fchat%2F%23settings%2Fprivacy');
   });
 });

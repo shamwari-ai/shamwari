@@ -142,7 +142,7 @@ const profileCard = profileCardEnabled(import.meta.env.PUBLIC_CHAT_PROFILE_CARD)
     <main id="main" tabindex="-1">
       {/* First on every page and outside whatever scrolls, so it is seen without covering anything. profile-card.ts shows it. */}
       {profileCard && (
-        <div class="app-note top-note"><Notice id="profile-note" title="Complete your profile" summary="Add your name and username." action="Add" href="https://identity.mukoko.com/welcome" hidden /></div>
+        <div class="app-note top-note"><Notice id="profile-note" title="Complete your profile" summary="Add your name and username." action="Add" href="https://identity.mukoko.com/welcome?app=shamwari" hidden /></div>
       )}
       {/* Every page but the chat itself (src/chat/pages.ts). They are all built from the same Mzizi parts, in one file that is fetched
           when one is first opened (app-src/pages/chat/pages); until then this is what shows. */}
