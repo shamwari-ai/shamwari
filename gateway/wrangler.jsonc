@@ -54,15 +54,15 @@
     { "binding": "AUTH_CACHE", "id": "aef87f10881e4ba99f68045026ce18b1" },
   ],
 
-  // First-party MCP Workers, verified on this account 2026-12-26 (src/mcp.ts).
-  // Absent in local dev: the gateway falls back to the public HTTPS URL.
-  // Docs (docs.shamwari.ai, Mintlify) has no Worker of ours to bind, so it
-  // stays HTTPS-only. shamwari-github-mcp is deliberately not bound (src/mcp.ts).
+  // The Workers this gateway calls. One list: a second "services" key would silently replace this one.
   "services": [
-    { "binding": "KWELI_MCP", "service": "kweli-mcp" },
-    { "binding": "NEWS_MCP", "service": "mukoko-news-gateway" },
-    { "binding": "EVENTS_MCP", "service": "mukoko-events-mcp" },
-    { "binding": "MZIZI_MCP", "service": "mzizi-mcp" },
+    // Plugins, the official MCP servers (src/mcp.ts, workers/plugins). `props` name this gateway, and the plugins
+    // Worker answers nobody else. Take this entry out to switch `/v1/mcp` off: it then answers 503.
+    {
+      "binding": "PLUGINS",
+      "service": "shamwari-plugins",
+      "props": { "caller": "shamwari-gateway" },
+    },
     // The Projects module (workers/projects): reads the public GitHub repositories chosen for a project.
     { "binding": "PROJECTS", "service": "shamwari-projects" },
     // Weather, events and places for a general question (src/live.ts, workers/live). Take this line out to switch it off.
@@ -76,15 +76,9 @@
     },
   ],
 
-  // Each caller's MCP budget: 30 calls a minute (MCP_RATE_LIMIT in src/mcp.ts). A binding, not a key. KV cannot count
-  // this: it loses counts under a burst. The count is per Cloudflare location and approximate, which is enough to
-  // stop one caller flooding a first-party server through the gateway.
+  // Rate Limiting bindings, not keys. KV cannot count these: it loses counts under a burst. Plugin calls are counted
+  // in the plugins Worker (workers/plugins), not here.
   "ratelimits": [
-    {
-      "name": "MCP_LIMITER",
-      "namespace_id": "457001",
-      "simple": { "limit": 30, "period": 60 },
-    },
     // Each person's reads of GitHub repositories (REPOSITORY_RATE_LIMIT in src/repositories.ts).
     {
       "name": "REPOSITORY_LIMITER",
