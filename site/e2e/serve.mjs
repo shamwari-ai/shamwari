@@ -170,14 +170,16 @@ createServer(async (req, res) => {
   if (stubAuth && (path.startsWith('/__stub/') || path.startsWith('/auth/') || path === '/lite/auth/token')) {
     if ((await stubRoute(req, res, path)) !== false) return;
   }
+  // As the gate does: GitHub's way back is the app itself (worker/gate.ts, GITHUB_RETURN).
+  const page = path === '/chat/github/' ? '/chat/' : path;
   if (gated && (path.startsWith('/chat/') || path.startsWith('/_astro/')) && !PUBLIC.test(path)) {
     if (!/(^|;\s*)stub_session=1/.test(req.headers.cookie ?? '')) {
-      const shell = path === '/chat/' || path === '/chat/index.html';
+      const shell = page === '/chat/' || path === '/chat/index.html';
       res.writeHead(shell ? 302 : 401, shell ? { Location: '/auth/login', 'Cache-Control': 'no-store' } : { 'Cache-Control': 'no-store' });
       return res.end();
     }
   }
-  let file = join(root, path);
+  let file = join(root, page);
   try {
     if ((await stat(file)).isDirectory()) file = join(file, 'index.html');
     let body = await readFile(file);

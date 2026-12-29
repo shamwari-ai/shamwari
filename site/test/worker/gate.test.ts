@@ -30,7 +30,7 @@ const ROUTES = ['/chat/', '/chat/index.html', '/chat/_astro/index.astro_astro_ty
 
 describe('the gate: no session, no app', () => {
   it('sends an unauthenticated page request straight to the hosted sign-in, and serves nothing', async () => {
-    for (const path of ['/chat/', '/chat/index.html']) {
+    for (const path of ['/chat/', '/chat/index.html', '/chat/github/?code=c&state=s']) {
       const { d, log } = deps();
       const res = await gate(req(path), d);
       expect(res.status, path).toBe(302);
@@ -39,6 +39,14 @@ describe('the gate: no session, no app', () => {
       expect(await res.text()).not.toContain('APP-CONTENT');
       expect(log.filter((l) => l.startsWith('asset')), path).toEqual([]);
     }
+  });
+
+  it("gives somebody GitHub sends back the app itself, asked for without GitHub's code", async () => {
+    const { d } = deps({ status: 'valid', accessToken: 'a', sid: 's' });
+    const asked: string[] = [];
+    const res = await gate(req('/chat/github/?code=c&state=s', 'S'), { ...d, asset: async (r) => (asked.push(r.url), new Response('APP-CONTENT')) });
+    expect([res.status, res.headers.get('Cache-Control')]).toEqual([200, 'private, no-cache']);
+    expect(asked).toEqual([`${HOST}/chat/`]);
   });
 
   it('refuses every other gated route without a session, without ever reading the asset', async () => {

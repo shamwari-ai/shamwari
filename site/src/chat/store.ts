@@ -178,6 +178,8 @@ export interface ProjectRepository {
   id: number;
   name: string;
   description?: string;
+  /** Read with the person's own GitHub account. */
+  private?: true;
 }
 
 /** A named group of chats. Kept on this device like the chats are. */

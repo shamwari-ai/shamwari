@@ -26,7 +26,7 @@ export interface ChatRequest {
   /** Platform-scope skills on in this chat. Never a personal-scope one: those stay on the device. */
   skills?: { name: string; description: string; instructions: string }[];
   /** The GitHub repositories of the project this chat is in (gateway/src/repositories.ts). Signed-in people only. */
-  repositories?: { repository: string; repository_id: number }[];
+  repositories?: { repository: string; repository_id: number; private?: true }[];
 }
 
 /** One Ground source behind an answer (gateway `citationsOf`). */

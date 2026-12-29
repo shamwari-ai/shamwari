@@ -48,7 +48,9 @@ export const isGated = (pathname: string): boolean => GATED_PREFIXES.some((p) =>
 /** Build output, named by content hash: /chat/_astro/<name>.<hash>.<ext>. */
 const HASHED = /^\/chat\/_astro\/[A-Za-z0-9._-]+\.[A-Za-z0-9_-]{6,}\.(js|css|woff2)$/;
 
-const SHELL = new Set(['/chat/', '/chat/index.html']);
+/** Where GitHub sends a person back to (src/chat/github-return.ts). It is the app itself, which takes the code out of the address. */
+export const GITHUB_RETURN = '/chat/github/';
+const SHELL = new Set(['/chat/', '/chat/index.html', GITHUB_RETURN]);
 
 export interface GateDeps {
   /** Unseal the session cookie and say whether it is a session. */
@@ -124,7 +126,8 @@ export async function gate(req: Request, deps: GateDeps): Promise<Response> {
 
   // 'valid' or 'expired': there is a session. An expired access token is renewed by /auth/token
   // when the page asks for it, so it is not a reason to turn the page away.
-  const res = await deps.asset(req);
+  // The shell under another name, asked for without the query, which is GitHub's code.
+  const res = await deps.asset(url.pathname === GITHUB_RETURN ? new Request(new URL('/chat/', url), { method: req.method, headers: req.headers }) : req);
   const out = new Response(res.body, res);
   // Never kept by a shared cache. The page is revalidated every time; a build-output file has a content hash in
   // its name, so the browser may keep it for good (the policy _headers sets for /chat/_astro/, minus `public`).

@@ -97,3 +97,121 @@ test('an answer written without a repository says so', async ({ page }) => {
   await ask(page, 'When do I plant?');
   await expect(page.locator('.msg.bot')).toContainText('Answered without reading farm/maize.');
 });
+
+// A person's own GitHub account (src/chat/github-account-ui.ts). GitHub and the gateway are both stand-ins here.
+const AUTHORIZE = 'https://github.com/login/oauth/authorize?client_id=x&state=s1';
+async function account(page: Page, replies: Record<string, { status?: number; json: unknown }>) {
+  const calls: { action: string; body: unknown }[] = [];
+  await page.route('**/v1/projects/github/*', (route) => {
+    const action = new URL(route.request().url()).pathname.split('/').pop()!;
+    calls.push({ action, body: route.request().postDataJSON() });
+    const { status = 200, json } = replies[action] ?? { status: 503, json: { error: 'module_unavailable' } };
+    return route.fulfill({ status, headers: cors, json });
+  });
+  return calls;
+}
+const box = (page: Page) => page.locator('#github-account');
+const linked = { json: { available: true, linked: true, login: 'tariro' } };
+const mine = {
+  json: {
+    repositories: [{ id: 21, full_name: 'tariro/books', private: true }, { id: 22, full_name: 'tariro/open', private: false }],
+    more: false,
+    choose_url: 'https://github.com/apps/shamwari-ai/installations/new',
+  },
+};
+
+test('nothing about an account shows while linking is off', async ({ page }) => {
+  const calls = await account(page, { status: { json: { available: false, linked: false } } });
+  await start(page);
+  await makeProject(page, 'Harvest');
+  await expect.poll(() => calls.length).toBe(1);
+  await expect(box(page)).toBeHidden();
+});
+
+test('linking goes to GitHub and comes back to the same project, with the code out of the address', async ({ page }) => {
+  const calls = await account(page, {
+    status: { json: { available: true, linked: false } },
+    start: { json: { url: AUTHORIZE } },
+    finish: { json: { linked: true, login: 'tariro' } },
+  });
+  await page.route('https://github.com/**', (route) => route.fulfill({ status: 302, headers: { Location: 'http://127.0.0.1:4323/chat/github/?code=c0de&state=s1' } }));
+  await start(page);
+  await makeProject(page, 'Harvest');
+  const address = page.url();
+  await box(page).getByRole('button', { name: 'Link GitHub' }).click();
+  await expect(page.locator('#repository-note')).toHaveText('GitHub is linked as tariro. If that is not you, unlink it.');
+  expect(page.url()).toBe(address);
+  await expect(page.getByRole('main').getByRole('heading', { name: 'Harvest', exact: true })).toBeVisible();
+  expect(calls.filter((c) => c.action === 'finish')).toEqual([{ action: 'finish', body: { code: 'c0de', state: 's1' } }]);
+  await page.reload();
+  await expect(box(page)).toBeVisible();
+  expect(calls.filter((c) => c.action === 'finish'), 'once').toHaveLength(1);
+});
+
+test('saying no on GitHub links nothing, and a page that is not GitHub is never opened', async ({ page }) => {
+  const calls = await account(page, { status: { json: { available: true, linked: false } }, start: { json: { url: 'https://evil.example/login' } } });
+  await start(page);
+  await makeProject(page, 'Harvest');
+  const address = page.url();
+  await box(page).getByRole('button', { name: 'Link GitHub' }).click();
+  await expect(page.locator('#repository-note')).toHaveText('GitHub could not be read just now. Try again soon.');
+  expect(page.url()).toBe(address);
+  await page.goto('/chat/github/?error=access_denied');
+  await expect(page).toHaveURL(/\/chat\/#projects$/);
+  expect(calls.filter((c) => c.action === 'finish')).toEqual([]);
+});
+
+test('what happens to a private repository is said before one can be chosen, and it goes marked with the question', async ({ page }) => {
+  await account(page, { status: linked, repositories: mine });
+  const sent = await start(page);
+  await makeProject(page, 'Harvest');
+  await expect(box(page)).toContainText('Linked to GitHub as tariro.');
+  await expect(box(page)).toContainText("go to Shamwari's Cloud AI to write the answer. They are never used for training.");
+  await box(page).getByRole('button', { name: 'Choose a private repository' }).click();
+  await expect(page.locator('#github-repository option'), 'public ones are added by name').toHaveText(['tariro/books']);
+  await expect(box(page).getByRole('link')).toHaveAttribute('rel', 'noopener noreferrer');
+  const { violations } = await new AxeBuilder({ page }).include('#projects-page').analyze();
+  expect(violations).toEqual([]);
+  await box(page).getByRole('button', { name: 'Add private repository' }).click();
+  await expect(group(page)).toContainText('tariro/books');
+  await expect(group(page)).toContainText('Private. Read with your GitHub account.');
+  await page.getByRole('button', { name: 'New chat in this project' }).click();
+  await ask(page, 'Is everyone equal under the law?');
+  await expect(page.locator('.cite').first()).toBeVisible();
+  expect(sent.at(-1)!.repositories).toEqual([{ repository: 'tariro/books', repository_id: 21, private: true }]);
+});
+
+test('after changing what Shamwari may see, the list is asked for again, and coming back from that says nothing', async ({ page, context }) => {
+  const calls = await account(page, { status: linked, repositories: { json: { repositories: [], more: false, choose_url: mine.json.choose_url } } });
+  await context.route('https://github.com/**', (route) => route.fulfill({ body: 'GitHub' }));
+  await start(page);
+  await makeProject(page, 'Harvest');
+  const choose = box(page).getByRole('button', { name: 'Choose a private repository' });
+  await choose.click();
+  await expect(box(page)).toContainText('Shamwari cannot see any private repository of yours yet.');
+  await box(page).getByRole('link', { name: 'Choose what Shamwari may see on GitHub' }).click();
+  await choose.click();
+  await expect.poll(() => calls.filter((c) => c.action === 'repositories').length).toBe(2);
+  await page.goto('/chat/github/?installation_id=5&setup_action=install');
+  await expect(page).toHaveURL(/\/chat\/#projects$/);
+  await expect(page.locator('#repository-note')).toHaveText('');
+});
+
+test('unlinking says so, and shows where to finish it when GitHub did not confirm', async ({ page }) => {
+  await account(page, { status: linked, remove: { json: { linked: false, revoked: false, settings_url: 'https://github.com/settings/apps/authorizations' } } });
+  await start(page);
+  await makeProject(page, 'Harvest');
+  await box(page).getByRole('button', { name: 'Unlink GitHub' }).click();
+  await expect(page.locator('#repository-note')).toHaveText('GitHub is unlinked. Private repositories are no longer read.');
+  await expect(box(page).getByRole('link', { name: 'Remove Shamwari on GitHub too' })).toHaveAttribute('href', 'https://github.com/settings/apps/authorizations');
+  await expect(box(page).getByRole('button', { name: 'Link GitHub' })).toBeFocused();
+});
+
+test('a link that GitHub has ended is offered again', async ({ page }) => {
+  await account(page, { status: linked, repositories: { status: 409, json: { error: 'not_linked' } } });
+  await start(page);
+  await makeProject(page, 'Harvest');
+  await box(page).getByRole('button', { name: 'Choose a private repository' }).click();
+  await expect(page.locator('#repository-note')).toHaveText('Link your GitHub account again.');
+  await expect(box(page).getByRole('button', { name: 'Link GitHub' })).toBeVisible();
+});
