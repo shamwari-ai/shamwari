@@ -3,7 +3,7 @@
   "name": "shamwari-chats",
   "main": "src/index.ts",
   "compatibility_date": "2026-08-01",
-  // Private: only the gateway reaches it, over a service binding. test/config.test.ts fails if it gains an address.
+  // Private: only the gateway reaches it, over a service binding. test/chats.test.ts fails if it gains an address.
   "workers_dev": false,
   "preview_urls": false,
   // Never a chat or a sign-in: the code logs a status and nothing more, and query strings are left out.

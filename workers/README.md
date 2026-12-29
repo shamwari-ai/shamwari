@@ -10,8 +10,8 @@ Each folder here is one part of Shamwari in a Worker of its own, so it can fail,
   calling, and with the person's own sign-in.
 - **A part is live before the gateway release that binds to it.** Cloudflare refuses a binding to a Worker that does not exist.
 
-| Part     | Worker           | What it does                                            | State                                              |
-| -------- | ---------------- | ------------------------------------------------------- | -------------------------------------------------- |
-| `chats/` | `shamwari-chats` | Saved chats (`docs/saved-chats.md`)                     | Built, not deployed. Off until the owner says yes. |
-| `core/`  | `shamwari-core`  | The second check on what is recorded (`core/README.md`) | See its README.                                    |
-| `live/`  | `shamwari-live`  | Live facts, such as weather, from our own services      | See its folder.                                    |
+| Part     | Worker           | What it does                                            | State                                                |
+| -------- | ---------------- | ------------------------------------------------------- | ---------------------------------------------------- |
+| `chats/` | `shamwari-chats` | Saved chats (`docs/saved-chats.md`)                     | Live. On for one account, to try it (`SAVED_CHATS`). |
+| `core/`  | `shamwari-core`  | The second check on what is recorded (`core/README.md`) | See its README.                                      |
+| `live/`  | `shamwari-live`  | Live facts, such as weather, from our own services      | See its folder.                                      |

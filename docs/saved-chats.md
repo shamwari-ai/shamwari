@@ -2,8 +2,8 @@
 
 Chats that follow a person's Mukoko account, so they are there on every phone and computer they sign in on (#179).
 
-> **Off for everyone.** It is built and tested, and it stays off until the owner says yes to chats leaving a person's
-> device. See "Turning it on".
+> **On for one account, to try it.** The owner said yes on 2026-12-29 to turning it on for their own account, and for
+> nobody else. For everybody else nothing leaves the device. See "Turning it on".
 
 ## What a person sees
 
