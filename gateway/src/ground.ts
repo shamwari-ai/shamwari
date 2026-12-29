@@ -1,5 +1,6 @@
 import type { Env, GroundChunk, Message } from './types';
 import { core } from './core';
+import { searchText } from './follow-up';
 import { groundSearch, groundStoreConfigured } from './ground-store';
 import { rankOwnSites, searchOwnSites } from './own-sites';
 import { searchPublicDocs } from './ai-search';
@@ -132,10 +133,12 @@ export async function ground(
   const cloudMaySee = destination === 'cloud' && !decision.withoutOwnInformation;
   // No model may answer these (Rule 1, extractive mode, Mind's retrieval): Ground is the whole answer.
   const groundOnly = extractive || decision.withoutOwnInformation || destination === 'mind';
+  // A short follow-up is searched with the question it leans on, only where a provider may see both.
+  const query = cloudMaySee && scope === 'platform' ? searchText(messages) : lastUser.content;
   let ownSites: Promise<GroundChunk[]> = Promise.resolve([]);
   if (env.OWN_SITES === 'on' && cloudMaySee && scope === 'platform') {
     providerScope(decision);
-    ownSites = searchOwnSites(lastUser.content);
+    ownSites = searchOwnSites(query);
   }
 
   // Public Shamwari/Bundu docs via AI Search, in parallel with own-sites (#428).
@@ -143,7 +146,7 @@ export async function ground(
   // Rule 1 gate as own-sites. Ground stays first and remains the legal source.
   let publicDocs: Promise<GroundChunk[]> = Promise.resolve([]);
   if (cloudMaySee && scope === 'platform') {
-    publicDocs = searchPublicDocs(env, lastUser.content, decision);
+    publicDocs = searchPublicDocs(env, query, decision);
   }
 
   // Weather and our other services (live.ts), under the same Rule 1 gate and in parallel. Never throws.
@@ -155,7 +158,7 @@ export async function ground(
   let embedding: number[] | null = null;
   if (cloudMaySee) {
     try {
-      embedding = await embed(env, lastUser.content, decision);
+      embedding = await embed(env, query, decision);
     } catch (e) {
       // A refusal is a caller bug, not "Workers AI is down": loud, never a quiet fallback.
       if (e instanceof ScopeRefusal) throw e;
@@ -175,7 +178,7 @@ export async function ground(
     // Core runs $rankFusion over the vector and lexical indexes and applies
     // the scope filter. It also logs the miss if there is one.
     const body = {
-      query: lastUser.content,
+      query,
       ...(embedding ? { embedding } : {}),
       owner_entity_id: ownerEntityId,
       scope,
@@ -212,7 +215,7 @@ export async function ground(
   };
 
   const rankSites = async (): Promise<GroundChunk[]> =>
-    rankOwnSites(lastUser.content, await ownSites, embedding, (texts) => embedPassages(env, texts, decision));
+    rankOwnSites(query, await ownSites, embedding, (texts) => embedPassages(env, texts, decision));
 
   const [groundSettled, sitesSettled, docsSettled] = await Promise.allSettled([
     searchGround(),
