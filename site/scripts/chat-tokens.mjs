@@ -57,6 +57,9 @@ export const WANTED = [
   '--popover',
   '--surface-muted',
   // The shared profile card and settings groups (@bundu/ui styles/pattern/mzizi-profile.css, loaded with Settings).
+  // A task's state (styles/pattern/mzizi-workspace.css, loaded with the pages).
+  '--status-success-text',
+  '--status-warning-text',
   '--font-family-serif',
   '--radius-unit',
   '--mineral-cobalt-light',
