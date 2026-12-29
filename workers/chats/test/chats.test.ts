@@ -7,6 +7,9 @@ const line = (o: object) => `${JSON.stringify(o)}\n`;
 const exchange = (scope = 'platform') =>
   JSON.stringify({ after: 0, messages: [{ id: ID, role: 'user', text: 'q', scope }] });
 
+const signIn = (sub: string) => `Bearer h.${btoa(JSON.stringify({ sub }))}.s`;
+const ADA = signIn('ada');
+
 describe('saved chats', () => {
   let asked: Request[];
   let answer: () => Response | Promise<Response>;
@@ -23,7 +26,7 @@ describe('saved chats', () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
-  const ask = (method: string, path: string, body?: string, headers: Record<string, string> = { Authorization: 'Bearer their-sign-in' }) =>
+  const ask = (method: string, path: string, body?: string, headers: Record<string, string> = { Authorization: ADA }) =>
     worker.fetch(new Request(`https://chats.internal/v1/conversations${path}`, { method, body, headers: { 'x-shamwari-person': 'p-ben', ...headers } }), env);
 
   it('passes on the sign-in and nothing that names anyone', async () => {
@@ -34,7 +37,7 @@ describe('saved chats', () => {
     const [sent] = asked;
     expect(new URL(sent!.url).pathname).toBe('/v1/shamwari/conversations');
     expect(new URL(sent!.url).search).toBe('?before=1700000000000&limit=50');
-    expect([...sent!.headers]).toEqual([['authorization', 'Bearer their-sign-in']]);
+    expect([...sent!.headers]).toEqual([['authorization', ADA]]);
   });
 
   it('knows a fixed list of requests', () => {
@@ -70,6 +73,8 @@ describe('saved chats', () => {
       ['/import', message('personal')],
       ['/import', message()],
       ['/import', 'not json'],
+      ['/import', message('platform') + line({ type: 'Artifact', text: 'a saved answer' })],
+      ['/import', message('platform') + line({ type: 'Project', name: 'Home' })],
     ] as const) {
       expect((await ask('POST', path, body)).status, body).toBe(409);
     }
@@ -100,8 +105,22 @@ describe('saved chats', () => {
     }
   });
 
+  it('counts each person on their own, and whole batches as well', async () => {
+    const counted: string[] = [];
+    const limiter = (name: string, max: number) => ({
+      limit: async ({ key }: { key: string }) => ({ success: counted.push(`${name} ${key}`) && counted.filter((c) => c === `${name} ${key}`).length <= max }),
+    });
+    env = { ...env, PER_PERSON: limiter('all', 2), IMPORTS_PER_PERSON: limiter('import', 0) } as unknown as Env;
+    expect((await ask('GET', '')).status).toBe(200);
+    const many = await ask('POST', '/import', line({ type: 'Header' }));
+    expect([many.status, many.headers.get('Retry-After')]).toEqual([429, '60']);
+    expect((await ask('GET', '')).status).toBe(429);
+    expect((await ask('GET', '', undefined, { Authorization: signIn('ben') })).status).toBe(200);
+    expect(asked).toHaveLength(2);
+  });
+
   it('needs a sign-in, and a Servers API to ask', async () => {
-    expect((await ask('GET', '', undefined, {})).status).toBe(401);
+    for (const h of [{}, { Authorization: 'Bearer sk_key' }] as Record<string, string>[]) expect((await ask('GET', '', undefined, h)).status).toBe(401);
     expect(asked).toHaveLength(0);
     env = {};
     expect((await ask('GET', '')).status).toBe(503);
@@ -111,6 +130,7 @@ describe('saved chats', () => {
 it('has no address of its own, and says who it is to the Servers API', () => {
   const config = JSON.parse(text.replace(/^\s*\/\/.*$/gm, '').replace(/,(\s*[}\]])/g, '$1')) as Record<string, unknown>;
   expect(config).toMatchObject({ workers_dev: false, preview_urls: false });
+  expect(config.ratelimits).toHaveLength(2);
   for (const open of ['route', 'routes', 'env', 'vars']) expect(config).not.toHaveProperty(open);
   expect(config.services).toEqual([{ binding: 'SERVERS_API', service: 'nyuchi-servers-api-edge', props: { caller: 'shamwari-chats' } }]);
 });

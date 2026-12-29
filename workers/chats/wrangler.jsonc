@@ -9,6 +9,12 @@
   // Never a chat or a sign-in: the code logs a status and nothing more, and query strings are left out.
   "observability": { "enabled": true, "redact_query_string": true },
 
+  // One person's ceiling a minute, so nobody can fill the store or crowd out the others. The app waits and goes on.
+  "ratelimits": [
+    { "name": "PER_PERSON", "namespace_id": "17901", "simple": { "limit": 300, "period": 60 } },
+    { "name": "IMPORTS_PER_PERSON", "namespace_id": "17902", "simple": { "limit": 20, "period": 60 } },
+  ],
+
   "services": [
     {
       "binding": "SERVERS_API",

@@ -56,7 +56,8 @@ describe('saved chats', () => {
     expect(await savedChatsOn({ SAVED_CHATS: some }, 'p-ben')).toBe(false);
     env.SAVED_CHATS = 'off';
     for (const [method, path, body] of [['GET', ''], ['POST', `/${ID}/messages`, exchange()], ['DELETE', '']] as const) {
-      expect((await ask(method, path, body)).status).toBe(404);
+      const res = await ask(method, path, body);
+      expect([res.status, await res.json()]).toEqual([404, { error: 'saved_chats_off' }]); // the app's sync.ts reads this
     }
     expect(asked).toHaveLength(0);
   });

@@ -11,6 +11,9 @@
 export interface Env {
   /** The Servers API over a service binding. Its `props` (wrangler.jsonc) are what say who is calling. */
   SERVERS_API?: Fetcher;
+  /** Requests one person may make in a minute, and how many of those may be whole batches of chats. */
+  PER_PERSON?: RateLimit;
+  IMPORTS_PER_PERSON?: RateLimit;
 }
 
 const PATH = '/v1/conversations';
@@ -70,9 +73,21 @@ async function read(req: Request, max: number): Promise<string | null> {
   return new Response(new Blob(chunks as unknown as ArrayBuffer[])).text();
 }
 
+/** Who a sign-in names, only to count by: the gateway checked it, and the Servers API checks it again. */
+function personOf(signIn: string): string | null {
+  try {
+    const part = signIn.split('.')[1]!.replace(/-/g, '+').replace(/_/g, '/');
+    const { sub } = JSON.parse(atob(part)) as { sub?: unknown };
+    return typeof sub === 'string' && sub ? sub : null;
+  } catch {
+    return null;
+  }
+}
+
 const mayLeave = (scope: unknown): boolean => scope === 'platform' || scope === 'community';
 
-/** Every message in the body names a scope that may leave the device. False for a body that can't be read. */
+/** Every message in the body names a scope that may leave the device, and a batch holds chats and nothing else (no saved
+ *  answer or project, which name no scope). False for a body that can't be read. */
 function onlyWhatMayLeave(text: string, stream: boolean): boolean {
   try {
     if (stream) {
@@ -80,7 +95,7 @@ function onlyWhatMayLeave(text: string, stream: boolean): boolean {
         .split('\n')
         .filter((l) => l.trim())
         .map((l) => JSON.parse(l) as { type?: unknown; scope?: unknown })
-        .every((r) => r.type !== 'Message' || mayLeave(r.scope));
+        .every((r) => r.type === 'Header' || r.type === 'Conversation' || (r.type === 'Message' && mayLeave(r.scope)));
     }
     const { messages } = JSON.parse(text) as { messages?: { scope?: unknown }[] };
     return Array.isArray(messages) && messages.every((m) => mayLeave(m?.scope));
@@ -94,8 +109,16 @@ export default {
     const path = upstream(req.method, new URL(req.url));
     if (!path) return json({ error: 'not_found' }, 404);
     const signIn = req.headers.get('Authorization');
-    if (!signIn) return json({ error: 'unauthorized' }, 401);
+    const person = signIn && personOf(signIn);
+    if (!person) return json({ error: 'unauthorized' }, 401);
     if (!env.SERVERS_API) return unavailable();
+
+    const counts = [env.PER_PERSON, path.startsWith('/import') ? env.IMPORTS_PER_PERSON : undefined];
+    for (const count of counts) {
+      if (count && !(await count.limit({ key: person })).success) {
+        return json({ error: 'too_many_requests' }, 429, { 'Retry-After': '60' });
+      }
+    }
 
     const headers: Record<string, string> = { Authorization: signIn };
     let body: string | undefined;

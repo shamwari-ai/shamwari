@@ -24,6 +24,8 @@ function phone(server: ReturnType<typeof account>, key: string) {
     key: key as string | null,
     generation: 0,
     online: true,
+    /** Whose sign-in the browser holds. */
+    signedIn: key,
     changed: [] as string[],
     base,
     threads: async () => (await base.list()).map((t) => live.get(t.id) ?? (live.set(t.id, t), t)),
@@ -44,7 +46,7 @@ function phone(server: ReturnType<typeof account>, key: string) {
   p.sync = createSync({
     apiBase: 'https://gw.example',
     canAsk: () => p.online,
-    key: async () => 'token',
+    key: async (person) => (p.signedIn === person ? 'token' : null),
     renew: async () => false,
     store: { get key() { return p.key; }, put: base.put },
     turn: () => String(p.generation),
@@ -309,6 +311,60 @@ describe('two phones, one account', () => {
     await b.sync.look(true);
     expect((await b.base.list())[0]!.synced).toBeUndefined();
   });
+});
+
+it('never sends a title made from a question that stays here, and keeps that title on this device', async () => {
+  const t = chat();
+  t.title = 'my test results say';
+  t.messages = [...exchange('my test results say', { ownInformation: true }), ...exchange('When do I plant?')];
+  await a.sync.turnOn();
+  await a.put(t);
+  await a.sync.look(true);
+  expect(server.chats.get(t.id)!.title).toBe('When do I plant?');
+  expect((await a.get(t.id))!.title).toBe('my test results say');
+  t.pinned = true;
+  await a.put(t);
+  await a.sync.look(true);
+  expect(server.chats.get(t.id)).toMatchObject({ title: 'When do I plant?', pinned: true });
+});
+
+it('asks nothing for one person with the sign-in of another', async () => {
+  await a.sync.turnOn();
+  const t = chat('mine');
+  await a.put(t);
+  await a.sync.look(true);
+  await a.remove(t);
+  await a.put(chat('mine too'));
+  const asked = server.log.length;
+  a.signedIn = 'somebody else, in another tab';
+  await a.sync.look(true);
+  expect(server.log).toHaveLength(asked);
+  expect(a.sync.status().state).toBe('waiting');
+  a.signedIn = a.key!;
+  await a.sync.look(true);
+  expect(server.deleted.has(t.id)).toBe(true);
+  expect(server.chats.size).toBe(1);
+});
+
+it('keeps a deletion waiting while saving is switched off for everyone', async () => {
+  await a.sync.turnOn();
+  const t = chat('one');
+  await a.put(t);
+  await a.sync.look(true);
+  server.fault = () => Response.json({ error: 'saved_chats_off' }, { status: 404 });
+  await a.remove(t);
+  await a.sync.look(true);
+  expect(savedState(a.key!).deletes).toEqual([t.id]);
+  a.sync.forget(); // the app is opened again, still off: the chat is not named
+  const before = server.log.length;
+  await a.sync.look(true);
+  expect(server.log.slice(before).every((l) => l.startsWith('GET ?'))).toBe(true);
+  server.fault = null;
+  a.sync.forget();
+  await a.sync.look(true);
+  expect(savedState(a.key!).deletes).toEqual([]);
+  expect(server.deleted.has(t.id)).toBe(true);
+  expect(await a.get(t.id)).toBeUndefined();
 });
 
 describe('what is sent the first time', () => {

@@ -33,8 +33,9 @@ export async function savedChats(
   authed: Extract<AuthResult, { ok: true }>,
 ): Promise<Response> {
   const signIn = personSessionToken(req, authed.auth);
-  // An API key is not a person, and to anyone it is not on for, it is not there.
-  if (!signIn || !(await savedChatsOn(env, authed.auth.ownerEntityId))) return answer('not_found', 404);
+  // An API key is not a person, and to anyone it is not on for, it is not there. The app tells this 404 from the account's
+  // own: this one says nothing about a chat, so a deletion that is waiting goes on waiting.
+  if (!signIn || !(await savedChatsOn(env, authed.auth.ownerEntityId))) return answer('saved_chats_off', 404);
   const down = () => answer('saving_unavailable', 503, { 'Retry-After': '30' });
   if (!env.CHATS) return down();
   const { pathname, search } = new URL(req.url);

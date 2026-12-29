@@ -20,6 +20,7 @@ Until they turn it on, nothing leaves the device.
 ## What never goes
 
 - An exchange about the person's own information (Rule 1). The app does not send it. `shamwari-chats` refuses it as well.
+- A title made from such a question. The account gets a title from the first exchange that may go.
 - Files, voice notes, a question still waiting for its answer, projects and saved answers.
 
 Saving is not consent (Rule 2). Every saved message is marked not trainable, and the import says `trainable: false`.
@@ -35,13 +36,18 @@ Saving is not consent (Rule 2). Every saved message is marked not trainable, and
 - A chat deleted on another device keeps only the messages that were never saved. They stay on this device.
 - A deletion made offline is remembered and is the first thing sent when the connection returns.
 
+- **Off is not the same as unknown either.** While it is not on offer the gateway answers `404 saved_chats_off`, and a
+  deletion that is waiting goes on waiting.
+- Before each request the app checks that the sign-in is still that of the person whose chats these are. Tabs share one
+  sign-in, and another person may have signed in beside this one.
+
 ## The path
 
 | Step | Where                        | What it does                                                                                                         |
 | ---- | ---------------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | 1    | `site/src/chat/sync.ts`      | Loaded only when needed. Decides what goes and puts what comes back in its place.                                    |
 | 2    | `gateway/src/saved-chats.ts` | The front door, `/v1/conversations`. A person's sign-in only, never an API key. `SAVED_CHATS` says who it is on for. |
-| 3    | `workers/chats/`             | The private Worker `shamwari-chats`. A fixed list of routes, size limits, and Rule 1.                                |
+| 3    | `workers/chats/`             | The private Worker `shamwari-chats`. A fixed list of routes, size limits, a ceiling for each person, and Rule 1.     |
 | 4    | Servers API                  | Checks the sign-in and takes the person from it. Rules, storage and deletion.                                        |
 
 There is no key anywhere. Step 3 calls step 4 over a service binding whose `props` say which Worker is calling, and passes
@@ -59,6 +65,9 @@ Each of these needs the owner's yes, in this order:
 4. Set `SAVED_CHATS`. A list of `sha256:` of person ids turns it on for those people only. `on` turns it on for everyone.
    Start with a list.
 5. For everyone: in the same release, change the disclaimer page and the other places that say chats are on the device only.
+
+Before step 4 says `on`: the Servers API needs a ceiling on how much one person can keep, and its limit of 3,000 requests
+a minute has to be looked at, because all of Shamwari's Workers may count as one caller there. Neither matters for a list.
 
 To turn it off, set `SAVED_CHATS` to `off`. Chats already on devices stay there.
 

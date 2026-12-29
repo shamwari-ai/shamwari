@@ -1,6 +1,6 @@
 import { parseAnswer } from './client';
 import { changeSaved, savedState } from './saved-state';
-import { turnsOf, type Store, type StoredMessage, type Thread } from './store';
+import { titleOf, turnsOf, type Store, type StoredMessage, type Thread } from './store';
 
 /**
  * Chats that follow the person's account (#179): this device's copy and the account's are brought into step.
@@ -17,7 +17,8 @@ export interface SyncHost {
   apiBase: string;
   /** Signed in with Mukoko, connected, and not in offline mode. */
   canAsk(): boolean;
-  key(): Promise<string | null>;
+  /** The sign-in, if it is still that of the person whose chats these are (`store.key`). */
+  key(person: string): Promise<string | null>;
   renew(): Promise<boolean>;
   store: Pick<Store, 'put'> & { readonly key: string | null };
   /** Changes when the person does, and when everything on this device is deleted: what was under way is then dropped. */
@@ -98,6 +99,11 @@ const wire = (m: StoredMessage, answer: StoredMessage) => ({
   scope: answer.answer!.scope,
   ...(m === answer && m.answer!.citations.length ? { citations: m.answer!.citations } : {}),
 });
+/** The chat's title comes from its first question, so it goes only if that question does. */
+const titleMayGo = (t: Thread): boolean => {
+  const first = t.messages.find((m) => m.role === 'user');
+  return !!first && (!!first.seq || toSave(t).some((pair) => pair[0] === first));
+};
 /** A message that may go, as it goes. The scope is the answer's: the gateway decided it. */
 const bodyOf = (t: Thread, m: StoredMessage) => wire(m, m.role === 'assistant' ? m : t.messages[t.messages.indexOf(m) + 1]!);
 
@@ -162,7 +168,7 @@ export function asLines(t: Thread): { lines: string[]; size: number } | null {
   return {
     size,
     lines: [
-      { type: 'Conversation', id: t.id, title: t.title || ms[0]!.text.trim().slice(0, 48), created: when(ms[0]!.at), updated: when(ms.at(-1)!.at), surface: 'web', pinned: !!t.pinned },
+      { type: 'Conversation', id: t.id, title: (titleMayGo(t) && t.title) || titleOf(ms[0]!.text), created: when(ms[0]!.at), updated: when(ms.at(-1)!.at), surface: 'web', pinned: !!t.pinned },
       ...ms.map((m, i) => {
         const b = bodyOf(t, m);
         return {
@@ -195,13 +201,15 @@ export function createSync(host: SyncHost) {
   let running: Promise<void> | null = null;
   let next: 'all' | 'new' | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  /** Whose chats the pass under way is about. */
+  let person = '';
   let againMs = AGAIN_FIRST_MS;
   /** Chats the account would not take as they are: not offered again until the app is next opened. */
   const refused = new Set<string>();
 
   async function call(method: string, path: string, body?: string, type = 'application/json'): Promise<{ status: number; body: Record<string, unknown> }> {
     for (let renewed = false; ; renewed = true) {
-      const key = host.canAsk() ? await host.key() : null;
+      const key = host.canAsk() ? await host.key(person) : null;
       if (!key) throw new Later();
       let res: Response;
       let text: string;
@@ -225,7 +233,10 @@ export function createSync(host: SyncHost) {
       } catch {
         /* an empty answer */
       }
-      return { status: res.status, body: (parsed ?? {}) as Record<string, unknown> };
+      const said = (parsed ?? {}) as Record<string, unknown>;
+      // The gateway's own 404: it is off, which says nothing about a chat.
+      if (res.status === 404 && (said.error === 'saved_chats_off' || said.error === 'not_found')) throw new Off();
+      return { status: res.status, body: said };
     }
   }
 
@@ -233,6 +244,7 @@ export function createSync(host: SyncHost) {
   async function pass(what: 'all' | 'new', first: boolean): Promise<void> {
     const key = host.store.key;
     if (!key || !host.canAsk()) return;
+    person = key;
     const turn = host.turn();
     const changed = new Set<string>();
     /** Another person, a deletion of everything, or the switch turned off, while a request was out. */
@@ -248,20 +260,6 @@ export function createSync(host: SyncHost) {
     };
 
     try {
-      // Deletions first, whether or not saving is on: nothing below may put back what they take away.
-      if (savedState(key).wipe) {
-        const { status } = await call('DELETE', '');
-        if (status === 404) throw new Off();
-        changeSaved(key, (s) => {
-          delete s.wipe;
-          s.deletes = [];
-        });
-      }
-      for (const id of savedState(key).deletes) {
-        await call('DELETE', `/${id}`); // 404 and 410: it is not there, which is what was asked for
-        changeSaved(key, (s) => (s.deletes = s.deletes.filter((x) => x !== id)));
-      }
-
       let found: Map<string, Conversation> | null = null;
       let oldest = 0;
       if (what === 'all' || available === null) {
@@ -277,9 +275,27 @@ export function createSync(host: SyncHost) {
         available = true;
         host.told();
         if (host.turn() !== turn) return;
-        // Their account has saved chats and this device was never asked: this is the device they are meant to follow to.
-        if (savedState(key).on === undefined && found.size) await begin(key);
       }
+      // Deletions next, whether or not saving is on: nothing below may put back what they take away. Not before it is known
+      // to be on offer: until then nothing leaves the device.
+      if (savedState(key).wipe) {
+        const { status } = await call('DELETE', '');
+        if (host.turn() !== turn) return;
+        if (status >= 300) throw new Later();
+        found?.clear();
+        changeSaved(key, (s) => {
+          delete s.wipe;
+          s.deletes = [];
+        });
+      }
+      for (const id of savedState(key).deletes) {
+        await call('DELETE', `/${id}`); // 404 and 410: it is not there, which is what was asked for
+        if (host.turn() !== turn) return;
+        found?.delete(id);
+        changeSaved(key, (s) => (s.deletes = s.deletes.filter((x) => x !== id)));
+      }
+      // Their account has saved chats and this device was never asked: this is the device they are meant to follow to.
+      if (savedState(key).on === undefined && found?.size) await begin(key);
       if (!savedState(key).on) return;
 
       threads = await host.threads();
@@ -320,7 +336,7 @@ export function createSync(host: SyncHost) {
       let shows = false;
       delete t.place;
       t.synced ??= { seq: 0, title: c.title, pinned: c.pinned, at: c.lastMessageAt };
-      if (c.title !== t.synced.title || (!base && t.title !== c.title)) {
+      if (c.title !== t.synced.title || (!base && t.title !== c.title && (!t.title || titleMayGo(t)))) {
         t.title = c.title;
         shows = true;
       }
@@ -353,13 +369,13 @@ export function createSync(host: SyncHost) {
     async function send(t: Thread): Promise<void> {
       const patch: Record<string, unknown> = {};
       if (!!t.pinned !== t.synced!.pinned) patch.pinned = !!t.pinned;
-      if (t.title && t.title !== t.synced!.title) patch.title = t.title;
+      if (t.title && t.title !== t.synced!.title && titleMayGo(t)) patch.title = t.title;
       if (Object.keys(patch).length) {
         const { status } = await call('PATCH', `/${t.id}`, JSON.stringify(patch));
         check();
         if (status === 410) return gone(t);
         // A refusal is not asked again: the account's title stands until this one changes.
-        if (status !== 404) Object.assign(t.synced!, { title: t.title, pinned: !!t.pinned });
+        if (status !== 404) Object.assign(t.synced!, patch);
         await keep(t);
       }
       for (let stale = 0; stale < 3 && alive(t); ) {

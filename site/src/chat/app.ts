@@ -539,7 +539,12 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
         k.createSync({
           apiBase: opts.apiBase,
           canAsk: () => auth.signedIn() && navigator.onLine && !offlineMode,
-          key: () => auth.ensureKey(),
+          // The sign-in is shared by every tab: another person may have signed in beside this one since it opened.
+          key: async (person) => {
+            const token = await auth.ensureKey();
+            const sub = subjectOf(token);
+            return sub && (await userKeyOf(sub)) === person ? token : null;
+          },
           renew: () => auth.refresh(),
           store,
           turn: () => `${epoch}.${store.generation}`,
