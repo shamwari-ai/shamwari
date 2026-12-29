@@ -1,5 +1,5 @@
 /**
- * The official first-party servers listed on the Plugins and MCP pages (shamwari-ai/shamwari#436). Loaded by work.ts
+ * The official first-party servers listed on the Plugins and MCP pages (shamwari-ai/shamwari#436). Loaded by plugins-ui.ts
  * the first time the Plugins section opens, so the chat's first load does not carry it. A list to read and nothing
  * more: chat does not call these servers yet, so there is no switch (a switch that changes nothing misleads).
  */
