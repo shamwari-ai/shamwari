@@ -1,4 +1,5 @@
 import { WorkerEntrypoint } from 'cloudflare:workers';
+import { lookupFor } from './lookup';
 import { callPlugin, listPlugins, type PluginResult } from './plugins';
 import { guidanceFor, parseAsk, PLUGIN_SKILLS_VERSION } from './skills';
 import type { Caller, Env } from './types';
@@ -35,6 +36,18 @@ export default class Plugins extends WorkerEntrypoint<Env> {
     const q = parseAsk(ask);
     if (!q) return { status: 400, body: { error: 'invalid_request' } };
     return { status: 200, body: { version: PLUGIN_SKILLS_VERSION, skills: guidanceFor(q.question, q.previous) } };
+  }
+
+  /**
+   * What the Mzizi server says about a question that one of its skills fits (lookup.ts): short passages for chat to
+   * cite. `ask` is `{ question, previous? }`. Nothing about the caller is read or sent. It makes one call to the
+   * server at most, and none for any other question; chat's own limits count it.
+   */
+  async lookup(ask: unknown): Promise<PluginResult> {
+    if (!this.allowed()) return REFUSED;
+    const q = parseAsk(ask);
+    if (!q) return { status: 400, body: { error: 'invalid_request' } };
+    return lookupFor(this.env, q);
   }
 
   /** Nothing is answered over HTTP. Cloudflare refuses to deploy a Worker with no handler at all (code 10068). */

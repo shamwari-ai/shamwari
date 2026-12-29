@@ -227,6 +227,10 @@ skill; the gateway sends it the last question and the one before it, only after 
 returned, and waits 400 ms at most. Without the `PLUGINS` binding, or when that Worker fails, the question is
 answered without the skill. See `workers/plugins/README.md`.
 
+The same question also gets what the plugin's server says about it, as sources to cite (`src/plugin-lookup.ts`,
+called from `ground()` under the gate that our own sites and live services use). The plugins Worker makes the one
+read-only search; the gateway waits 1.5 s at most and goes on without it when there is no answer.
+
 ### A project's GitHub repositories
 
 `POST /v1/projects/repositories` with `{ "repository": "owner/name" }` checks one

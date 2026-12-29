@@ -4,6 +4,7 @@ import { groundSearch, groundStoreConfigured } from './ground-store';
 import { rankOwnSites, searchOwnSites } from './own-sites';
 import { searchPublicDocs } from './ai-search';
 import { askLive } from './live';
+import { askPluginLookup } from './plugin-lookup';
 import { isRepository, quoteRepository, REPOSITORY_NOTE, type RepositoryContext } from './repositories';
 import { providerScope, ScopeRefusal } from './scope';
 import type { ScopeResolution } from './scope';
@@ -148,6 +149,9 @@ export async function ground(
   // Weather and our other services (live.ts), under the same Rule 1 gate and in parallel. Never throws.
   const live = cloudMaySee && scope === 'platform' ? askLive(env, messages) : Promise.resolve({ chunks: [], notes: [] });
 
+  // What a built-in plugin's server knows (plugin-lookup.ts): the same gate, in parallel. Never throws.
+  const looked = cloudMaySee && scope === 'platform' ? askPluginLookup(env, messages) : Promise.resolve([]);
+
   let embedding: number[] | null = null;
   if (cloudMaySee) {
     try {
@@ -242,7 +246,10 @@ export async function ground(
   for (const c of fromSites) if (c.source_url) seen.add(c.source_url);
   // A live fact is the direct answer to what was asked, so it goes first.
   const { chunks: facts, notes } = await live;
-  chunks = [...facts, ...chunks, ...fromSites, ...fromDocs.filter((c) => !c.source_url || !seen.has(c.source_url))];
+  // Then what a plugin's server says about it: asked only when the question names that plugin's subject.
+  const found = await looked;
+  for (const c of found) if (c.source_url) seen.add(c.source_url);
+  chunks = [...facts, ...found, ...chunks, ...fromSites, ...fromDocs.filter((c) => !c.source_url || !seen.has(c.source_url))];
   const note = notes.length ? `--- FOR THIS QUESTION ---\n${notes.join('\n')}` : '';
 
   // The project's repositories (repositories.ts), under the same Rule 1 gate, and only once Core has agreed that the question

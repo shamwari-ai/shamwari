@@ -13,6 +13,7 @@ import { providerScope, resolveScope, ScopeRefusal } from '../src/scope';
 import type { ScopeResolution } from '../src/scope';
 import { needsOwnInformation, OWN_INFORMATION_NOTICE } from '../src/personal';
 import { resetPluginSkillsBreaker } from '../src/plugin-skills';
+import { resetPluginLookupBreaker } from '../src/plugin-lookup';
 import { compose } from '../src/channels/channel';
 import { conversationTrainable } from '../src/index';
 import { targets } from '../src/router';
@@ -695,6 +696,36 @@ describe('skills: a platform-scope skill goes beside the constant prompt', () =>
     const res = await worker.fetch(chat(PLAIN_Q), b.env, ctx);
     expect(res.status).toBe(200);
     expect(b.wire.completions[0]!.system).toBe(a.wire.completions[0]!.system);
+  });
+
+  it("what a built-in plugin's server knows joins the sources for a plain question, and a personal one is never sent for it (Rule 1)", async () => {
+    const lookups: unknown[] = [];
+    const bind = (env: Env) => {
+      (env as { PLUGINS?: unknown }).PLUGINS = {
+        guidance: async () => ({ status: 200, body: { skills: [] } }),
+        lookup: async (ask: unknown) => (
+          lookups.push(ask),
+          { status: 200, body: { items: [{ title: 'Touch targets: Mzizi documentation', content: 'A 45px hit region on touch.', authority: 'Mzizi', url: 'https://docs.mzizi.dev/patterns/mobile-first' }] } }
+        ),
+      };
+      resetPluginSkillsBreaker();
+      resetPluginLookupBreaker();
+    };
+    const plain = setup();
+    bind(plain.env);
+    expect((await worker.fetch(chat(PLAIN_Q), plain.env, ctx)).status).toBe(200);
+    expect(lookups).toEqual([{ question: PLAIN_Q }]);
+    const system = plain.wire.completions[0]!.system ?? '';
+    expect(system).toContain('--- SOURCES ---');
+    expect(system).toContain('Touch targets: Mzizi documentation — Mzizi\nLink: https://docs.mzizi.dev/patterns/mobile-first\nA 45px hit region on touch.');
+
+    lookups.length = 0;
+    for (const [q, extra] of [[PERSONAL_Q, {}], [PLAIN_Q, { own_information: true }]] as const) {
+      const personal = setup();
+      bind(personal.env);
+      await worker.fetch(chat(q, extra), personal.env, ctx);
+      expect(lookups, q).toEqual([]);
+    }
   });
 
   it('a skill whose own words look personal makes the request personal scope: the client is not taken at its word', async () => {
