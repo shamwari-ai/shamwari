@@ -123,7 +123,8 @@ Where the chat departs from the library, and why:
   offline use. None of it is in the first load, and `check.mjs` gives it a budget of its own (14 KB gzipped). If it cannot
   be loaded the page says so and offers Try again. A row is added only when Shamwari can really do the thing: there are no
   alerts, interests or places here because nothing is behind them yet. Each list is filled by copying Mzizi's own
-  row (`src/chat/rows.ts`), never by drawing one, and `e2e/sidenav.spec.ts` compares every page's title and cards with those of Settings.
+  row or task (`src/chat/rows.ts`), never by drawing one. The page headings, search boxes, empty and error states, the board's
+  columns and cards and the menu on a card are Mzizi's too (`mzizi-page.css`, `mzizi-workspace.css`), and `e2e/sidenav.spec.ts` compares every page's title and cards with those of Settings.
 - **An update is seen, and applied, from any page.** The card "A new Shamwari is ready" stands outside the chat's dock, because
   every other page hides the dock. "Check for updates" in Settings is a request, so the new version then applies by itself; a
   draft holds it back and is named as the reason, and a download that fails says so (`main.ts`, `update-reload.ts`).
@@ -139,7 +140,8 @@ Where the chat departs from the library, and why:
   part of the pages piece). Context lists the chat's project, skills, files and sources; Tasks the tasks written from it;
   Artifacts the answers kept from it, and one of those opens there with its versions. From 64rem it is a column beside the
   chat and the device remembers whether it was open; below that it is a sheet which never opens by itself. It reads only this
-  device. A browser gets a tab when there is one (#494).
+  device. Its head, body and look are Mzizi's side panel, held in a `<dialog>`, because on a phone the page behind a sheet must not
+  be reachable. A browser gets a tab when there is one (#494).
 - **One search.** `#search` (`src/chat/search.ts`) looks in chats and everything said in them, projects, tasks, saved answers
   and skills, on this device only. It replaced the side menu's field, which knew only the names of chats.
   - Profile: You (your details, what is on this device), Usage (`docs/usage-limits.md`, asked for again each time it is shown;

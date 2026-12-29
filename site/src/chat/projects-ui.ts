@@ -48,6 +48,7 @@ function drawList({ tasks, chats, projects }: TaskData): void {
       .filter((p) => has(query, p.name, p.purpose))
       .map((p) => rowOf('project', { label: p.name, description: about(p), note: p.pinned ? s.pinned : '', href: addressOf(p.id) })),
     query ? s.noMatch : s.projectsEmpty,
+    query ? undefined : 'project',
   );
 }
 

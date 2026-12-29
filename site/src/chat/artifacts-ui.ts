@@ -36,7 +36,7 @@ export function drawArtifacts(data: ArtifactData): void {
   const few = data.artifacts.length < 2;
   search.parentElement!.hidden = few;
   const query = few ? '' : wordsIn(search);
-  fillRows('artifact-list', answerRows(data, (a) => has(query, a.title, a.text)), query ? words().noMatch : words().artifactsEmpty);
+  fillRows('artifact-list', answerRows(data, (a) => has(query, a.title, a.text)), query ? words().noMatch : words().artifactsEmpty, query ? undefined : 'artifact');
 }
 
 /** Once, when the markup is in the page. */

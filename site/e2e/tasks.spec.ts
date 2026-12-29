@@ -5,7 +5,7 @@ import { ask, makeProject, openChat, openChats, openSection } from './helpers';
 // A person's own tasks: write one, find it, finish it. They are kept on this device like the chats (src/chat/tasks-ui.ts).
 
 const main = (page: Page) => page.locator('#tasks-page [data-page]:not([hidden])');
-const row = (page: Page, title: string) => main(page).locator('.page-tick', { hasText: title });
+const row = (page: Page, title: string) => main(page).locator('[data-task]', { hasText: title });
 const openTasks = async (page: Page) => {
   await page.evaluate(() => void (location.hash = '#tasks'));
   await expect(page.locator('#tasks-page [data-page="tasks"]')).toBeVisible();

@@ -79,6 +79,6 @@ export async function drawSearch(host: WorkHost, s: Words, current: () => boolea
     show('found-tasks', findTasks(tasksForProject(tasks), query).slice(0, MOST).map((t) => taskRow(t, projects))) +
     show('found-artifacts', artifacts.filter((a) => has(query, a.title, a.text)).slice(0, MOST).map((a) => artifactRow(a, projects))) +
     show('found-skills', skills.map((k) => ({ label: titleOf(k), description: about(k.skillMd), href: `#plugins/skill/${k.id}` })).filter((k) => has(query, k.label, k.description)).map((k) => rowOf('skill', k)));
-  showFailed(status.closest('[data-page]')!, failed, s, refreshWork);
+  showFailed(status.closest('[data-page]')!, failed, refreshWork);
   status.textContent = !query || (!found && failed.length) ? '' : found === 0 ? s.noMatch : found === 1 ? s.foundOne : s.foundMany.replace('{n}', String(found));
 }

@@ -19,38 +19,25 @@
 }
 /* Rows drawn by the script sit one level down in their card, so they carry Mzizi's line between rows themselves. */
 :is(#devices, .page-rows) > * + * { border-top: var(--hairline); }
-/* A row with a box to tick before it. */
-.page-tick { display: flex; align-items: center; }
-.page-tick > label { display: flex; align-items: center; justify-content: center; flex: none; min-inline-size: var(--ctl); min-block-size: var(--ctl); margin-inline-start: var(--gap-floor); cursor: pointer; }
-.page-tick > a { flex: 1; min-inline-size: 0; }
-/* On the board: the column a card is dragged over, and a card with the menu that moves it. */
-.board [data-over] { border-radius: var(--box); outline: var(--focus-ring); }
-.page-task > select { display: block; inline-size: calc(100% - 2 * var(--inset-floor)); margin: 0 var(--inset-floor) var(--inset-floor); }
-.page-task[draggable='true'] { cursor: grab; }
+/* On the board: the column a card is dragged over, and a card a mouse can take hold of. */
+[data-slot='task-columns'] [data-over] { border-radius: var(--box); outline: var(--focus-ring); }
+[data-slot='mzizi-task-item'][draggable='true'] { cursor: grab; }
 .page-more { display: block; padding: var(--inset-floor); }
 .page-empty { padding: var(--inset-floor); color: var(--quiet); }
+/* What Mzizi draws with an edge of its own stands inside a card here, which has one. */
+.page-rows > :is([data-slot='state-empty'], [data-slot='empty-state']) { background: none; box-shadow: none; }
 /* A part that could not be opened, in its own card or in place of its own page. The rest of the page stays. */
-.part-failed { padding: var(--inset-floor); color: var(--quiet); }
 [data-page]:has(> .part-failed) > :not(.part-failed) { display: none; }
 #search-status { padding-inline: var(--inset-floor); }
 #search-status:empty { display: none; }
 .page-text { white-space: pre-wrap; overflow-wrap: anywhere; }
-/* The top of a page: its name, a line about it, and the one thing to do there. */
-.page-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--inset-floor);
-  padding: var(--gap-floor) var(--inset-floor);
-}
-.page-head > div { flex: 1 1 12rem; min-width: 0; }
-.page-head :is(h1, h2) { font-family: var(--serif); font-size: var(--page-title); font-weight: 700; line-height: 1.25; }
-.page-head p { margin-block-start: var(--gap-floor); color: var(--quiet); }
+/* The top of a page: Mzizi's, with the same title as Settings and the profile card. */
+[data-slot='page-header'] { --fs-h3: var(--page-title); align-items: center; padding: var(--gap-floor) var(--inset-floor); }
+[data-slot='page-header-title'] { font-family: var(--serif); font-weight: 700; line-height: 1.25; }
 /* Inside one project, task or skill, that thing's own name is the heading a person sees. */
-[data-inside] .page-head { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+[data-inside] [data-slot='page-header'] { position: absolute; inline-size: 1px; block-size: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
 /* Its button is not there at all: nobody should reach one they cannot see. */
-[data-inside] .page-head > a { display: none; }
+[data-inside] [data-slot='page-header-actions'] { display: none; }
 /* Tabs that do not fit (the largest text on a small phone) go to a second line, where Mzizi's would scroll out of sight. */
 [data-slot='profile-tab-list'] { flex-wrap: wrap; }
 /* No tabs: no bar. */
@@ -58,41 +45,36 @@
 .page-groups { display: flex; flex-direction: column; gap: var(--fs-h4); margin-block-start: var(--gap-floor); }
 .page-groups > .btn { align-self: flex-start; }
 .page-actions { display: flex; flex-wrap: wrap; gap: var(--space-control-gap); }
-.page-search { position: relative; display: block; }
-.page-search > svg { position: absolute; inset-block: 0; inset-inline-start: var(--inset-floor); margin-block: auto; color: var(--quiet); pointer-events: none; }
-.page-search > input { inline-size: 100%; padding-inline-start: calc(var(--inset-floor) + var(--mark)); }
+/* Mzizi's search box has the edge; the field in it takes none of the look the app gives a field of its own. */
+input[data-slot='search-field-input']:not([type='checkbox']) { padding: 0; border: 0; border-radius: 0; background: none; outline: none; }
 .page-stack > :is(input, select, textarea) { inline-size: 100%; }
 [data-panel] h1:focus { outline: none; }
 /* Mzizi's profile parts draw icons at 17 and 21px; here they take the app's one icon scale (chat.css). The photo's stand-in fills
    its circle, so it is left alone. */
 :is(main > [data-panel], #side-panel) svg[data-slot='icon']:not([data-slot='profile-photo'] > svg) { inline-size: var(--icon); block-size: var(--icon); }
 
-/* A board: groups side by side where there is room for them, one under the other where there is not. Each column is an ordinary
-   settings group, with how many it holds after its name. */
-.board { display: grid; gap: var(--inset-floor); align-items: start; }
-.board-count { margin-inline-start: var(--gap-floor); color: var(--quiet); font-weight: 400; }
+/* A board needs the whole width. */
 @media (min-width: 64rem) {
-  .board { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
-  main#main > [data-panel]:not([hidden]):has([data-page]:not([hidden]) .board) { max-inline-size: none; }
-  [data-slot='mzizi-profile-page-layout']:has([data-page]:not([hidden]) .board) :is([data-slot='profile-section'], [data-slot='profile-tab-list'], .page-head) { max-inline-size: none; }
+  main#main > [data-panel]:not([hidden]):has([data-page]:not([hidden]) [data-slot='task-columns']) { max-inline-size: none; }
+  [data-slot='mzizi-profile-page-layout']:has([data-page]:not([hidden]) [data-slot='task-columns']) :is([data-slot='profile-section'], [data-slot='profile-tab-list'], [data-slot='page-header']) { max-inline-size: none; }
 }
 
-/* The panel beside the chat: a column of its own on a wide screen, a sheet from the bottom on a smaller one. */
-#side-panel { padding: 0; }
+/* The panel beside the chat is Mzizi's side panel, held in a dialog: on a phone the page behind a sheet must not be reachable, on
+   a wide screen it stays beside the chat and a person can widen it. The dim behind a sheet is the app's own, dark in both themes. */
+#side-panel[open] { display: flex; }
+#side-panel > [data-slot='side-panel-head'] { padding-inline-end: var(--inset-floor); }
 #side-panel h2:focus { outline: none; }
-.panel-head { flex-wrap: nowrap; }
-.panel-head > h2 { flex: 1; }
-#artifact-edit, #artifact-version { inline-size: 100%; }
-#side-panel:modal { inset: auto 0 0; margin: 0 auto; inline-size: min(40rem, 100vw); max-inline-size: none; block-size: 85dvh; max-block-size: none; border-end-start-radius: 0; border-end-end-radius: 0; }
+#side-panel:modal { margin: 0 auto; max-inline-size: 40rem; block-size: 85dvh; }
 #side-panel:modal #panel-widen { display: none; }
-#side-panel :is([data-slot='profile-tab-panel'], [data-slot='profile-tab-list']) { padding-inline: var(--inset-floor); }
+:is(#side-panel, [data-slot='action-menu-list'])::backdrop { background: var(--scrim); }
+#artifact-edit, #artifact-version { inline-size: 100%; }
 /* Opened from another page: only the saved answer, with no way to the lists of a chat that is not on the screen. */
 #side-panel[data-alone] [data-slot='profile-section-back'] { display: none; }
 @media (min-width: 64rem) {
   html[data-beside] { --beside: min(28rem, 38vw); }
   html[data-beside='wide'] { --beside: min(48rem, 54vw); }
   html[data-beside] [data-slot='app-main'] { margin-inline-end: var(--beside); }
-  #side-panel[open]:not(:modal) { position: fixed; inset: 0 0 0 auto; block-size: 100dvh; inline-size: var(--beside); max-inline-size: none; max-block-size: none; margin: 0; border-width: 0 0 0 1px; border-radius: 0; }
+  #side-panel:not(:modal) { inline-size: var(--beside); }
 }
 
 /* The words a search was for, marked in the chat it opened (search.ts). */

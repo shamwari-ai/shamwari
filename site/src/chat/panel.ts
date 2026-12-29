@@ -94,7 +94,7 @@ async function draw(): Promise<void> {
   $<HTMLAnchorElement>('chat-task-new').href = `#tasks/edit/new/chat/${encodeURIComponent(t.id)}`;
   $('chat-task-new').hidden = !t.messages.length; // a chat is kept once something is said in it
   fillRows('chat-artifacts', artifacts.filter((a) => a.threadId === t.id).map((a) => artifactRow(a, projects)), s.chatNoArtifacts);
-  showFailed(panel(), failed, s, refreshWork);
+  showFailed(panel(), failed, refreshWork);
   if (!shown) return;
   if (shownFor !== gen) return closePanel();
   const origin = tasks.find((x) => x.id === shown!.taskId);
@@ -131,7 +131,7 @@ function openPanel(next: Tab, quiet = false): void {
   }
   if (quiet) at?.focus({ preventScroll: true });
   else (next === 'artifact' ? el.querySelector<HTMLElement>('[data-page="panel/artifact"] [data-slot="profile-section"] > h2') : $('panel-title'))?.focus({ preventScroll: true });
-  el.scrollTop = 0;
+  el.querySelector('[data-slot="side-panel-body"]')!.scrollTop = 0;
   void draw().catch(() => undefined);
 }
 export function closePanel(): void {

@@ -32,6 +32,8 @@ export const WANTED = [
   '--ring',
   '--destructive',
   '--destructive-text',
+  '--status-success-text',
+  '--status-warning-text',
   '--info',
   '--color-sodalite',
   '--color-sodalite-container',
@@ -71,6 +73,7 @@ export const WANTED = [
 export const FLOOR = [
   '--fs-h1',
   '--fs-h2',
+  '--fs-h3',
   '--fs-h4',
   '--fs-body-lg',
   '--fs-body',

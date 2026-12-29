@@ -1,5 +1,7 @@
 import look from '@bundu/ui/styles/pattern/mzizi-profile.css?inline';
 import { cleanName, profileInitials } from '@bundu/ui/app/identity';
+import pageLook from '@bundu/ui/styles/pattern/mzizi-page.css?inline';
+import workspaceLook from '@bundu/ui/styles/pattern/mzizi-workspace.css?inline';
 import ownLook from './pages.css?inline';
 import { appState, onAppState } from './app-state';
 import { chatText, saveText } from './chat-text';
@@ -81,13 +83,15 @@ async function fill(): Promise<void> {
   const parts = box.querySelectorAll<HTMLElement>('[data-into]');
   if (!parts.length) throw new Error('chat: the pages did not load');
 
-  for (const css of [look, ownLook]) {
+  for (const css of [look, pageLook, workspaceLook, ownLook]) {
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(css);
     document.adoptedStyleSheets.push(sheet);
   }
   box.querySelectorAll<HTMLElement>('[data-page]').forEach((p) => (p.hidden = true));
   box.querySelectorAll('h1, [data-slot="profile-section"] > h2').forEach((el) => el.setAttribute('tabindex', '-1'));
+  // The section on the page takes its name from this heading.
+  parts.forEach((part) => part.querySelector('[data-slot="page-header-title"]')?.setAttribute('id', `${part.dataset.into}-heading`));
   parts.forEach((part) => (part.dataset.into === 'panel' ? side() : panel(part.dataset.into as PageSection)).replaceChildren(...part.childNodes));
   document.body.append(...box.querySelectorAll('template'));
   bind();
@@ -171,7 +175,7 @@ export const prepare = (theHost: PagesHost): Promise<void> => {
 function translate(): void {
   const s = words();
   const lang = host.lang();
-  for (const root of [...SECTIONS.map(panel), side(), ...document.querySelectorAll<HTMLTemplateElement>('template[id^="device-"]')].map((r) => (r instanceof HTMLTemplateElement ? r.content : r))) {
+  for (const root of [...SECTIONS.map(panel), side(), ...document.querySelectorAll<HTMLTemplateElement>('template:is([id^="device-"], #work-rows)')].map((r) => (r instanceof HTMLTemplateElement ? r.content : r))) {
     applyStrings(root, lang);
     root.querySelectorAll<HTMLElement>('[data-t]').forEach((el) => (el.textContent = lookup(s, el.dataset.t!)));
     root.querySelectorAll<HTMLElement>('[data-t-attr]').forEach((el) => {

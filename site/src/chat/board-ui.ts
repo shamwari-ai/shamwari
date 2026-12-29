@@ -1,7 +1,7 @@
 import { groupOf, movesFor, tasksForProject, type Task, type TaskGroup } from './task';
-import type { TaskData } from './tasks-ui';
+import { taskItem, type TaskData } from './tasks-ui';
 import { h } from './render';
-import { fillRows, rowOf, type Words } from './rows';
+import { copyOf, type Words } from './rows';
 
 /**
  * The board: the same tasks as the lists, side by side by where they stand. It keeps nothing of its own, so the two cannot disagree.
@@ -26,7 +26,7 @@ let wanted = '';
 let projectId = '';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const listOf = (g: TaskGroup) => $(`board-${g}`);
+const columnOf = (g: TaskGroup) => $(`board-${g}`);
 const nameOf = (g: TaskGroup, s: Words): string => ({ todo: s.taskOpen, doing: s.taskDoing, needs_you: s.tasksNeedYou, done: s.taskCompleted })[g];
 
 async function move(id: string, to: TaskGroup): Promise<void> {
@@ -34,25 +34,30 @@ async function move(id: string, to: TaskGroup): Promise<void> {
   await host.redraw();
   if (moved) host.say(words().taskMoved.replace('{where}', nameOf(to, words())));
   // The card is in another column now: stay with it.
-  document.querySelector<HTMLElement>(`#task-board [data-task="${CSS.escape(id)}"] select`)?.focus();
+  document.querySelector<HTMLElement>(`#task-board [data-task="${CSS.escape(id)}"] [data-slot="action-menu-button"]`)?.focus();
 }
 
 function card(task: Task, { projects }: TaskData, s: Words): HTMLElement {
-  const project = projectId ? '' : projects.find((p) => p.id === task.projectId)?.name;
-  const row = rowOf('task', { label: task.title, description: project, href: `#tasks/${encodeURIComponent(task.id)}` });
-  row.querySelector('[data-slot="settings-row-icon"]')?.remove();
   const to = movesFor(task);
-  const el = h('div', { class: 'page-task', 'data-task': task.id }, row);
+  const el = taskItem(task, false, { project: projectId ? '' : projects.find((p) => p.id === task.projectId)?.name });
+  el.dataset.look = 'card';
   // An executor's task is moved by what the executor reports, never by hand.
   if (!to.length) return el;
-  const menu = h('select', { 'aria-label': s.taskMove.replace('{title}', task.title) }, ...to.map((g) => h('option', { value: g }, nameOf(g, s))));
-  menu.value = groupOf(task);
-  menu.addEventListener('change', () => {
-    menu.disabled = true;
-    void move(task.id, menu.value as TaskGroup);
+  const control = copyOf('move');
+  const [button, list] = [control.querySelector('button')!, control.querySelector<HTMLElement>('[popover]')!];
+  list.id = `move-${task.id}`;
+  for (const part of [button, list]) part.setAttribute('aria-label', s.taskMove.replace('{title}', task.title));
+  control.querySelectorAll('[popovertarget]').forEach((b) => b.setAttribute('popovertarget', list.id));
+  list.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((b) => {
+    const group = b.dataset.action as TaskGroup;
+    if (group === groupOf(task) || !to.includes(group)) return b.remove();
+    b.addEventListener('click', () => {
+      button.disabled = true;
+      void move(task.id, group);
+    });
   });
-  el.append(menu);
-  row.draggable = false; // the card is dragged, not its link
+  el.append(control);
+  el.querySelector('a')!.draggable = false; // the card is dragged, not its link
   el.draggable = true;
   el.addEventListener('dragstart', (e) => e.dataTransfer?.setData(DRAGGED, task.id));
   return el;
@@ -73,9 +78,10 @@ export function drawBoard(item: string, data: TaskData): void {
   const tasks = tasksForProject(data.tasks, projectId || undefined);
   for (const g of COLUMNS) {
     const mine = tasks.filter((t) => groupOf(t) === g);
-    fillRows(`board-${g}`, (g === 'done' ? mine.slice(0, DONE_SHOWN) : mine).map((t) => card(t, data, s)), s.boardEmpty);
-    const column = listOf(g).closest<HTMLElement>('[data-slot="mzizi-settings-group"]')!;
-    column.querySelector('h2')!.replaceChildren(`${nameOf(g, s)} `, h('span', { class: 'board-count' }, String(mine.length)));
+    const column = columnOf(g);
+    const cards = (g === 'done' ? mine.slice(0, DONE_SHOWN) : mine).map((t) => card(t, data, s));
+    column.querySelector('ul')!.replaceChildren(...(cards.length ? cards : [h('p', { 'data-slot': 'task-column-empty' }, s.boardEmpty)]).map((el) => h('li', {}, el)));
+    column.querySelector('[data-slot="task-column-count"]')!.textContent = String(mine.length);
     // Nothing of a person's own ever stands there, so it is shown only when something does.
     if (g === 'needs_you') column.hidden = !mine.length;
     if (g === 'done') $('board-more').hidden = mine.length <= DONE_SHOWN;
@@ -93,7 +99,7 @@ export function bindBoard(theHost: BoardHost, theWords: () => Words): void {
     void host.redraw();
   });
   for (const g of COLUMNS.filter((x) => x !== 'needs_you')) {
-    const column = listOf(g).closest<HTMLElement>('[data-slot="mzizi-settings-group"]')!;
+    const column = columnOf(g);
     const over = (on: boolean) => column.toggleAttribute('data-over', on);
     column.addEventListener('dragover', (e) => {
       if (!e.dataTransfer?.types.includes(DRAGGED)) return;
@@ -106,7 +112,7 @@ export function bindBoard(theHost: BoardHost, theWords: () => Words): void {
       const id = e.dataTransfer?.getData(DRAGGED);
       if (!id) return;
       e.preventDefault();
-      if (!listOf(g).querySelector(`[data-task="${CSS.escape(id)}"]`)) void move(id, g);
+      if (!column.querySelector(`[data-task="${CSS.escape(id)}"]`)) void move(id, g);
     });
   }
 }
