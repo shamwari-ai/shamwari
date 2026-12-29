@@ -15,6 +15,7 @@ const usage = (requestId: string): SinkMessage => ({ database: 'platform', colle
 
 function run(bodies: SinkMessage[], answer: (docs: string[], database: string) => number | Error = () => 200) {
   const acked: string[] = [];
+  const handedBack: string[] = [];
   const stored: string[] = [];
   const fetch = vi.fn(async (_url: string, init: RequestInit) => {
     const sent = JSON.parse(String(init.body)) as { database: string; collections: Record<string, Doc[]> };
@@ -24,9 +25,13 @@ function run(bodies: SinkMessage[], answer: (docs: string[], database: string) =
     if (status === 200) stored.push(...ids);
     return new Response('PRIVATE TEXT', { status });
   });
-  const messages = bodies.map((body) => ({ body, ack: () => void acked.push(String(body.doc?.requestId)) }));
+  const messages = bodies.map((body) => ({
+    body,
+    ack: () => void acked.push(String(body.doc?.requestId)),
+    retry: () => void handedBack.push(String(body.doc?.requestId)),
+  }));
   const done = save({ messages } as unknown as MessageBatch<SinkMessage>, { SERVERS_API: { fetch } } as unknown as Env);
-  return { acked, stored, fetch, done };
+  return { acked, handedBack, stored, fetch, done };
 }
 
 let log: ReturnType<typeof vi.spyOn>;
@@ -82,29 +87,31 @@ describe('saving', () => {
     const r = run([chat('good'), chat('bad', { scope: 'personal', trainingEligible: true, trainingConsent: true })]);
     await r.done;
     expect(r.stored).toEqual(['good']);
-    expect(r.acked.sort()).toEqual(['bad', 'good']);
+    expect([r.acked, r.handedBack]).toEqual([['good'], ['bad']]);
   });
 
   it.each([400, 409, 413, 422])('finds the one record the Servers API refuses with %i', async (status) => {
     const r = run(['a', 'b', 'bad', 'c', 'd'].map((id) => chat(id)), (ids) => (ids.includes('bad') ? status : 200));
     await r.done;
     expect(r.stored.sort()).toEqual(['a', 'b', 'c', 'd']);
-    expect(r.acked).toHaveLength(5);
+    expect(r.acked.sort()).toEqual(['a', 'b', 'c', 'd']);
+    expect(r.handedBack).toEqual(['bad']);
   });
 
-  it('drops nothing when every record is refused, by the rules or by the Servers API', async () => {
-    const ours = run([chat('a', { scope: undefined }), chat('b', { scope: undefined })]);
-    await expect(ours.done).rejects.toThrow('every record');
-    expect(ours.acked).toEqual([]);
-    const theirs = run([chat('a'), usage('b')], () => 400);
-    await expect(theirs.done).rejects.toThrow('every record');
-    expect(theirs.acked).toEqual([]);
+  it('keeps every refused record, one alone or a whole kind of them, and saves the others', async () => {
+    const alone = run([usage('a')], () => 400);
+    await alone.done;
+    expect([alone.acked, alone.handedBack]).toEqual([[], ['a']]);
+    // The database's rule for one kind of record moved on.
+    const kind = run([usage('a'), usage('b'), chat('c')], (_ids, database) => (database === 'platform' ? 400 : 200));
+    await kind.done;
+    expect([kind.acked, kind.handedBack.sort()]).toEqual([['c'], ['a', 'b']]);
   });
 
   it.each([401, 403, 404, 429, 500, 503, new TypeError('down')])('leaves the batch for another try on %s', async (fault) => {
     const r = run([chat('a'), chat('b')], () => fault);
     await expect(r.done).rejects.toThrow();
-    expect(r.acked).toEqual([]);
+    expect([r.acked, r.handedBack]).toEqual([[], []]);
   });
 
   it('saves one database while the other is down', async () => {

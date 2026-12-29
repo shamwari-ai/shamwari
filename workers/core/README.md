@@ -9,6 +9,8 @@ the `shamwari-sink` queue, checks each one again from the record alone, and save
   released in one is not a bug in both. Do not share the rules between them.
 - **It can fail without anybody noticing.** Nothing waits for it. When it is down, records wait in the queue
   and chat goes on.
+- **It never drops a record.** One that is refused is parked in `shamwari-sink-dlq`, where it can be mended
+  and sent again. The log line names it.
 - **It is released alone.** A change to how records are saved does not release the chat.
 
 It has no public address, no key and no `fetch` handler, so nothing can ask it for anything.

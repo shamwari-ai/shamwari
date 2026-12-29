@@ -6,10 +6,10 @@ import type { Env, SinkMessage } from './types';
  *
  *  - A fault that may pass (a 5xx, a 429, a refused caller, no answer): throw. The queue tries whatever was
  *    not acknowledged again, then parks it in the dead-letter queue. An outage becomes a backlog.
- *  - A record that can never be saved (refused by rules.ts, or a 400, 409, 413 or 422): the rest of the
- *    batch is saved, and that record is dropped with a log line naming it.
- *  - Every record of a batch of more than one refused: that is a fault on our side, not bad records.
- *    Nothing is dropped; it throws.
+ *  - A record that is refused (by rules.ts, or with a 400, 409, 413 or 422): the rest of the batch is saved,
+ *    and that record alone is handed back, so it is parked too. Nothing is ever dropped here: the first real
+ *    records were refused because the database's rule had moved on, and could be mended only because they
+ *    had been kept (#533).
  */
 export const SAVE_TIMEOUT_MS = 15_000;
 
@@ -34,13 +34,10 @@ export async function save(batch: MessageBatch<SinkMessage>, env: Env): Promise<
   // One database being down must not keep the other's records waiting.
   const results = await Promise.allSettled([...byDatabase].map(([db, msgs]) => send(db, msgs, env, refused)));
 
-  if (refused.length === batch.messages.length && refused.length > 1) {
-    throw new Error(`every record in the batch was refused: ${refused[0]!.why}`);
-  }
   for (const { msg, why } of refused) {
     const { collection, doc } = msg.body;
     console.error(`record refused: why=${why} collection=${safe(collection)} requestId=${safe(doc?.requestId)}`);
-    msg.ack();
+    msg.retry();
   }
   const failed = results.find((r) => r.status === 'rejected');
   if (failed) throw failed.reason;
