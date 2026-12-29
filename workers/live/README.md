@@ -5,17 +5,19 @@ is nothing to install or choose. It has no public address. Only `shamwari-gatewa
 
 ```text
 shamwari-gateway (gateway/src/live.ts)  ->  shamwari-live  ->  mukoko-weather-api, mukoko-events-gateway, kweli-mcp
+                                                 (every 15 minutes)  ->  mukoko-news-gateway
 ```
 
 It is a Worker of its own so that a fault in a service, or a release of this code, cannot take chat down.
 
 ## What it answers
 
-| Service | Asked of                | Used for                                                                           |
-| ------- | ----------------------- | ---------------------------------------------------------------------------------- |
-| Weather | `mukoko-weather-api`    | present conditions and the next 7 days for a town, by name                         |
-| Events  | `mukoko-events-gateway` | up to 6 public listings for a town, by date and kind, soonest first                |
-| Places  | `kweli-mcp`             | up to 5 clinics, schools, shops and so on in a town, with how far each is verified |
+| Service | Asked of                | Used for                                                                                   |
+| ------- | ----------------------- | ------------------------------------------------------------------------------------------ |
+| Weather | `mukoko-weather-api`    | present conditions and the next 7 days for a town, by name                                 |
+| Events  | `mukoko-events-gateway` | up to 6 public listings for a town, by date and kind, soonest first                        |
+| Places  | `kweli-mcp`             | up to 5 clinics, schools, shops and so on in a town, with how far each is verified         |
+| News    | `mukoko-news-gateway`   | up to 8 recent headlines from Zimbabwe, by subject or town, from headlines collected ahead |
 
 `POST /v1/live` takes `{ "question": "...", "previous": "..." }` and answers:
 
@@ -47,13 +49,20 @@ fact to give: ask which town, say the place is not known, or say the weather can
 - **Each service has its own time limit**, and they run side by side. A slow one costs its own fact only.
 - Logs hold a service's name and the kind of fault, never a question or a place.
 - A question about "my area" counts as personal, so it is not sent here and gets no live weather.
-- The Shona and Ndebele words in `src/weather.ts`, `src/events.ts`, `src/kweli.ts` and `src/topic.ts` still need a native speaker's check.
+- The Shona and Ndebele words in `src/weather.ts`, `src/events.ts`, `src/kweli.ts`,
+  `src/news.ts` and `src/topic.ts` still need a native speaker's check.
 - With no town named, events are looked up in Harare, Bulawayo and Victoria Falls only.
 - Event hosts write their own listings, so only the name, venue, town, date and host are read, never the description.
 - Kweli's search is good for Harare and Bulawayo and thin elsewhere (checked 2026-12-29), and nearly every place in it is
   still unverified, so each answer says so.
 - Kweli allows 60 open searches a minute per address, and calls over a binding all count as one address. Past that, the
   answer says Kweli can't be checked.
+- News is collected every 15 minutes into the `HEADLINES` store, because its search takes 3 seconds or more. Stories
+  stay 4 days. If no collection has worked for 6 hours, the answer says news can't be checked.
+- Only a headline, its publisher, date and link reach an answer, never the article, which may be behind the
+  publisher's paywall. A few publishers filed under Zimbabwe carry world news or adverts and are left out
+  (`NOT_ZIMBABWEAN` in `src/news.ts`).
+- The store holds public news only. Nothing about a person or a question is written to it.
 
 ## Release order
 
