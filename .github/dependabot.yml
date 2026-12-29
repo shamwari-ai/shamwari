@@ -17,7 +17,6 @@ updates:
       - /workers/chats
       - /workers/core
       - /workers/live
-      - /workers/plugins-external
       - /workers/projects
     target-branch: main
     schedule:

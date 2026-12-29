@@ -1,7 +1,7 @@
 /**
  * `/v1/mcp`: the gateway's side of plugins (shamwari-ai/shamwari#436).
  *
- * The plugins themselves are in a Worker of their own (`workers/plugins`, `shamwari-plugins`): the list of servers
+ * The plugins themselves are in a Worker of their own (`shamwari-plugins`, in shamwari-ai/plugins): the list of servers
  * and tools, the rate limit, and every call to a server. The gateway keeps three jobs, and they come before the
  * call: who the caller is, the size of what they sent, and the check that tool arguments do not hold the person's
  * own information (AGENTS.md rule 1). When the plugins Worker is down, `/v1/mcp` says so and nothing else stops.
@@ -30,7 +30,7 @@ export interface PluginResult {
   retryAfter?: number;
 }
 
-/** The typed calls of `workers/plugins/src/index.ts`. */
+/** The typed calls of `shamwari-plugins`, agreed in test/contract/plugins.json. */
 export interface PluginsService {
   list(caller: PluginCaller): Promise<PluginResult>;
   call(caller: PluginCaller, envelope: unknown): Promise<PluginResult>;

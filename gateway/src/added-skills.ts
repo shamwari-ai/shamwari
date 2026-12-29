@@ -5,7 +5,8 @@ import { SKILLS_MAX } from './skills';
 import type { AuthContext, Env } from './types';
 
 /**
- * Skills from plugins a person added from GitHub (shamwari-ai/shamwari#493), read by `workers/plugins-external`.
+ * Skills from plugins a person added from GitHub (shamwari-ai/shamwari#493), read by `shamwari-plugins-external`
+ * (in shamwari-ai/plugins).
  *
  * A browser never sends the text, only where it is: the repository, the commit the person looked at, the plugin's folder and the
  * skill's name. The Worker gives the text it kept of that commit, so it is known to be public text, and it is not run through the
@@ -35,7 +36,7 @@ export interface AddedSkills {
 export const ADDED_SKILLS_TIMEOUT_MS = 1_500;
 /** Reading a repository for the first time, with someone waiting on a page. */
 export const READ_PLUGIN_TIMEOUT_MS = 15_000;
-/** Kept equal to SKILL_MAX in workers/plugins-external/src/plugin.ts. */
+/** Kept equal to SKILL_MAX in shamwari-ai/plugins (test/contract/plugins.json). */
 export const ADDED_SKILL_MAX = 14_000;
 const MAX_BODY = 1_024;
 

@@ -7,7 +7,7 @@ import type { Env, Message } from './types';
 /**
  * The skills that come with a built-in plugin (Mzizi's today), added to a question that fits one.
  *
- * Nobody turns them on. The plugins Worker (`workers/plugins/src/skills.ts`) holds the text, copied at a pinned
+ * Nobody turns them on. The plugins Worker (shamwari-ai/plugins) holds the text, copied at a pinned
  * version, and decides which skill fits; this carries the last question there, and the one before it, and brings
  * back at most one skill. Nothing about the person goes with it.
  *

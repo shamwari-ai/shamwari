@@ -655,7 +655,7 @@ describe('skills: a platform-scope skill goes beside the constant prompt', () =>
     expect(a.wire.completions[0]!.system).not.toContain('SKILLS');
   });
 
-  // A built-in plugin's skill (plugin-skills.ts, workers/plugins): chosen for the question by the plugins Worker.
+  // A built-in plugin's skill (plugin-skills.ts, shamwari-ai/plugins): chosen for the question by the plugins Worker.
   const MZIZI = { plugin: 'mzizi', name: 'mzizi-design', label: 'Mzizi design', description: 'Use for Mzizi design.', instructions: 'Body text is 17px.' };
   const withPlugins = (env: Env) => {
     const asks: unknown[] = [];

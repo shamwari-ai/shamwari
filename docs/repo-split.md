@@ -21,7 +21,7 @@ One at a time, each when its daily changes have settled.
 | Order | Repository                | Holds                                               | Starts when                                                           |
 | ----- | ------------------------- | --------------------------------------------------- | --------------------------------------------------------------------- |
 | 1     | `shamwari-ai/marketplace` | The checked list of plugins, skills and MCP servers | Now. It is to be public, because people propose additions to it.      |
-| 2     | `shamwari-ai/plugins`     | `workers/plugins`, `workers/plugins-external`       | The marketplace's first version is live and no plugin change is open. |
+| 2     | `shamwari-ai/plugins`     | `workers/plugins`, `workers/plugins-external`       | Done 2026-12-29.                                                      |
 | 3     | `shamwari-ai/projects`    | `workers/projects`                                  | Private GitHub repositories work as project context.                  |
 | 4     | `shamwari-ai/artifacts`   | The artifacts Worker                                | Its first server job is built. It starts there, with nothing to move. |
 | 5     | `shamwari-ai/tasks`       | The tasks Worker, with the board                    | Its first server job is built. It starts there, with nothing to move. |
@@ -46,10 +46,11 @@ Nothing more moves into them.
    may cross, never an import. Put them in a small contract with a test, and run
    that test in both repositories. Without it, each side's tests pass while the
    two disagree.
-2. **Copy the folder with its history**, using `git subtree split`, and set up
+2. **Copy the folder with its history**, using `git filter-repo` on a separate clone, and set up
    the same checks in the new repository.
 3. **Point the Worker's build at the new repository.** The Worker keeps its
-   name, so the gateway's binding does not change. Release once from there and
+   name, so the gateway's binding does not change. A build trigger cannot be
+   pointed at another repository: make a new one and remove the old one. Release once from there and
    check it.
 4. **Delete the old folder, its CI job and its Dependabot entry in the same
    week.** Two copies that can both be edited will drift apart.
