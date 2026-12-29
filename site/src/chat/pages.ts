@@ -91,8 +91,6 @@ async function fill(): Promise<void> {
   }
   box.querySelectorAll<HTMLElement>('[data-page]').forEach((p) => (p.hidden = true));
   box.querySelectorAll('h1, [data-slot="profile-section"] > h2').forEach((el) => el.setAttribute('tabindex', '-1'));
-  // The section on the page takes its name from this heading.
-  parts.forEach((part) => part.querySelector('[data-slot="page-header-title"]')?.setAttribute('id', `${part.dataset.into}-heading`));
   parts.forEach((part) => (part.dataset.into === 'panel' ? side() : panel(part.dataset.into as PageSection)).replaceChildren(...part.childNodes));
   document.body.append(...box.querySelectorAll('template'));
   bind();

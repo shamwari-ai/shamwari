@@ -31,6 +31,8 @@ test('a task is moved from its card, the lists agree, and focus stays with it', 
   const menu = menuOf(page, 'Buy seed');
   await menu.click();
   const choices = page.getByRole('group', { name: 'Move Buy seed' });
+  await expect(choices.locator('[data-slot="action-menu-title"]'), 'on a phone the sheet says what it moves').toHaveText('Move Buy seed');
+  await expect(choices.locator('[data-slot="action-menu-title"]')).toBeVisible();
   await expect(choices.getByRole('button', { name: 'To do' })).toHaveAttribute('aria-pressed', 'true');
   const { violations: open } = await new AxeBuilder({ page }).include('#tasks-page').analyze();
   expect(open).toEqual([]);
