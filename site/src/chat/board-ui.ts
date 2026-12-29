@@ -77,7 +77,7 @@ export function drawBoard(item: string, data: TaskData): void {
     const mine = tasks.filter((t) => groupOf(t) === g);
     fillRows(`board-${g}`, (g === 'done' ? mine.slice(0, DONE_SHOWN) : mine).map((t) => card(t, data, s)), s.boardEmpty);
     const column = listOf(g).closest<HTMLElement>('[data-slot="mzizi-settings-group"]')!;
-    column.querySelector('h2')!.textContent = `${nameOf(g, s)} (${mine.length})`;
+    column.querySelector('h2')!.replaceChildren(`${nameOf(g, s)} `, h('span', { class: 'board-count' }, String(mine.length)));
     // Nothing of a person's own ever stands there, so it is shown only when something does.
     if (g === 'needs_you') column.hidden = !mine.length;
     if (g === 'done') $('board-more').hidden = mine.length <= DONE_SHOWN;

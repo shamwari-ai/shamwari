@@ -23,9 +23,8 @@
 .page-tick { display: flex; align-items: center; }
 .page-tick > label { display: flex; align-items: center; justify-content: center; flex: none; min-inline-size: var(--ctl); min-block-size: var(--ctl); margin-inline-start: var(--gap-floor); cursor: pointer; }
 .page-tick > a { flex: 1; min-inline-size: 0; }
-/* The board: as many columns side by side as fit, one under another on a phone. */
-.page-board { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); align-items: start; gap: var(--fs-h4) var(--inset-floor); }
-.page-board [data-over] { border-radius: var(--box); outline: var(--focus-ring); }
+/* On the board: the column a card is dragged over, and a card with the menu that moves it. */
+.board [data-over] { border-radius: var(--box); outline: var(--focus-ring); }
 .page-task > select { display: block; inline-size: calc(100% - 2 * var(--inset-floor)); margin: 0 var(--inset-floor) var(--inset-floor); }
 .page-task[draggable='true'] { cursor: grab; }
 .page-more { display: block; padding: var(--inset-floor); }

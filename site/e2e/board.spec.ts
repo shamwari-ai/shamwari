@@ -20,7 +20,7 @@ test('a task is moved from its card, the lists agree, and focus stays with it', 
   await addTask(page, 'Buy seed');
   await addTask(page, 'Fix the pump');
   await page.getByRole('navigation', { name: 'Tasks' }).getByRole('link', { name: 'Board' }).click();
-  await expect(page.getByRole('heading', { name: 'To do (2)' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'To do 2' })).toBeVisible();
   await expect(column(page, 'doing')).toContainText('Nothing here.');
   await expect(page.locator('#board-needs_you'), 'nothing of a person\'s own stands there').toBeHidden();
   const menu = page.getByRole('combobox', { name: 'Move Buy seed' });
@@ -89,9 +89,9 @@ test('with a mouse a card can be dragged, and long finished work leads to its ow
     db.close();
   });
   await go(page, '#tasks/board/all');
-  await expect(page.getByRole('heading', { name: 'Done (11)' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Done 11' })).toBeVisible();
   await expect(column(page, 'done').locator('.page-task')).toHaveCount(10);
-  const tops = await page.locator('.page-board section:visible').evaluateAll((all) => all.map((el) => el.getBoundingClientRect().top));
+  const tops = await page.locator('.board section:visible').evaluateAll((all) => all.map((el) => el.getBoundingClientRect().top));
   expect(new Set(tops).size, 'the three columns stand side by side').toBe(1);
   expect(tops).toHaveLength(3);
   await page.locator('.page-task', { hasText: 'Buy seed' }).dragTo(column(page, 'doing'));
