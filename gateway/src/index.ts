@@ -1,3 +1,4 @@
+import { usedSources } from './used-sources';
 import { STORE_SCHEMA_VERSION } from './types';
 import type { Env, Message, SinkMessage, AuthContext, GroundChunk } from './types';
 import { authenticate, personSessionToken } from './auth';
@@ -1084,7 +1085,7 @@ const worker = {
             latency_ms: latencyMs,
             // How much of this chat the device should send next time, in characters. Zero: the last few messages.
             ...(remembers === null ? {} : { memory_chars: remembers ? deviceChars(chosen?.contextTokens) : 0 }),
-            citations: citationsOf(g.chunks),
+            citations: citationsOf(usedSources(served.text, g.chunks)),
             ...unread(g),
           },
         };
