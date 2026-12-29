@@ -24,6 +24,9 @@
 .page-tick > label { display: flex; align-items: center; justify-content: center; flex: none; min-inline-size: var(--ctl); min-block-size: var(--ctl); margin-inline-start: var(--gap-floor); cursor: pointer; }
 .page-tick > a { flex: 1; min-inline-size: 0; }
 .page-empty { padding: var(--inset-floor); color: var(--quiet); }
+/* A part that could not be opened, in its own card or in place of its own page. The rest of the page stays. */
+.part-failed { padding: var(--inset-floor); color: var(--quiet); }
+[data-page]:has(> .part-failed) > :not(.part-failed) { display: none; }
 #search-status { padding-inline: var(--inset-floor); }
 #search-status:empty { display: none; }
 .page-text { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -86,3 +89,6 @@
   html[data-beside] [data-slot='app-main'] { margin-inline-end: var(--beside); }
   #side-panel[open]:not(:modal) { position: fixed; inset: 0 0 0 auto; block-size: 100dvh; inline-size: var(--beside); max-inline-size: none; max-block-size: none; margin: 0; border-width: 0 0 0 1px; border-radius: 0; }
 }
+
+/* The words a search was for, marked in the chat it opened (search.ts). */
+::highlight(found) { background-color: var(--primary); color: var(--primary-foreground); }

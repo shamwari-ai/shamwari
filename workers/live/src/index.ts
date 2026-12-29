@@ -1,8 +1,10 @@
 import type { Env, LiveAnswer, LiveQuestion, LiveService } from './types';
+import { events } from './events';
+import { kweli } from './kweli';
 import { weather } from './weather';
 
 /** Each one is asked only when the question is for it. Add the next service here. */
-export const SERVICES: readonly LiveService[] = [weather];
+export const SERVICES: readonly LiveService[] = [weather, events, kweli];
 
 /** The gateway caps a question well above this; past it a question is not one of ours. */
 const MAX_BODY = 16_384;

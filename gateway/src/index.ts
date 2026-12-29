@@ -414,6 +414,9 @@ async function groundContext(req: Request, env: Env, ctx: ExecutionContext): Pro
   });
 }
 
+/** The part of an answer that says which chosen repositories it was written without. */
+type Unread = (g: GroundResult) => { repositories?: { unread: RepositoryContext['unread'] } };
+
 /**
  * The extractive rung: the cited passage from Ground, with no generation.
  *
@@ -428,9 +431,6 @@ async function groundContext(req: Request, env: Env, ctx: ExecutionContext): Pro
  * Storing it as a conversation would put text of unknown training status in
  * the corpus that rule 2 protects, so it is metered and nothing more.
  */
-/** The part of an answer that says which chosen repositories it was written without. */
-type Unread = (g: GroundResult) => { repositories?: { unread: RepositoryContext['unread'] } };
-
 function extractiveResponse(
   ctx: ExecutionContext,
   env: Env,
@@ -523,6 +523,8 @@ const worker = {
         service: 'shamwari-gateway',
         version: '1.0.0',
         mind: env.MIND_AVAILABLE === 'true',
+        // The commit this was built from (gateway/package.json, deploy). Null when it was deployed another way.
+        commit: env.CF_VERSION_METADATA?.tag || null,
       });
     }
     // Whether the service that holds people's data answers too (src/ready.ts). Public, like /health: yes or no, nothing else.

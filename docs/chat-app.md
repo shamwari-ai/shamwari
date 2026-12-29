@@ -122,11 +122,17 @@ Where the chat departs from the library, and why:
   its words (`page-strings.ts`) when a page is first opened, or once the chat is idle; the service worker keeps it for
   offline use. None of it is in the first load, and `check.mjs` gives it a budget of its own (14 KB gzipped). If it cannot
   be loaded the page says so and offers Try again. A row is added only when Shamwari can really do the thing: there are no
-  alerts, interests or places here because nothing is behind them yet. `src/chat/work.ts` fills the lists by copying Mzizi's
-  own row, never by drawing one, and `e2e/sidenav.spec.ts` compares every page's title and cards with those of Settings.
+  alerts, interests or places here because nothing is behind them yet. Each list is filled by copying Mzizi's own
+  row (`src/chat/rows.ts`), never by drawing one, and `e2e/sidenav.spec.ts` compares every page's title and cards with those of Settings.
 - **An update is seen, and applied, from any page.** The card "A new Shamwari is ready" stands outside the chat's dock, because
   every other page hides the dock. "Check for updates" in Settings is a request, so the new version then applies by itself; a
   draft holds it back and is named as the reason, and a download that fails says so (`main.ts`, `update-reload.ts`).
+- **A part that fails says so where it stands.** Projects, tasks, artifacts and plugins are modules: each has a file of its own
+  (`projects-ui.ts`, `tasks-ui.ts`, `artifacts-ui.ts`, `plugins-ui.ts`), is read on its own (`readEach`), and `work.ts` opens
+  the one asked for. When one cannot be read, every card that shows its things (`data-of` in the markup), on any page or in the
+  panel, says so and offers Try again; a page about one of them, or a form, says it in place of itself. The other cards, the
+  chat and the message box are untouched, and a drawing that fails later leaves what is on the screen. A count that could not be
+  read is an ellipsis, never a zero. `e2e/modules.spec.ts` breaks each in turn.
 - **The brand colour in the dark.** `--primary` fills buttons. Words, icons and the mark take `--brand-ink`, which is the same
   blue in light and halfway to Mzizi's light sodalite in dark. `e2e/brand.spec.ts` measures both.
 - **The panel beside the chat.** The last button of the top bar opens it once something has been said (`src/chat/panel.ts`,
@@ -359,7 +365,7 @@ behaviour; the geometry tests moved with it. Screenshots (light and dark; 390, 1
   chat, Search chats, then the sections (Chat, Projects, Factory, Artifacts, Plugins); the history under muted, collapsible labels
   (Pinned, Recents) and, inside Recents, Today / Yesterday / Previous 7 days / Older; one line per chat, the title cut with an
   ellipsis and the time muted at the right (the hour today, the weekday this week, else the day and month); the open chat has a
-  soft fill. Search opens a page of its own (since 2026-12-29). The account row is pinned at the bottom and opens
+  soft fill. Search opens a page of its own (since 2026-12-29); a chat found there opens at the message that has the words, with them marked. The account row is pinned at the bottom and opens
   the Settings page. There is no version line, Install
   pill or big button in the drawer itself.
 - **Page:** one centred column (46rem). The top bar is thin and shows the chat's title (it is the page's `h1`; with no messages it
