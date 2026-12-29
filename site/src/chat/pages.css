@@ -37,7 +37,7 @@
   padding: var(--gap-floor) var(--inset-floor);
 }
 .page-head > div { flex: 1 1 12rem; min-width: 0; }
-.page-head h1 { font-family: var(--serif); font-size: var(--page-title); font-weight: 700; line-height: 1.25; }
+.page-head :is(h1, h2) { font-family: var(--serif); font-size: var(--page-title); font-weight: 700; line-height: 1.25; }
 .page-head p { margin-block-start: var(--gap-floor); color: var(--quiet); }
 /* Inside one project, task or skill, that thing's own name is the heading a person sees. */
 [data-inside] .page-head { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -57,4 +57,32 @@
 [data-panel] h1:focus { outline: none; }
 /* Mzizi's profile parts draw icons at 17 and 21px; here they take the app's one icon scale (chat.css). The photo's stand-in fills
    its circle, so it is left alone. */
-main > [data-panel] svg[data-slot='icon']:not([data-slot='profile-photo'] > svg) { inline-size: var(--icon); block-size: var(--icon); }
+:is(main > [data-panel], #side-panel) svg[data-slot='icon']:not([data-slot='profile-photo'] > svg) { inline-size: var(--icon); block-size: var(--icon); }
+
+/* A board: groups side by side where there is room for them, one under the other where there is not. Each column is an ordinary
+   settings group, with how many it holds after its name. */
+.board { display: grid; gap: var(--inset-floor); align-items: start; }
+.board-count { margin-inline-start: var(--gap-floor); color: var(--quiet); font-weight: 400; }
+@media (min-width: 64rem) {
+  .board { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  main#main > [data-panel]:not([hidden]):has([data-page]:not([hidden]) .board) { max-inline-size: none; }
+  [data-slot='mzizi-profile-page-layout']:has([data-page]:not([hidden]) .board) :is([data-slot='profile-section'], [data-slot='profile-tab-list'], .page-head) { max-inline-size: none; }
+}
+
+/* The panel beside the chat: a column of its own on a wide screen, a sheet from the bottom on a smaller one. */
+#side-panel { padding: 0; }
+#side-panel h2:focus { outline: none; }
+.panel-head { flex-wrap: nowrap; }
+.panel-head > h2 { flex: 1; }
+#artifact-edit, #artifact-version { inline-size: 100%; }
+#side-panel:modal { inset: auto 0 0; margin: 0 auto; inline-size: min(40rem, 100vw); max-inline-size: none; block-size: 85dvh; max-block-size: none; border-end-start-radius: 0; border-end-end-radius: 0; }
+#side-panel:modal #panel-widen { display: none; }
+#side-panel :is([data-slot='profile-tab-panel'], [data-slot='profile-tab-list']) { padding-inline: var(--inset-floor); }
+/* Opened from another page: only the saved answer, with no way to the lists of a chat that is not on the screen. */
+#side-panel[data-alone] [data-slot='profile-section-back'] { display: none; }
+@media (min-width: 64rem) {
+  html[data-beside] { --beside: min(28rem, 38vw); }
+  html[data-beside='wide'] { --beside: min(48rem, 54vw); }
+  html[data-beside] [data-slot='app-main'] { margin-inline-end: var(--beside); }
+  #side-panel[open]:not(:modal) { position: fixed; inset: 0 0 0 auto; block-size: 100dvh; inline-size: var(--beside); max-inline-size: none; max-block-size: none; margin: 0; border-width: 0 0 0 1px; border-radius: 0; }
+}
