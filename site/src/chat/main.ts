@@ -46,6 +46,10 @@ if ('serviceWorker' in navigator) {
   waitLine.hidden = true;
   let offeredVersion: string | undefined;
   let reloadRequested = false;
+  // An installed app finds out about a release as it opens. Until the first touch or key there is nothing to interrupt.
+  const OPENING_MS = 15_000;
+  let untouched = true;
+  for (const event of ['pointerdown', 'keydown', 'input']) addEventListener(event, () => void (untouched = false), { once: true, capture: true });
   const offer = () => {
     updatePending = true;
     hideInstallCard(); // one card at a time, and the update matters more
@@ -84,6 +88,7 @@ if ('serviceWorker' in navigator) {
       // The new release is in charge. In view: say so and wait for "Update now". In the background: it applies by
       // itself once nothing is being sent or written, so the person comes back to the new version.
       onReady: offer,
+      opening: () => untouched && performance.now() < OPENING_MS,
       visible: () => document.visibilityState === 'visible',
       onHidden: (fn) => {
         const hidden = () => {
@@ -124,7 +129,7 @@ if ('serviceWorker' in navigator) {
       if (worker === navigator.serviceWorker.controller && pageBuild && fingerprint(pageBuild) !== fingerprint(running)) {
         offeredVersion = running;
         if (!updatePending) handleTakeover();
-        if (!updatePending) offer(); // first claim of a stale document
+        if (!updatePending && !reloadRequested) offer(); // first claim of a stale document
         if (note.dataset.state === 'open') offer();
       }
     };

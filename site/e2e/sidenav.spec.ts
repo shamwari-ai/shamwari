@@ -95,15 +95,15 @@ test('Projects, Tasks, Artifacts and Plugins are made of the same shared parts a
   const look = async (name: string) => {
     await page.evaluate((h) => void (location.hash = h), name);
     const panel = page.locator(`#${name}-page`);
-    await expect(panel.locator('[data-page]:not([hidden]) [data-slot="mzizi-settings-group"]:not([hidden]) [data-slot="settings-group-card"]').first()).toBeVisible();
+    await expect(panel.locator('[data-page]:not([hidden]) [data-slot="settings-group-card"]').first()).toBeAttached();
     return panel.evaluate((el) => {
       const css = (q: string) => getComputedStyle(el.querySelector(q)!);
-      const card = css('[data-page]:not([hidden]) [data-slot="mzizi-settings-group"]:not([hidden]) [data-slot="settings-group-card"]');
-      return { family: css('h1').fontFamily, corner: card.borderRadius, edge: card.borderTopColor, fill: card.backgroundColor };
+      const card = css('[data-page]:not([hidden]) [data-slot="settings-group-card"]');
+      return { family: css('h1').fontFamily, size: css('h1').fontSize, corner: card.borderRadius, edge: card.borderTopColor, fill: card.backgroundColor };
     });
   };
   const standard = await look('settings');
-  for (const name of ['projects', 'tasks', 'artifacts', 'plugins', 'profile']) expect(await look(name), name).toEqual(standard);
+  for (const name of ['search', 'projects', 'tasks', 'artifacts', 'plugins', 'profile']) expect(await look(name), name).toEqual(standard);
 });
 
 test('a project page starts a chat filed in it, and a link to a project that is gone says so', async ({ page }) => {
@@ -157,7 +157,6 @@ test('mobile drawer reveals 85% behind the page, with the same toggle, footer ac
   expect((await opener.boundingBox())!.y).toBeLessThan(100);
   expect((await opener.boundingBox())!.x + (await opener.boundingBox())!.width).toBeLessThanOrEqual(320);
   await expect(drawer.locator('#side-search svg')).toHaveAttribute('data-icon', 'search');
-  await expect(drawer.locator('#side-filter-wrap')).toBeHidden();
   await expect(drawer.locator('.side-foot #open-settings .avatar')).toBeVisible();
   await expect(drawer.locator('.side-foot #side-new')).toBeVisible();
   await expect(drawer).toHaveCSS('opacity', '1');

@@ -38,6 +38,23 @@ describe('forced update: the page reloads once when a new worker takes over', ()
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
+  it('an app that is only just opening moves to the new release at once, without asking', () => {
+    const onReady = vi.fn();
+    const { reload, handler } = make({ onReady, visible: () => true, onHidden: vi.fn(), opening: () => true });
+    handler();
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(onReady).not.toHaveBeenCalled();
+  });
+
+  it('LOOP GUARD: it asks instead when it has only just reloaded for a release', () => {
+    const onReady = vi.fn();
+    const storage = store({ [RELOAD_KEY]: String(1_000_000 - 1000) });
+    const { reload, handler } = make({ storage, onReady, visible: () => true, onHidden: vi.fn(), opening: () => true });
+    handler();
+    expect(reload).not.toHaveBeenCalled();
+    expect(onReady).toHaveBeenCalledTimes(1);
+  });
+
   it('reloads once per page even if controllerchange fires again', () => {
     const { reload, handler } = make();
     handler();
