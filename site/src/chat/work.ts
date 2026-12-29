@@ -16,7 +16,7 @@ export interface WorkHost extends SkillsHost, Omit<TasksHost & ProjectsHost & Ar
   store: Pick<Store, 'skills' | 'putSkill' | 'removeSkill'> & TasksHost['store'] & ProjectsHost['store'] & ArtifactsHost['store'];
   /** Every chat with something in it, the open one included. */
   chats(): Promise<Thread[]>;
-  openChat(id: string): void;
+  openChat(id: string): Promise<void>;
 }
 export const WORK = ['search', 'projects', 'tasks', 'artifacts', 'plugins'] as const;
 export type WorkSection = (typeof WORK)[number];
@@ -29,7 +29,7 @@ let now: { section: WorkSection; item: string } | null = null;
 /** The modules whose controls could not be set up: their pages say so, the others work. */
 const broken = new Set<WorkSection>();
 
-export const chatRow = (t: Thread, about = host.whenOf(t.updatedAt)) => rowOf('chat', { label: t.title || '…', description: about, href: '#chat', open: () => host.openChat(t.id) });
+export const chatRow = (t: Thread, about = host.whenOf(t.updatedAt), open = () => void host.openChat(t.id)) => rowOf('chat', { label: t.title || '…', description: about, href: '#chat', open });
 
 let latest: Promise<void> = Promise.resolve();
 /** Draw what is open. It is done when the newest drawing is: one that a newer one overtook has drawn nothing. */
