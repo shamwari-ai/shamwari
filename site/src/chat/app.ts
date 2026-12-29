@@ -1523,6 +1523,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     showSection('chat');
     rememberUser(null);
     await store.switchTo(null);
+    forgetProfile(); // again: a page may have been drawn once more from the store that was just left
     live.clear();
     void renderHistory();
   }

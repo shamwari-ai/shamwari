@@ -45,7 +45,8 @@ describe('the gate: no session, no app', () => {
     const { d } = deps({ status: 'valid', accessToken: 'a', sid: 's' });
     const asked: string[] = [];
     const res = await gate(req('/chat/github/?code=c&state=s', 'S'), { ...d, asset: async (r) => (asked.push(r.url), new Response('APP-CONTENT')) });
-    expect([res.status, res.headers.get('Cache-Control')]).toEqual([200, 'private, no-cache']);
+    // Its address holds GitHub's one-time code: no copy is kept, not even by the browser.
+    expect([res.status, res.headers.get('Cache-Control')]).toEqual([200, 'no-store']);
     expect(asked).toEqual([`${HOST}/chat/`]);
   });
 

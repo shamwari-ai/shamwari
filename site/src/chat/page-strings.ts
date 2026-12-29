@@ -176,7 +176,7 @@ const en = {
   githubHelp: 'To use a private repository, link your GitHub account. You choose what Shamwari may see, and it can only read.',
   githubLink: 'Link GitHub',
   githubLinkedAs: 'Linked to GitHub as {login}.',
-  githubNotice: 'When you ask a question here, parts of the private repositories you add go to Shamwari\'s Cloud AI to write the answer. They are never used for training.',
+  githubNotice: 'When you ask a question here, parts of the private repositories you add go to Shamwari\'s Cloud AI, which runs on other companies\' computers, to write the answer. They are never used for training.',
   githubChoose: 'Choose a private repository',
   githubPrivate: 'Private repository',
   githubAdd: 'Add private repository',

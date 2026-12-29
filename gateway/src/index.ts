@@ -703,7 +703,7 @@ const worker = {
             language,
             personSessionToken(req, auth),
             body.mode === 'extractive',
-            repositories.length ? (question) => repositoryContext(env, auth, repositories, question) : undefined,
+            repositories.length ? (question, checked) => repositoryContext(env, auth, repositories, question, checked) : undefined,
           );
       // Never silent about a repository that was not read: the answer is then without it.
       const unread: Unread = ({ repositories: read }) =>
@@ -784,6 +784,8 @@ const worker = {
           };
         }
       }
+      // A repository's text may be private, so AI Gateway is told to keep nothing of the answer.
+      if (repositories.length) inferOpts = { ...inferOpts, skipCache: true };
       // A summary is not an answer on a small screen, so the reach's length limit is not for it.
       const maxOutput = summarise ? undefined : limits?.max_output_tokens;
       const inferMeta = {
@@ -976,7 +978,8 @@ const worker = {
         // answer text is stored and nothing from it can become training material.
         // What remains is the usage event, which already carries the request id,
         // scope, model, token counts, path and time, and never any text.
-        if (isPwa(req) || isFactory(req) || summarise) {
+        // Nor is an answer kept that was written with a repository chosen, whoever asked: it may quote a private one.
+        if (isPwa(req) || isFactory(req) || summarise || repositories.length) {
           for (let i = sink.length - 1; i >= 0; i--) if (sink[i]?.collection === 'conversations') sink.splice(i, 1);
         }
 

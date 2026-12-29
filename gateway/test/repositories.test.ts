@@ -50,6 +50,8 @@ describe('through the gateway', () => {
   let module: () => Response | Promise<Response>;
   let model: () => Response;
   let prompt: string;
+  let skipped: string | null;
+  let coreDown: boolean;
   let taken: number;
   let core: Record<string, unknown>;
 
@@ -92,6 +94,8 @@ describe('through the gateway', () => {
     taken = 0;
     core = {};
     prompt = '';
+    skipped = null;
+    coreDown = false;
     module = () => Response.json({ passages: [PASSAGE], unread: [] });
     model = () => Response.json({ choices: [{ message: { content: 'An answer.' }, finish_reason: 'stop' }], usage: { prompt_tokens: 1, completion_tokens: 1 } });
     vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -100,9 +104,11 @@ describe('through the gateway', () => {
       const u = String(input instanceof Request ? input.url : input);
       if (u === 'https://jwks.example/keys') return Response.json({ keys: [jwk] });
       if (new URL(u).hostname === 'gateway.ai.cloudflare.com') {
+        skipped = new Headers(init?.headers).get('cf-aig-skip-cache');
         prompt = (JSON.parse(String(init?.body)) as { messages: { content: string }[] }).messages[0]!.content;
         return model();
       }
+      if (u.includes('/ground/search') && coreDown) return new Response('down', { status: 503 });
       if (u.includes('/ground/search')) return Response.json({ chunks: [], hit: false, scope: 'platform', ...core });
       return Response.json({ total_tokens: 0 });
     });
@@ -140,6 +146,19 @@ describe('through the gateway', () => {
     expect(asked[0]!.body).toEqual({ repositories: [CHOSEN], question: 'When does the seeds project say to plant?' });
     expect([...asked[0]!.headers.keys()]).toEqual(['content-type']);
     expect(JSON.stringify(asked)).not.toContain('person_a');
+    expect(skipped, 'AI Gateway keeps no copy of the answer').toBe('true');
+    expect(prompt).toContain(`> Link: ${PASSAGE.url}`);
+    expect(prompt).not.toMatch(/^Link: /m);
+  });
+
+  it('stores no conversation, whichever app asked, and leaves an ordinary chat cacheable', async () => {
+    const stored: { collection: string }[] = [];
+    const SINK = { send: async (m: { collection: string }) => void stored.push(m), sendBatch: async (ms: { body: { collection: string } }[]) => void stored.push(...ms.map((m) => m.body)) };
+    await chat({}, makeEnv({ SINK }));
+    expect(stored.filter((m) => m.collection === 'conversations')).toEqual([]);
+    await chat({ repositories: undefined }, makeEnv({ SINK }));
+    expect(stored.filter((m) => m.collection === 'conversations')).toHaveLength(1);
+    expect(skipped).toBeNull();
   });
 
   it('keeps text that poses as our instructions inside the quoting', async () => {
@@ -250,6 +269,17 @@ describe('through the gateway', () => {
       expect(asked.map((a) => a.body.person)).toEqual(['person_a']);
       expect(asked[0]!.body.repositories).toEqual([OWN]);
       expect(((await res.json()) as Answer).shamwari.repositories).toEqual({ unread: [] });
+    });
+
+    it('is left alone when Core could not be asked what the question is about, and a public one is still read', async () => {
+      coreDown = true;
+      const wells = { repository: 'bundu/wells', repository_id: 8 };
+      const res = (await (await chat({ repositories: [OWN, wells] })).json()) as Answer;
+      expect(asked.map((a) => a.body.repositories)).toEqual([[wells]]);
+      expect(asked[0]!.body.person).toBeUndefined();
+      expect(res.shamwari.repositories).toEqual({ unread: [{ repository: 'bundu/seeds', why: 'unavailable' }] });
+      await chat({ repositories: [OWN] });
+      expect(asked).toHaveLength(1);
     });
 
     it('says when the account has to be linked again', async () => {

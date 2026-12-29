@@ -131,9 +131,10 @@ export async function gate(req: Request, deps: GateDeps): Promise<Response> {
   const out = new Response(res.body, res);
   // Never kept by a shared cache. The page is revalidated every time; a build-output file has a content hash in
   // its name, so the browser may keep it for good (the policy _headers sets for /chat/_astro/, minus `public`).
+  // The address GitHub sends people back to holds a one-time code, so nothing keeps that page at all.
   out.headers.set(
     'Cache-Control',
-    HASHED.test(url.pathname) ? 'private, max-age=31536000, immutable' : 'private, no-cache',
+    url.pathname === GITHUB_RETURN ? 'no-store' : HASHED.test(url.pathname) ? 'private, max-age=31536000, immutable' : 'private, no-cache',
   );
   out.headers.append('Vary', 'Cookie');
   return out;

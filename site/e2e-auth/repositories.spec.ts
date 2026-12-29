@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { ask, makeProject } from '../e2e/helpers';
+import { ask, makeProject, openAccount } from '../e2e/helpers';
 
 // A project's GitHub repositories: chosen on its page, sent with the questions asked in its chats, and nowhere else
 // (src/chat/repositories-ui.ts). The gateway's side is gateway/src/repositories.ts; here it is a stand-in.
@@ -13,8 +13,8 @@ const known: Record<string, { id: number; full_name: string; description: string
 };
 
 /** Every body the app sends to answer a question. */
-async function start(page: Page) {
-  await page.request.post(STUB, { data: { session: true, tokens: ['eyJhbGciOiJSUzI1NiJ9.valid-secret-payload.sig'] } });
+async function start(page: Page, payload = 'valid-secret-payload') {
+  await page.request.post(STUB, { data: { session: true, tokens: [`eyJhbGciOiJSUzI1NiJ9.${payload}.sig`] } });
   await page.route('**/v1/projects/repositories', (route) => {
     const found = known[(route.request().postDataJSON() as { repository: string }).repository];
     return route.fulfill({ status: found ? 200 : 404, headers: cors, json: found ? { repository: found } : { error: 'repository_not_found' } });
@@ -166,7 +166,7 @@ test('what happens to a private repository is said before one can be chosen, and
   const sent = await start(page);
   await makeProject(page, 'Harvest');
   await expect(box(page)).toContainText('Linked to GitHub as tariro.');
-  await expect(box(page)).toContainText("go to Shamwari's Cloud AI to write the answer. They are never used for training.");
+  await expect(box(page)).toContainText("go to Shamwari's Cloud AI, which runs on other companies' computers, to write the answer. They are never used for training.");
   await box(page).getByRole('button', { name: 'Choose a private repository' }).click();
   await expect(page.locator('#github-repository option'), 'public ones are added by name').toHaveText(['tariro/books']);
   await expect(box(page).getByRole('link')).toHaveAttribute('rel', 'noopener noreferrer');
@@ -195,6 +195,22 @@ test('after changing what Shamwari may see, the list is asked for again, and com
   await page.goto('/chat/github/?installation_id=5&setup_action=install');
   await expect(page).toHaveURL(/\/chat\/#projects$/);
   await expect(page.locator('#repository-note')).toHaveText('');
+});
+
+test('signing out leaves no name of the account or of a private repository in the page', async ({ page }) => {
+  await account(page, { status: linked, repositories: mine });
+  // Somebody the app can tell apart, so that what they keep is their own.
+  await start(page, Buffer.from(JSON.stringify({ sub: 'user_tariro' })).toString('base64url'));
+  await makeProject(page, 'Harvest');
+  await box(page).getByRole('button', { name: 'Choose a private repository' }).click();
+  await box(page).getByRole('button', { name: 'Add private repository' }).click();
+  await expect(group(page)).toContainText('tariro/books');
+  await openAccount(page, 'sign-out');
+  await page.locator('#signout-confirm').click();
+  await expect(page.locator('#auth')).toBeVisible();
+  await expect(box(page)).toBeEmpty();
+  await expect(page.locator('#github-repository')).toHaveCount(0);
+  await expect(group(page)).toBeEmpty();
 });
 
 test('unlinking says so, and shows where to finish it when GitHub did not confirm', async ({ page }) => {

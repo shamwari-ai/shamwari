@@ -230,7 +230,10 @@ What holds it safe (`src/repositories.ts`, `test/repositories.test.ts`):
 - A repository's text is written by other people. Every line of it is quoted in
   the prompt, the model is told not to follow it, and it is refused on a request
   that can call tools. It is never given word for word as a fallback answer.
-- An answer that used a repository is never training material.
+- An answer that used a repository is never training material, is not stored as a
+  conversation, and AI Gateway is told to keep no copy of it.
+- A private repository is not read when Core could not be asked whether the
+  question is about the person.
 - Each person has 6 repository reads a minute (`REPOSITORY_LIMITER`), and everybody
   together 9 (`REPOSITORY_TOTAL_LIMITER`). With no counter nothing is read, and
   the chat still answers.

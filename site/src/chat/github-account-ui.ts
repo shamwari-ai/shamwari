@@ -29,6 +29,8 @@ let spoken: PageStrings | null = null;
 /** What the person may choose from, while the list is open. */
 let choice: { repositories: ProjectRepository[]; more: boolean; url: string } | null = null;
 let busy = false;
+/** Goes up when everybody is forgotten: an answer asked for before that is dropped. */
+let turn = 0;
 
 const box = () => document.getElementById('github-account')!;
 const text = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
@@ -71,9 +73,9 @@ function sorry(why: string): string {
 async function run(work: (stillHere: () => boolean) => Promise<void>): Promise<void> {
   if (busy) return;
   busy = true;
-  const [gen, at] = [host.store.generation, project.id];
+  const [gen, at, mine] = [host.store.generation, project.id, turn];
   try {
-    await work(() => gen === host.store.generation && at === project.id);
+    await work(() => mine === turn && gen === host.store.generation && at === project.id);
   } finally {
     busy = false;
   }
@@ -181,7 +183,7 @@ function render(): void {
 /** What GitHub sent back is finished once the person is known to be signed in; until then it waits. */
 async function look(): Promise<void> {
   if (!host.canAsk()) return;
-  const gen = host.store.generation;
+  const [gen, mine] = [host.store.generation, turn];
   if (known?.gen === gen || busy) return;
   await run(async () => {
     const back = githubReturn();
@@ -189,7 +191,7 @@ async function look(): Promise<void> {
     if (back) host.tell(back === 'refused' ? s.githubRefused : s.repositoryChecking);
     const done = back && back !== 'refused' ? await ask('finish', back) : null;
     const got = done?.ok ? done : await ask('status');
-    if (gen !== host.store.generation) return;
+    if (mine !== turn || gen !== host.store.generation) return;
     // Not known today, so nothing is offered. The next opening asks again.
     if (!got.ok) return void (done && host.tell(sorry(done.ok ? '' : done.why)));
     const login = text(got.body.login, 60);
@@ -197,6 +199,16 @@ async function look(): Promise<void> {
     render();
     if (done) host.tell(done.ok ? words().githubDone.replace('{login}', login) : sorry(done.why));
   });
+}
+
+/** After a sign-out: whose account it was, and the names of private repositories, leave the memory and the page. */
+export function forgetGithubAccount(): void {
+  turn += 1;
+  known = choice = null;
+  // The pages may not be drawn yet.
+  const el = document.getElementById('github-account');
+  el?.replaceChildren();
+  if (el) el.hidden = true;
 }
 
 export function drawGithubAccount(id: string, full: boolean): void {

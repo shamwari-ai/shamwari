@@ -148,10 +148,16 @@ function githubUrl(raw: unknown, repository: string): string | null {
 export async function repositoryContext(
   env: Env,
   auth: AuthContext,
-  repositories: ChosenRepository[],
+  wanted: ChosenRepository[],
   question: string,
+  /** Core was asked whether the question is about the person. If it could not be, private repositories are left alone. */
+  checked: boolean,
 ): Promise<RepositoryContext> {
-  const none = (why: NotRead): RepositoryContext => ({ chunks: [], unread: repositories.map((r) => ({ repository: r.repository, why })) });
+  const repositories = checked ? wanted : wanted.filter((r) => !r.private);
+  const notRead = (list: ChosenRepository[], why: NotRead): RepositoryContext['unread'] => list.map((r) => ({ repository: r.repository, why }));
+  const held = notRead(wanted.filter((r) => !repositories.includes(r)), 'unavailable');
+  if (!repositories.length) return { chunks: [], unread: held };
+  const none = (why: NotRead): RepositoryContext => ({ chunks: [], unread: [...held, ...notRead(repositories, why)] });
   if (!(await takeSlots(env, auth, repositories.map((r) => !r.private)))) return none('rate_limited');
   const got = await fromModule('projects', async () => {
     const res = await ask(env, '/v1/repositories/context', { repositories, question, ...(repositories.some((r) => r.private) && { person: auth.ownerPersonId }) });
@@ -179,10 +185,10 @@ export async function repositoryContext(
   }
   return {
     chunks,
-    unread: got.unread.flatMap((u) => {
+    unread: [...held, ...got.unread.flatMap((u): RepositoryContext['unread'] => {
       const repository = chosen.get(String(u?.repository).toLowerCase());
       return repository ? [{ repository, why: u.why === 'not_found' || u.why === 'not_linked' ? u.why : ('unavailable' as const) }] : [];
-    }),
+    })],
   };
 }
 
