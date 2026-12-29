@@ -79,6 +79,10 @@ describe('wrangler.jsonc production vars', () => {
     expect(JSON.stringify(config)).not.toMatch(/d1_databases|"d1"/i);
   });
 
+  it('reads repositories through the Projects module', () => {
+    expect(config.services).toContainEqual({ binding: 'PROJECTS', service: 'shamwari-projects' });
+  });
+
   it('has one services list: a second one in the file would silently replace the first', () => {
     expect(raw.match(/^\s*"services"\s*:/gm)?.length).toBe(1);
   });

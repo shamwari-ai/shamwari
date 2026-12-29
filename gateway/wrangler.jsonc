@@ -63,6 +63,8 @@
     { "binding": "NEWS_MCP", "service": "mukoko-news-gateway" },
     { "binding": "EVENTS_MCP", "service": "mukoko-events-mcp" },
     { "binding": "MZIZI_MCP", "service": "mzizi-mcp" },
+    // The Projects module (workers/projects): reads the public GitHub repositories chosen for a project.
+    { "binding": "PROJECTS", "service": "shamwari-projects" },
     // The Servers API: plans and usage records. The sink queue also writes over this binding with no key: `props`
     // tells the Servers API who is calling, and nobody outside this Cloudflare account can set it (src/servers-api.ts).
     {

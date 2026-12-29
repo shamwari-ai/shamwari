@@ -97,7 +97,7 @@ describe('through the gateway', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
       const u = String(input instanceof Request ? input.url : input);
-      if (u.startsWith('https://jwks.example')) return Response.json({ keys: [jwk] });
+      if (u === 'https://jwks.example/keys') return Response.json({ keys: [jwk] });
       if (new URL(u).hostname === 'gateway.ai.cloudflare.com') {
         prompt = (JSON.parse(String(init?.body)) as { messages: { content: string }[] }).messages[0]!.content;
         return model();
