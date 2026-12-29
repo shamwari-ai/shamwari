@@ -59,6 +59,7 @@ import {
 import { recordResponse } from './metrics';
 import { countedTokens, countUsage, estimateTokens, exceeded, hasAllowance, readUsage, retryAfterSeconds, type Usage } from './allowance';
 import { planOf, RECHECK_MS } from './plan';
+import { missingFromProfile } from './profile';
 import { serversApiReady } from './ready';
 import { isSavedChatsPath, savedChats } from './saved-chats';
 
@@ -551,6 +552,11 @@ const worker = {
         console.error('usage counter failed', String(e));
         return json({ error: 'usage_unavailable' }, 503, { 'Retry-After': '5' });
       }
+    }
+    // Which details a signed-in person has still to give Mukoko (src/profile.ts): the names of the fields, never what is in them.
+    if (url.pathname === '/v1/profile/missing' && req.method === 'GET') {
+      const authed = await authenticate(req, env);
+      return authed.ok ? missingFromProfile(env, personSessionToken(req, authed.auth)) : authFailure(authed);
     }
     if (isSavedChatsPath(url.pathname)) {
       const authed = await authenticate(req, env);

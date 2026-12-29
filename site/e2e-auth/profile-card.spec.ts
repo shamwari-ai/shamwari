@@ -27,8 +27,8 @@ const card = (page: Page) => page.getByRole('region', { name: 'Complete your pro
 const comeBack = (page: Page) => page.evaluate(() => void document.dispatchEvent(new Event('visibilitychange')));
 
 test('it names what is missing, on every page, and opens the step with the way back', async ({ page }) => {
-  const asked = await open(page, () => ({ body: { missing: ['username', 'family_name'] } }));
-  await expect(card(page)).toContainText('Add your last name and username.');
+  const asked = await open(page, () => ({ body: { missing: ['username', 'family_name', 'birthdate'] } }));
+  await expect(card(page)).toContainText('Add your last name, username and date of birth.');
   expect(asked[0]).toBe(`Bearer ${token}`);
   await expect(card(page).getByRole('button')).toHaveCount(0); // nothing closes it
   expect(await underTheFloor(page)).toEqual([]);
