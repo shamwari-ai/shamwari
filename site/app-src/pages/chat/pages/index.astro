@@ -54,7 +54,13 @@ const taskTabs = [
 /** A page a row opened, whose title is the thing itself (work.ts writes it). */
 const inside = (words: string, href: string, description?: string) => ({ title: '…', description, backHref: href, backLabel: `t:${words}` });
 /** The rows work.ts copies: one for each kind of thing. */
-const rowIcons = { project: 'folder', chat: 'message', artifact: 'files', task: 'list-checks', skill: 'graduation-cap' } as const;
+const rowIcons = { project: 'folder', chat: 'message', artifact: 'files', task: 'list-checks', skill: 'graduation-cap', file: 'paperclip', source: 'book-open' } as const;
+/** The panel beside the chat. A browser gets a tab when there is one (#494). */
+const panelTabs = [
+  { label: 't:tabContext', href: '#panel/context' },
+  { label: 't:tasks', href: '#panel/tasks' },
+  { label: 't:artifacts', href: '#panel/artifacts' },
+];
 const [you] = profileTabs;
 const [general, privacy] = settingsTabs;
 const apps = [
@@ -504,6 +510,60 @@ const themes = [
           </div>
         )
       }
+    </div>
+  </div>
+  {/* The panel beside the chat, and the saved answer that opens in it (src/chat/panel.ts). */}
+  <div data-into="panel">
+    <div data-slot="mzizi-profile-page-layout" data-look="profile">
+      <div class="page-head panel-head">
+        <h2 id="panel-title" tabindex="-1">t:chatPanel</h2>
+        <button type="button" id="panel-widen" class="icon-btn" aria-pressed="false" aria-label="t:widen"><Icon name="arrows-left-right" class="i" /></button>
+        <button type="button" id="panel-close" class="icon-btn" aria-label="t:close"><Icon name="close" class="i" /></button>
+      </div>
+      <div id="panel-tabs">
+        <ProfileTabs label="t:chatPanel" tabs={panelTabs} current="#panel/context">
+          <div data-page="panel/context" class="page-groups">
+            <SettingsGroup title="t:project" rows><div id="chat-in-project" class="page-rows" /></SettingsGroup>
+            <SettingsGroup title="t:skillsTab" rows><div id="chat-skills" class="page-rows" /></SettingsGroup>
+            <SettingsGroup title="t:filesHere" rows><div id="chat-files" class="page-rows" /></SettingsGroup>
+            <SettingsGroup title="t:sources" rows><div id="chat-sources" class="page-rows" /></SettingsGroup>
+            <p id="chat-context-empty" class="page-empty">t:contextEmpty</p>
+          </div>
+          <div data-page="panel/tasks" class="page-groups">
+            <SettingsGroup title="t:tasks" hideTitle rows><div id="chat-tasks" class="page-rows" /></SettingsGroup>
+            <a id="chat-task-new" class="btn" href="#tasks/edit/new">t:chatTaskNew</a>
+          </div>
+          <div data-page="panel/artifacts">
+            <SettingsGroup title="t:artifacts" hideTitle rows><div id="chat-artifacts" class="page-rows" /></SettingsGroup>
+          </div>
+        </ProfileTabs>
+      </div>
+      <div data-page="panel/artifact">
+        <ProfileTabs tabs={[]} section={inside('artifacts', '#panel/artifacts')}>
+          <div class="page-groups">
+            <SettingsGroup title="t:answerText">
+              <div class="page-stack">
+                <p id="artifact-text" class="page-text"></p>
+                <label for="artifact-version">t:version</label>
+                <select id="artifact-version"></select>
+              </div>
+            </SettingsGroup>
+            <SettingsGroup title="t:sources" rows><div id="artifact-cites" class="page-rows" /></SettingsGroup>
+            <SettingsGroup title="t:tasks" rows><div id="artifact-task" class="page-rows" /></SettingsGroup>
+            <SettingsGroup title="t:editVersion">
+              <div class="page-stack">
+                <label for="artifact-edit" class="sr-only">t:editVersion</label>
+                <textarea id="artifact-edit" rows="5"></textarea>
+                <button type="button" class="btn" id="artifact-save-version">t:saveVersion</button>
+              </div>
+            </SettingsGroup>
+            <div class="page-actions">
+              <button type="button" id="artifact-open" class="btn">t:openChat</button>
+              <button type="button" id="artifact-remove" class="btn danger">t:removeArtifact</button>
+            </div>
+          </div>
+        </ProfileTabs>
+      </div>
     </div>
   </div>
   {/* One signed-in device, copied for each. */}

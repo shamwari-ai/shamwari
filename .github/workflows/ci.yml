@@ -38,6 +38,7 @@ jobs:
       app: ${{ steps.f.outputs.app }}
       mobile: ${{ steps.f.outputs.mobile }}
       factory: ${{ steps.f.outputs.factory }}
+      live: ${{ steps.f.outputs.live }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -75,6 +76,7 @@ jobs:
             echo "app=$(hit '^(site/|skills/)')"
             echo "mobile=$(hit '^mobile/')"
             echo "factory=$(hit '^factory/')"
+            echo "live=$(hit '^workers/live/')"
           } >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
 
@@ -105,6 +107,35 @@ jobs:
       - name: Unit tests
         run: npm test
         working-directory: gateway
+
+  live:
+    name: Live services Worker (types, tests, bundle)
+    needs: changes
+    if: needs.changes.outputs.live == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: workers/live
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: workers/live/package-lock.json
+
+      - run: npm ci
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+      # Needs no Cloudflare credential: it bundles the Worker and reads its bindings.
+      - name: Bundle
+        run: npx wrangler deploy --dry-run
 
   core-worker:
     name: Core Worker (types, tests)
