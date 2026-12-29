@@ -34,8 +34,10 @@ The gateway also runs its personal-information rules over a skill's own words
 (`gateway/src/skills.ts`). A published skill must not use those words, or every
 question asked with it on would be treated as personal scope.
 
-| Folder                                                               | What it is for                                                |
-| -------------------------------------------------------------------- | ------------------------------------------------------------- |
-| [`zimbabwe-law-and-tax/`](./zimbabwe-law-and-tax/SKILL.md)           | Cite Zimbabwean law, tax and policy from official sources     |
-| [`shona-ndebele-drafting/`](./shona-ndebele-drafting/SKILL.md)       | Draft and translate in Shona, Ndebele and Zimbabwean English  |
-| [`shamwari-api-and-opencode/`](./shamwari-api-and-opencode/SKILL.md) | Call the Shamwari API and understand Factory / OpenCode setup |
+| Folder                                                               | What it is for                                               |
+| -------------------------------------------------------------------- | ------------------------------------------------------------ |
+| [`zimbabwe-law-and-tax/`](./zimbabwe-law-and-tax/SKILL.md)           | Cite Zimbabwean law, tax and policy from official sources    |
+| [`shona-ndebele-drafting/`](./shona-ndebele-drafting/SKILL.md)       | Draft and translate in Shona, Ndebele and Zimbabwean English |
+| [`shamwari-api-and-opencode/`](./shamwari-api-and-opencode/SKILL.md) | Point developers to the Nyuchi API; Factory and OpenCode     |
+| [`skill-and-plugin-builder/`](./skill-and-plugin-builder/SKILL.md)   | Help someone make a skill or plugin in the open formats      |
+| [`mcp-server-builder/`](./mcp-server-builder/SKILL.md)               | Help someone design, secure and test an MCP server           |

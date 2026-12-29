@@ -103,3 +103,25 @@ test('icon-only chat controls match the 24px mobile nav; sidebar glyphs are the 
   expect(await size('#plus .i')).toEqual(navGlyph);
   expect(await size('.side-primary .side-icon')).toEqual(['20px', '20px']);
 });
+
+// Mzizi's own proportions for a phone's bottom bar, the same in every Mukoko app: a 24px icon over a 12px name in a 56px place
+// (49px on a small phone). It is the one place where words are smaller than the app's text scale, so a change to the scale must not reach it.
+for (const [width, height] of [[320, 49], [390, 56]] as const) {
+  test(`the bottom bar keeps Mzizi's sizes at ${width}px: the icon leads and its name fits inside the pill`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 740 });
+    await openChat(page);
+    const places = page.locator('[data-slot="bottom-nav-item"]');
+    await expect(places).toHaveCount(4);
+    for (const place of await places.all()) {
+      await place.click();
+      await expect(place).toHaveAttribute('aria-current', 'page');
+      const at = await place.evaluate((el) => {
+        const name = el.querySelector('[data-slot="bottom-nav-label"]')!;
+        const [pill, words, icon] = [el, name, el.querySelector('svg')!].map((x) => x.getBoundingClientRect()) as [DOMRect, DOMRect, DOMRect];
+        return { size: getComputedStyle(name).fontSize, icon: icon.width, height: Math.round(pill.height), left: words.left - pill.left, right: pill.right - words.right };
+      });
+      expect(at).toMatchObject({ size: '12px', icon: 24, height });
+      expect(Math.min(at.left, at.right)).toBeGreaterThanOrEqual(6.9);
+    }
+  });
+}

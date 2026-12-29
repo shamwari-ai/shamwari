@@ -16,10 +16,9 @@ const publishedFiles = (): { folder: string; text: string }[] =>
     .map((folder) => ({ folder, text: readFileSync(new URL(`${folder}/SKILL.md`, SKILLS_DIR), 'utf8') }));
 
 describe('starter platform skills in skills/', () => {
-  it('publishes the three starter skills, each a valid SKILL.md whose folder matches its name', () => {
+  it('publishes these skills, each a valid SKILL.md whose folder matches its name', () => {
     const files = publishedFiles();
-    expect(files.map((f) => f.folder)).toEqual(['shamwari-api-and-opencode', 'shona-ndebele-drafting', 'zimbabwe-law-and-tax']);
-    expect(files.length).toBeLessThanOrEqual(SKILLS_ON_MAX);
+    expect(files.map((f) => f.folder)).toEqual(['mcp-server-builder', 'shamwari-api-and-opencode', 'shona-ndebele-drafting', 'skill-and-plugin-builder', 'zimbabwe-law-and-tax']);
     for (const { folder, text } of files) {
       const parsed = parseSkillMd(text);
       expect(parsed.ok, folder).toBe(true);
@@ -35,7 +34,6 @@ describe('starter platform skills in skills/', () => {
   it('PLATFORM_SKILLS is those files, as platform-scope records the person cannot edit', async () => {
     const files = publishedFiles();
     expect(PLATFORM_SKILLS).toHaveLength(files.length);
-    expect(PLATFORM_SKILLS.length).toBeLessThanOrEqual(SKILLS_ON_MAX);
     for (const record of PLATFORM_SKILLS) {
       expect(record.source).toBe('platform');
       expect(record.scope).toBe('platform');
@@ -68,9 +66,9 @@ describe('starter platform skills in skills/', () => {
     });
   });
 
-  it('turning on every published skill stays within the gateway cap of three', async () => {
+  it('as many published skills as one question may carry are all sent', async () => {
     const store = memoryStore();
-    const ids = PLATFORM_SKILLS.map((k) => k.id);
+    const ids = PLATFORM_SKILLS.map((k) => k.id).slice(0, SKILLS_ON_MAX);
     expect(ids.length).toBeLessThanOrEqual(SKILLS_ON_MAX);
     const sent = await requestFields(store, ids);
     expect(sent.skills).toHaveLength(ids.length);

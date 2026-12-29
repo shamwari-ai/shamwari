@@ -50,6 +50,37 @@ Both calls answer `{ status, body, retryAfter? }`, plain data that the gateway t
 Shamwari GitHub (`shamwari-github-mcp`) is not listed, on purpose: its tools act with the GitHub App's own
 access and do not check what the caller may see. It stays out until it checks the caller itself.
 
+## Skills that come with a plugin
+
+The Mzizi plugin is a server and seven skills (`mzizi-design`, `mzizi-roots`, `mzizi-architecture`, `mzizi-backend`,
+`mzizi-language`, `mukoko-design`, `discoverability`). Everyone has them: nobody adds the plugin or turns a skill on.
+
+- The gateway calls `guidance({ question, previous? })` for a question a cloud provider may see. It gets back at most
+  one skill, the first whose words fit (`src/skills.ts`), and puts it after Shamwari's own prompt. A short follow-up
+  is read with the question before it. Nothing about the person is sent, and a personal question is never sent.
+- The text is copied into this Worker at a pinned version (`src/mzizi-skills.json`), with a SHA-256 for each skill
+  that a test checks. It is never fetched while a question is being answered: a skill is guidance to a model, so it
+  changes only in a pull request that a person reads.
+- To take a newer Mzizi release: `node scripts/sync-mzizi-skills.mjs`, read the diff, open a pull request.
+  `node scripts/sync-mzizi-skills.mjs --check` says whether Mzizi serves a newer version.
+- The skills are large (7 to 62 KB). One travels with a question only when the question is about Mzizi.
+- They were written for an assistant with tools. Chat has none, and the gateway says so in front of the skill.
+
+## Lookups for chat
+
+The Mzizi plugin's server answers in chat too, with nothing to connect or sign in to.
+
+- The gateway calls `lookup({ question, previous? })` for a question a cloud provider may see. When one of the
+  Mzizi skills fits the question (`src/lookup.ts`), this Worker makes one `mzizi_search` call over the `MZIZI_MCP`
+  service binding, with no sign-in and no key, and returns a few short passages with their links. The gateway lists
+  them as sources for the answer to cite. For any other question no server is called.
+- Chat has no tools, so no model chooses the call or its arguments. `mzizi_search` is the only tool used.
+  `mzizi_execute` stays refused: it also runs operations that write.
+- What the server says is data. Only named fields are read, each is cut to a length, a link is kept only on Mzizi's
+  own sites, and the server's hints to its caller are dropped.
+- It gives up after 1.2 s. A lookup is not counted against a person's 30 plugin calls a minute: chat's own limits
+  count the question it belongs to.
+
 ## How it is connected
 
 The gateway has a `PLUGINS` binding to this Worker, with the `props` above, and passes `/v1/mcp` on through

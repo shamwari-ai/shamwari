@@ -142,6 +142,17 @@ review, like the other Ndebele rules.
 seven-hour, weekly and monthly windows, and when each starts again. Amounts are
 in `usage-limits.json`. See [docs/usage-limits.md](../docs/usage-limits.md).
 
+### What a profile still lacks: `GET /v1/profile/missing`
+
+For the chat app's "Complete your profile" row. `{"missing": ["family_name", "username"]}`: names of fields, never what
+is in them, and an empty list when nothing is missing. The Servers API decides who gets an answer; for everybody else
+this is a 404, and the app shows nothing. See [docs/chat-app.md](../docs/chat-app.md).
+
+### Saved chats: `/v1/conversations`
+
+A signed-in person's own chats, kept by the private Worker `shamwari-chats`. Off unless `SAVED_CHATS` says otherwise, and
+then it answers 404. The rules and how to turn it on: `docs/saved-chats.md`.
+
 ### Listing the models: `GET /v1/models`
 
 `GET /v1/models` returns the ids a caller may put in `model`, in OpenAI's list
@@ -208,6 +219,18 @@ key. What the gateway keeps (`src/mcp.ts`, `test/mcp.test.ts`):
   `module_unavailable` and nothing else is affected. When one MCP server is
   down, the answer names that server instead.
 
+### Skills that come with a built-in plugin
+
+A question that fits a skill of a built-in plugin (Mzizi's seven today) gets that skill after the constant prompt,
+without the person turning anything on (`src/plugin-skills.ts`). The plugins Worker holds the text and picks the
+skill; the gateway sends it the last question and the one before it, only after the personal-scope branch has
+returned, and waits 400 ms at most. Without the `PLUGINS` binding, or when that Worker fails, the question is
+answered without the skill. See `workers/plugins/README.md`.
+
+The same question also gets what the plugin's server says about it, as sources to cite (`src/plugin-lookup.ts`,
+called from `ground()` under the gate that our own sites and live services use). The plugins Worker makes the one
+read-only search; the gateway waits 1.5 s at most and goes on without it when there is no answer.
+
 ### A project's GitHub repositories
 
 `POST /v1/projects/repositories` with `{ "repository": "owner/name" }` checks one
@@ -215,7 +238,12 @@ before a project keeps it and answers with its number, name and description. A
 chat request may then carry `repositories: [{ repository, repository_id }]`, at
 most three, and the answer can draw on them. Both are for signed-in people; an
 API key gets 403. The reading is done by the Projects module
-(`workers/projects`), and only public repositories can be read today.
+(`workers/projects`).
+
+A repository with `"private": true` is read with the asking person's own GitHub account. They manage that account with
+`POST /v1/projects/github/<status|start|finish|repositories|remove>` (what each gives: `workers/projects/README.md`).
+The person is always the one in the checked sign-in; a request cannot name another. Linking is off until
+`shamwari-github-mcp` is set up for it, and `status` then answers `available: false`.
 
 What holds it safe (`src/repositories.ts`, `test/repositories.test.ts`):
 
@@ -225,7 +253,10 @@ What holds it safe (`src/repositories.ts`, `test/repositories.test.ts`):
 - A repository's text is written by other people. Every line of it is quoted in
   the prompt, the model is told not to follow it, and it is refused on a request
   that can call tools. It is never given word for word as a fallback answer.
-- An answer that used a repository is never training material.
+- An answer that used a repository is never training material, is not stored as a
+  conversation, and AI Gateway is told to keep no copy of it.
+- A private repository is not read when Core could not be asked whether the
+  question is about the person.
 - Each person has 6 repository reads a minute (`REPOSITORY_LIMITER`), and everybody
   together 9 (`REPOSITORY_TOTAL_LIMITER`). With no counter nothing is read, and
   the chat still answers.

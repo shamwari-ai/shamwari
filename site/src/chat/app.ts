@@ -25,6 +25,8 @@ import { contextFor, memoryChars, newId, openSwitchableStore, titleOf, type Arti
 import { LANGUAGES, isLanguage, loadStrings } from './strings';
 import type { Language, AskErrorKind, Scope } from './types';
 import { setBusy } from './busy';
+import { changeSaved, savedState } from './saved-state';
+import type { Sync } from './sync';
 import { showMenuBeside } from './place-menu';
 import { applyTheme } from './theme';
 import type { AuthMode } from './auth-mode';
@@ -160,6 +162,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     } catch {
       $('#toast').textContent = strings().storageFailed;
     }
+    if (store.key && savedState(store.key).on) void sync()?.then((k) => k?.soon());
   };
 
   /**
@@ -414,6 +417,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     setLanguage: (next: Language) => void setLanguage(next),
     deleteHistory: () => deleteHistory(),
     signOut: (alsoDelete: boolean) => signOut(alsoDelete),
+    sync,
     chats: async () => (await listThreads()).filter((t) => t.messages.length),
     whenOf: (at: number) => whenOf(at),
     openChat: (id: string) => openThread(id),
@@ -458,7 +462,10 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   /** A chat, project or saved answer has changed. */
   const refreshPages = () => void pagesCode?.then((p) => p?.refresh());
   /** Another person, or nobody: the name on the card goes at once. */
-  const forgetProfile = () => void pagesCode?.then((p) => p?.forget());
+  const forgetProfile = () => {
+    void pagesCode?.then((p) => p?.forget());
+    void syncCode?.then((k) => k?.forget());
+  };
   // The badge in the top bar (shown only while offline mode is on) opens the page with the switch.
   document.getElementById('offline-badge')?.addEventListener('click', () => showSection('settings', true, 'offline'));
   /** The reveal drawer keeps the same top toggle reachable; the remaining page controls are inert. */
@@ -528,6 +535,47 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     closeDrawer();
     threadEl.focus({ preventScroll: true });
   };
+
+  // ---- chats that follow the person's account (chat/sync.ts, loaded after the chat; off until they turn it on) ----------
+  let syncCode: Promise<Sync | null> | null = null;
+  function sync(): Promise<Sync | null> | null {
+    if (auth.kind !== 'mukoko') return null;
+    return (syncCode ??= import('./sync')
+      .then((k) =>
+        k.createSync({
+          apiBase: opts.apiBase,
+          canAsk: () => auth.signedIn() && navigator.onLine && !offlineMode,
+          // The sign-in is shared by every tab: another person may have signed in beside this one since it opened.
+          key: async (person) => {
+            const token = await auth.ensureKey();
+            const sub = subjectOf(token);
+            return sub && (await userKeyOf(sub)) === person ? token : null;
+          },
+          renew: () => auth.refresh(),
+          store,
+          turn: () => `${epoch}.${store.generation}`,
+          threads: listThreads,
+          drop: async (t) => {
+            t.messages = [];
+            live.delete(t.id);
+            void store.removeFilesOf(t.id).catch(() => undefined);
+            await store.remove(t.id);
+            if (t === thread) thread = fresh();
+          },
+          changed: (ids) => {
+            if (ids.has(thread.id) || ids.has(renderedThread!)) rebuild();
+            void renderHistory();
+          },
+          told: () => void pagesCode?.then((p) => p?.drawSaved()),
+        }),
+      )
+      .catch(() => {
+        syncCode = null; // no network: the next chance tries again
+        return null;
+      }));
+  }
+  /** See what the person's other devices did. */
+  const syncLook = (now = false) => void sync()?.then((k) => k?.look(now));
 
   // ---- the drawer's sections: Chat, Projects, Artifacts, Plugins ------------------------------------------
   type Section = 'chat' | 'search' | 'projects' | 'tasks' | 'artifacts' | 'plugins' | 'profile' | 'settings';
@@ -606,11 +654,11 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   const threadButton = (t: Thread): HTMLElement => {
     const b = h(
       'button',
-      { type: 'button', class: 'btn link side-row chat-row', title: t.title || '' },
-      h('span', { class: 'chat-row-title' }, t.title || '…'),
+      { type: 'button', class: 'side-row chat-row', 'data-nav-row': '', title: t.title || '' },
+      h('span', { 'data-slot': 'nav-label' }, t.title || '…'),
       h('span', { class: 'chat-row-when', 'aria-hidden': 'true' }, whenOf(t.updatedAt)),
     );
-    if (t.id === thread.id) b.setAttribute('aria-current', 'true');
+    if (t.id === thread.id) b.setAttribute('aria-current', 'page');
     b.addEventListener('click', () => void openThread(t.id));
     // The row's own "...": shown on hover and on focus (always on touch), it opens the shared menu for THIS chat.
     const more = h(
@@ -619,7 +667,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       h('span', { 'aria-hidden': 'true' }, '…'),
     );
     more.addEventListener('click', () => openRowMenu(t, more));
-    return h('li', { class: 'chat-li', 'data-id': t.id }, b, more);
+    return h('li', { class: 'chat-li', 'data-slot': 'nav-item', 'data-id': t.id }, b, more);
   };
 
   // ---- the menu of one chat in the list -------------------------------------------------------------------
@@ -670,7 +718,13 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       $('#toast').textContent = strings().deleteWait; // its answer would bring it back
       return false;
     }
-    if (!confirm(strings().deleteChatConfirm)) return false;
+    if (!confirm(t.synced ? strings().deleteSavedChatConfirm : strings().deleteChatConfirm)) return false;
+    // Written down before anything else, so it reaches the account even when there is no connection now. A chat that may
+    // still be on its way there counts too.
+    if (store.key && (t.synced || (savedState(store.key).on && t.place !== 'device'))) {
+      changeSaved(store.key, (x) => void x.deletes.push(t.id));
+      void sync()?.then((k) => k?.soon());
+    }
     live.delete(t.id);
     void store.removeFilesOf(t.id).catch(() => undefined); // its attachments go with it
     const wasOpen = t.id === thread.id;
@@ -721,7 +775,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     }
     return buckets
       .filter(([, list]) => list.length)
-      .map(([name, list]) => h('li', { class: 'side-date-group' }, h('h2', { class: 'side-date' }, name), h('ul', { class: 'side-list' }, ...list.map(threadButton))));
+      .map(([name, list]) => h('li', { class: 'side-date-group' }, h('h2', { class: 'side-date', 'data-slot': 'nav-group-label' }, name), h('ul', { class: 'side-list' }, ...list.map(threadButton))));
   };
 
   const saveProject = async (p: Project) => {
@@ -774,7 +828,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
 
   /** A pinned project in the side menu: a way to its page. */
   const projectItem = (p: Project, all: Thread[]): HTMLElement =>
-    h('li', {}, h('a', { class: 'btn link side-row chat-row', href: `#projects/${p.id}` }, h('span', { class: 'chat-row-title' }, p.name), h('span', { class: 'chat-row-when' }, String(all.filter((t) => t.projectId === p.id).length))));
+    h('li', { 'data-slot': 'nav-item' }, h('a', { class: 'side-row chat-row', 'data-nav-row': '', href: `#projects/${p.id}` }, h('span', { 'data-slot': 'nav-label' }, p.name), h('span', { 'data-slot': 'nav-count' }, String(all.filter((t) => t.projectId === p.id).length))));
   /** Its chats are kept: they go back to being loose chats. */
   const deleteProject = async (p: Project): Promise<boolean> => {
     if (!confirm(strings().deleteProjectConfirm)) return false;
@@ -956,9 +1010,12 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
         : m.skills?.length
           ? await import('./skills').then((k) => k.requestFields(store, m.skills!)).catch(() => null)
           : {};
+      // The repositories of the chat's project, as they are now. Never with a question about the person themselves.
+      const chosen = th.projectId && !m.ownInformation && auth.kind === 'mukoko' ? (await store.projects().catch(() => [])).find((p) => p.id === th.projectId)?.repositories : undefined;
+      const withRepositories = chosen?.length ? { repositories: chosen.map((r) => ({ repository: r.name, repository_id: r.id, ...(r.private && { private: true as const }) })) } : {};
       let res: Awaited<ReturnType<typeof client.ask>> = withSkills
         ? await client.ask(
-            { messages: saveData() ? contextFor(th.messages, m, CONTEXT_SAVER) : contextFor(th.messages, m, CONTEXT, { chars: memoryChars(th.messages), ...(th.summary ? { summary: th.summary } : {}) }), scope: m.scope === 'community' ? 'community' : GENERAL, ...(!m.ownInformation && m.model ? { model: m.model } : {}), ...withSkills },
+            { messages: saveData() ? contextFor(th.messages, m, CONTEXT_SAVER) : contextFor(th.messages, m, CONTEXT, { chars: memoryChars(th.messages), ...(th.summary ? { summary: th.summary } : {}) }), scope: m.scope === 'community' ? 'community' : GENERAL, ...(!m.ownInformation && m.model ? { model: m.model } : {}), ...withSkills, ...withRepositories },
             {
               idempotencyKey: key,
               signal: stopper.signal,
@@ -967,7 +1024,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
                   updatePendingText(pending, text);
                   const question = nodes.get(m.id);
                   // A streamed response is evidence that something came back; a sent request alone is not.
-                  if (text && question) setMessageReceipt(question, 'eye', strings().receiptStarted);
+                  if (text && question) setMessageReceipt(question, 'read', strings().receiptStarted);
                 }
               },
             },
@@ -1338,8 +1395,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   const currentStop = () => [...thread.messages].reverse().map((m) => stoppers.get(m.id)).find((c) => c && !c.signal.aborted);
   function syncComposer() {
     const stop = !input.value.trim() && !!currentStop();
-    sendBtn.hidden = stop;
-    stopBtn.hidden = !stop;
+    form.dataset.state = stop ? 'busy' : 'idle'; // the round button sends, or stops (Mzizi's message box)
   }
   stopBtn.addEventListener('click', () => {
     currentStop()?.abort();
@@ -1433,9 +1489,9 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   });
   input.addEventListener('input', autosize);
   input.addEventListener('keydown', (e) => {
-    if (commands?.onSlashKey(commandHost, e)) return; // the "/" menu has Up, Down, Enter and Escape while it is open
-    // Enter sends; Shift+Enter is a new line. Composition (IME) Enter must not send.
-    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+    // Enter sends; Shift+Enter is a new line. Composition (IME) Enter must not send: Safari tells that one by the key code alone.
+    // While the "/" list is open it takes Up, Down, Enter and Escape before they get here.
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
       e.preventDefault();
       form.requestSubmit();
     }
@@ -1520,6 +1576,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     showSection('chat');
     rememberUser(null);
     await store.switchTo(null);
+    forgetProfile(); // again: a page may have been drawn once more from the store that was just left
     live.clear();
     void renderHistory();
   }
@@ -1548,7 +1605,11 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   /** The Delete history page asks first (pages.ts). */
   async function deleteHistory() {
     attach.clear();
+    // In the account as well, once it has ever been used from here. Signing out with delete clears this device only.
+    const inAccount = store.key && savedState(store.key).on !== undefined;
+    if (inAccount) changeSaved(store.key!, (x) => (x.wipe = true));
     await deleteMessagesFromDevice();
+    if (inAccount) void sync()?.then((k) => k?.soon());
     showSection('chat');
     $('#toast').textContent = strings().deleted;
     input.focus();
@@ -1629,12 +1690,14 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     online();
     retryMs = RETRY_FIRST_MS;
     void flush();
+    syncLook(true);
   });
   addEventListener('offline', online);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible' || !navigator.onLine) return;
     void signals.opened(); // an installed app can stay open for days: a new day is a new visit
     void flush();
+    syncLook();
   });
 
   // ---- offline mode ---------------------------------------------------------------------------------------
@@ -1659,7 +1722,10 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       // Back to normal: a session is renewed, and a question that was queued BEFORE the mode went on resumes its retry.
       // A question written IN the mode is not sent by this: it waits for the person's own "Send now".
       void (auth.kind === 'mukoko' ? auth.refresh() : Promise.resolve(true)).then(() => {
-        if (!offlineMode && navigator.onLine && auth.signedIn()) void flush();
+        if (!offlineMode && navigator.onLine && auth.signedIn()) {
+          void flush();
+          syncLook(true);
+        }
       });
     }
     syncOfflineMode();
@@ -1748,11 +1814,22 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   setView(auth.signedIn() ? 'app' : auth.kind === 'mukoko' ? 'pending' : 'signin');
   if (languageFailed) $('#toast').textContent = strings().languageUnavailable;
   document.documentElement.dataset.ready = 'true';
+  const profileNote = document.getElementById('profile-note'); // only in a build with the switch on (features.ts)
   const afterAuth = () => {
     document.documentElement.dataset.authReady = 'true';
     if (navigator.onLine && !offlineMode) setTimeout(() => void loadPages().then((p) => (offlineMode ? undefined : p?.prepare(pagesHost))), 1500); // after the chat itself, ready for Settings
     void signals.opened();
     if (navigator.onLine && !offlineMode && hasQueued([thread, ...saved])) void flush();
+    if (auth.signedIn() && navigator.onLine && !offlineMode) setTimeout(() => syncLook(), 1500); // after the chat itself
+    if (profileNote)
+      setTimeout(() => {
+        const keepPlace = (change: () => void) => {
+          const follow = nearLatest();
+          change();
+          if (follow) scrollLatest();
+        };
+        void import('./profile-card').then((p) => p.startProfileCard(profileNote, { ...pagesHost, keepPlace })).catch(() => undefined);
+      }, 1500);
   };
   if (auth.kind === 'mukoko') {
     // One silent renewal at start (the session cookie, if there is one, becomes a

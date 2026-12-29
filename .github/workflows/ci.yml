@@ -40,6 +40,7 @@ jobs:
       app: ${{ steps.f.outputs.app }}
       mobile: ${{ steps.f.outputs.mobile }}
       factory: ${{ steps.f.outputs.factory }}
+      chats: ${{ steps.f.outputs.chats }}
       live: ${{ steps.f.outputs.live }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -81,6 +82,7 @@ jobs:
             echo "app=$(hit '^(site/|skills/)')"
             echo "mobile=$(hit '^mobile/')"
             echo "factory=$(hit '^factory/')"
+            echo "chats=$(hit '^workers/chats/')"
             echo "live=$(hit '^workers/live/')"
           } >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
@@ -515,6 +517,32 @@ jobs:
       - name: Unit tests
         run: npm test
         working-directory: factory
+
+  chats:
+    name: Saved chats (types, tests)
+    needs: changes
+    if: needs.changes.outputs.chats == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: workers/chats/package-lock.json
+
+      - run: npm ci
+        working-directory: workers/chats
+
+      - name: Type check
+        run: npm run typecheck
+        working-directory: workers/chats
+
+      # A personal exchange never leaves, only listed requests pass, and the Worker has no address of its own.
+      - name: Unit tests
+        run: npm test
+        working-directory: workers/chats
 
   plugin:
     name: Plugin (manifests, MCP, skills)

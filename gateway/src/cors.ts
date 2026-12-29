@@ -9,8 +9,10 @@
  *    Unset means the Shamwari sites; set but empty means NO origins, so CORS can
  *    be switched off by configuration.
  *  - Only the chat endpoints (`/v1/chat/completions` and `/v1/responses`, which
- *    runs the same chat path), `/v1/projects/repositories`, which the project page calls, `/v1/usage`, which the usage page reads, and
- *    `/v1/models`, which the model picker reads, are touched: they alone answer a preflight and carry
+ *    runs the same chat path), `/v1/projects/repositories` and
+ *    `/v1/projects/github/*`, which the project page calls, `/v1/usage`, which the usage page reads,
+ *    `/v1/profile/missing`, for the "Complete your profile" row, `/v1/models`, which the model picker reads, and `/v1/conversations`, where the app saves chats, are touched:
+ *    they alone answer a preflight and carry
  *    CORS headers on their responses. The ground, SMS and USSD endpoints and
  *    /health are exactly as before, so a page cannot read their responses.
  *  - No credentials: callers send a Bearer key in a header, not a cookie, so
@@ -19,6 +21,8 @@
  *    anyone and does not touch the scope gate: a personal-scope request is still
  *    refused with 409 exactly as before (CLAUDE.md rule 1).
  */
+import { GITHUB_PATHS } from './repositories';
+import { isSavedChatsPath } from './saved-chats';
 import type { Env } from './types';
 
 // The app origin only. The marketing site (www) makes no API calls, so it is not listed.
@@ -40,10 +44,10 @@ const ALLOW_HEADERS = 'authorization, content-type, idempotency-key, x-shamwari-
  */
 const EXPOSE_HEADERS = 'Retry-After, Idempotent-Replayed';
 
-/** The chat endpoint, Open Responses (the same chat path in another wire shape), and the project page's check of a repository. */
-const POST_PATHS = new Set(['/v1/chat/completions', '/v1/responses', '/v1/projects/repositories']);
-/** What the signed-in person has used (the usage page), and the models they may choose (the picker). */
-const GET_PATHS = new Set(['/v1/usage', '/v1/models']);
+/** The chat endpoint, Open Responses (the same chat path in another wire shape), and what the project page asks about repositories. */
+const POST_PATHS = new Set(['/v1/chat/completions', '/v1/responses', '/v1/projects/repositories', ...GITHUB_PATHS]);
+/** What the signed-in person has used (the usage page), the models they may choose (the picker), and what their profile lacks. */
+const GET_PATHS = new Set(['/v1/usage', '/v1/models', '/v1/profile/missing']);
 export const CORS_PATHS = new Set([...POST_PATHS, ...GET_PATHS]);
 
 const normalise = (o: string): string => {
@@ -67,7 +71,13 @@ export function corsOrigin(req: Request, env: Pick<Env, 'CORS_ORIGINS'>): string
   return allowedOrigins(env).includes(origin) ? origin : null;
 }
 
-const onChatPath = (req: Request): boolean => CORS_PATHS.has(new URL(req.url).pathname);
+const pathOf = (req: Request): string => new URL(req.url).pathname;
+const onChatPath = (req: Request): boolean => CORS_PATHS.has(pathOf(req)) || isSavedChatsPath(pathOf(req));
+
+function methodsFor(path: string): string {
+  if (isSavedChatsPath(path)) return 'GET, POST, PATCH, DELETE, OPTIONS';
+  return GET_PATHS.has(path) ? 'GET, OPTIONS' : 'POST, OPTIONS';
+}
 
 /** Answer a browser preflight for the chat endpoint; null means "not a preflight we handle". */
 export function preflight(req: Request, env: Pick<Env, 'CORS_ORIGINS'>): Response | null {
@@ -83,7 +93,7 @@ export function preflight(req: Request, env: Pick<Env, 'CORS_ORIGINS'>): Respons
     status: 204,
     headers: {
       'Access-Control-Allow-Origin': origin,
-      'Access-Control-Allow-Methods': GET_PATHS.has(new URL(req.url).pathname) ? 'GET, OPTIONS' : 'POST, OPTIONS',
+      'Access-Control-Allow-Methods': methodsFor(pathOf(req)),
       'Access-Control-Allow-Headers': ALLOW_HEADERS,
       'Access-Control-Max-Age': '600',
       Vary: 'Origin',

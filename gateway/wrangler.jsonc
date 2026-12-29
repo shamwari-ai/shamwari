@@ -67,6 +67,8 @@
     { "binding": "PROJECTS", "service": "shamwari-projects" },
     // Weather, events and places for a general question (src/live.ts, workers/live). Take this line out to switch it off.
     { "binding": "LIVE", "service": "shamwari-live" },
+    // Saved chats (src/saved-chats.ts, workers/chats). SAVED_CHATS below says who they are on for.
+    { "binding": "CHATS", "service": "shamwari-chats" },
     // The Servers API: plans and usage records. The sink queue also writes over this binding with no key: `props`
     // tells the Servers API who is calling, and nobody outside this Cloudflare account can set it (src/servers-api.ts).
     {
@@ -149,6 +151,10 @@
     "EMBEDDING_MODEL": "@cf/baai/bge-m3",
     "GROUND_TOP_K": "6",
     "AUTH_CACHE_TTL": "60",
+    // Saved chats that follow a person's account (src/saved-chats.ts, #179): sha256:<hex of a person id>, comma separated.
+    // On for the owner's own account only, by their yes of 2026-12-29. "on" for everyone needs another yes, and the limits in
+    // docs/saved-chats.md first. "off" switches it off; chats already on devices stay there.
+    "SAVED_CHATS": "sha256:bc743159b8f9b59948c555878e35f3b5c5567362a1e1c370fec0813a573667c7",
     // Browser origins that may call the chat endpoint (src/cors.ts): the Shamwari
     // Chat web app. Exact match, never "*".
     "CORS_ORIGINS": "https://shamwari.ai",

@@ -43,6 +43,7 @@ import { drain } from './sink';
 import { detectLanguage } from './lang';
 import { probe, healthDoc } from './probe';
 import { preflight, withCors } from './cors';
+import { askPluginSkills } from './plugin-skills';
 import { parseSkills, SKILLS_MAX, skillsNeedOwnInformation, withSkills } from './skills';
 import type { AppliedSkill } from './skills';
 import { fromError, InferenceFailed, publicReasons } from './failure';
@@ -59,11 +60,13 @@ import {
 import { recordResponse } from './metrics';
 import { countedTokens, countUsage, estimateTokens, exceeded, hasAllowance, readUsage, retryAfterSeconds, type Usage } from './allowance';
 import { planOf, RECHECK_MS } from './plan';
+import { missingFromProfile } from './profile';
 import { serversApiReady } from './ready';
+import { isSavedChatsPath, savedChats } from './saved-chats';
 
 export { PersonUsage } from './allowance';
 import { handleMcpCall, handleMcpList } from './mcp';
-import { describeRepository, isRepository, mayChoose, parseRepositories, REPOSITORIES_MAX, repositoryContext, type NotRead, type RepositoryContext } from './repositories';
+import { describeRepository, GITHUB_PATHS, githubAccount, isRepository, mayChoose, parseRepositories, REPOSITORIES_MAX, repositoryContext, type NotRead, type RepositoryContext } from './repositories';
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body, null, 2), {
@@ -551,6 +554,15 @@ const worker = {
         return json({ error: 'usage_unavailable' }, 503, { 'Retry-After': '5' });
       }
     }
+    // Which details a signed-in person has still to give Mukoko (src/profile.ts): the names of the fields, never what is in them.
+    if (url.pathname === '/v1/profile/missing' && req.method === 'GET') {
+      const authed = await authenticate(req, env);
+      return authed.ok ? missingFromProfile(env, personSessionToken(req, authed.auth)) : authFailure(authed);
+    }
+    if (isSavedChatsPath(url.pathname)) {
+      const authed = await authenticate(req, env);
+      return authed.ok ? savedChats(req, env, authed) : authFailure(authed);
+    }
     // First-party MCP catalog and dispatch (src/mcp.ts). Authenticated, rate
     // limited, read-only for public and free sessions.
     if (url.pathname === '/v1/mcp' && (req.method === 'GET' || req.method === 'POST')) {
@@ -562,6 +574,11 @@ const worker = {
     if (url.pathname === '/v1/projects/repositories' && req.method === 'POST') {
       const authed = await authenticate(req, env);
       return authed.ok ? describeRepository(req, env, authed.auth) : authFailure(authed);
+    }
+    // A person's own GitHub account, for private repositories (src/repositories.ts).
+    if (GITHUB_PATHS.includes(url.pathname) && req.method === 'POST') {
+      const authed = await authenticate(req, env);
+      return authed.ok ? githubAccount(req, env, authed.auth, ctx, url.pathname) : authFailure(authed);
     }
     if (url.pathname === '/v1/ground/context' && req.method === 'POST') {
       return groundContext(req, env, ctx);
@@ -698,7 +715,7 @@ const worker = {
             language,
             personSessionToken(req, auth),
             body.mode === 'extractive',
-            repositories.length ? (question) => repositoryContext(env, auth, repositories, question) : undefined,
+            repositories.length ? (question, checked) => repositoryContext(env, auth, repositories, question, checked) : undefined,
           );
       // Never silent about a repository that was not read: the answer is then without it.
       const unread: Unread = ({ repositories: read }) =>
@@ -755,13 +772,16 @@ const worker = {
       const routed = applyReach(route(messages, body.model, env), reach, env);
       const target = routed.target;
       const keptSystem = agentic ? callerSystemMessages(messages) : [];
+      // A built-in plugin's skill for a question that fits one (plugin-skills.ts). Only here, after the personal
+      // branch above has returned, so a personal question is never sent to it. The factory path keeps its own prompt.
+      const guided = agentic || summarise ? skills : [...skills, ...(await askPluginSkills(env, messages))];
       const shortMessages = [
         // Skills sit beside the constant prompt, never in place of it. Only reached when the
         // request is not personal scope (the branch above returned the cited passage).
         // The factory path keeps OpenCode's system prompt rather than Ground's.
         ...(keptSystem.length
           ? keptSystem
-          : [{ role: 'system' as const, content: withSkills(g.systemPrompt, skills) }]),
+          : [{ role: 'system' as const, content: withSkills(g.systemPrompt, guided) }]),
         // A factory thread is an agent's work, and its tool results answer calls made earlier in it.
         ...(agentic ? nonSystemMessages(messages) : withoutPersonalTurns(nonSystemMessages(messages))),
       ];
@@ -770,7 +790,7 @@ const worker = {
         const whole = boundMessages(withoutPersonalTurns(nonSystemMessages(sent)), longWindow(chosen?.contextTokens));
         if (whole.ok) {
           const history: Message[] = summarise ? [...whole.messages, { role: 'user', content: SUMMARY_REQUEST }] : whole.messages;
-          inferMessages = longPrompt(withSkills(BASE, skills), history, g.sources);
+          inferMessages = longPrompt(withSkills(BASE, guided), history, g.sources);
           inferOpts = {
             ...inferOpts,
             affinity: await chatAffinity(auth.ownerEntityId, history),
@@ -779,6 +799,8 @@ const worker = {
           };
         }
       }
+      // A repository's text may be private, so AI Gateway is told to keep nothing of the answer.
+      if (repositories.length) inferOpts = { ...inferOpts, skipCache: true };
       // A summary is not an answer on a small screen, so the reach's length limit is not for it.
       const maxOutput = summarise ? undefined : limits?.max_output_tokens;
       const inferMeta = {
@@ -971,7 +993,8 @@ const worker = {
         // answer text is stored and nothing from it can become training material.
         // What remains is the usage event, which already carries the request id,
         // scope, model, token counts, path and time, and never any text.
-        if (isPwa(req) || isFactory(req) || summarise) {
+        // Nor is an answer kept that was written with a repository chosen, whoever asked: it may quote a private one.
+        if (isPwa(req) || isFactory(req) || summarise || repositories.length) {
           for (let i = sink.length - 1; i >= 0; i--) if (sink[i]?.collection === 'conversations') sink.splice(i, 1);
         }
 

@@ -157,6 +157,34 @@ test('an imported SKILL.md is personal unless the person chooses otherwise; a ge
   });
 });
 
+test('a skill written here can be general too: then it goes with the question, and editing can make it personal again', async ({ page }) => {
+  const sent = chatRequests(page);
+  await openChat(page);
+  await openSkills(page);
+  await page.locator('#skill-new').click();
+  await expect(page.locator('#skill-scope-personal')).toBeChecked(); // the default
+  await page.getByLabel('Name', { exact: true }).fill('short-answers');
+  await page.getByLabel('Description', { exact: true }).fill('Keep answers short.');
+  await page.locator('#skill-body').fill('Three sentences.');
+  await page.locator('#skill-scope-platform').check();
+  await page.getByRole('button', { name: 'Save skill' }).click();
+  await expect(page.locator('#skill-kind')).toHaveText('General');
+  await openSection(page, 'Chat');
+  await closeChats(page);
+  await pickSkill(page, 'short-answers');
+  await ask(page, 'When should I plant maize?');
+  await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0]).not.toHaveProperty('own_information');
+  expect(sent[0]).toMatchObject({ skills: [{ name: 'short-answers', instructions: 'Three sentences.' }] });
+  await openSkills(page);
+  await page.locator('#plugins-page').getByText('short-answers').first().click();
+  await page.locator('#skill-edit').click();
+  await expect(page.locator('#skill-scope-platform')).toBeChecked();
+  await page.locator('#skill-scope-personal').check();
+  await page.getByRole('button', { name: 'Save skill' }).click();
+  await expect(page.locator('#skill-kind')).toHaveText('Personal');
+});
+
 test('a file that is not a SKILL.md is refused with the reason; one with fixable problems opens in the form', async ({ page }) => {
   await openChat(page);
   await openSkills(page);
@@ -178,7 +206,7 @@ test('edit, export as SKILL.md, and delete', async ({ page }) => {
   await build(page, 'short-answers', 'Keep answers short.', 'Three sentences.');
   await page.locator('#skill-edit').click();
   await expect(heading(page)).toHaveText('Edit');
-  await expect(page.locator('#skill-scope')).toBeHidden(); // a personal skill is personal; scope is chosen only at import
+  await expect(page.locator('#skill-scope-personal')).toBeChecked(); // the choice made before
   await page.getByLabel('Description', { exact: true }).fill('Keep answers short. Use for every answer.');
   await page.getByRole('button', { name: 'Save skill' }).click();
   await expect(page.locator('#plugins-page')).toContainText('Keep answers short. Use for every answer.');

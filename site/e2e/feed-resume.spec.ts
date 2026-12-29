@@ -7,7 +7,7 @@ test('reopens history at latest and restores the first unread reply, with real a
     await ask(page, `Is everyone equal under the law? ${i}`);
     await expect(page.locator('article.msg.bot:not(.pending)').nth(i)).toBeVisible();
   }
-  await expect(page.locator('.message-receipt[title="Answered"]')).toHaveCount(6);
+  await expect(page.locator('[data-slot="message-receipt"][title="Answered"]')).toHaveCount(6);
   await page.reload();
   await page.waitForSelector('html[data-ready="true"]');
   await expect.poll(() => page.locator('#thread').evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight)).toBeLessThanOrEqual(64);

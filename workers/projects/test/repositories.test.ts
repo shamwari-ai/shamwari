@@ -20,8 +20,9 @@ function github(reply: (asked: Asked) => Response | Promise<Response>) {
   } as unknown as Env;
   return { env, asked };
 }
+const ctx = { waitUntil: () => undefined } as unknown as ExecutionContext;
 const post = (env: Env, path: string, body: unknown) =>
-  worker.fetch(new Request(`https://shamwari-projects${path}`, { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body) }), env);
+  worker.fetch(new Request(`https://shamwari-projects${path}`, { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body) }), env, ctx);
 const missing = () => Response.json({ error: 'not_found' }, { status: 404 });
 
 afterEach(() => vi.useRealTimers());
@@ -123,5 +124,5 @@ describe('answering from the chosen repositories', () => {
 it('serves nothing else', async () => {
   const { env } = github(missing);
   expect((await post(env, '/v1/projects', {})).status).toBe(404);
-  expect((await worker.fetch(new Request('https://shamwari-projects/v1/repositories/context'), env)).status).toBe(405);
+  expect((await worker.fetch(new Request('https://shamwari-projects/v1/repositories/context'), env, ctx)).status).toBe(405);
 });

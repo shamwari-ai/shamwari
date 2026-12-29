@@ -34,6 +34,7 @@ export const METRIC_ROUTES = [
   '/ready',
   '/v1/models',
   '/v1/usage',
+  '/v1/profile/missing',
   '/v1/ground/context',
   '/v1/chat/completions',
   '/v1/responses',

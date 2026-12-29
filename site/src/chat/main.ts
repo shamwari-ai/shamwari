@@ -1,4 +1,5 @@
 import { startApp } from './app';
+import { takeGithubReturn } from './github-return';
 import { LANGUAGES } from './strings';
 import { authModeOf } from './auth-mode';
 import { isBusy, whenIdle } from './busy';
@@ -8,6 +9,7 @@ import { applyTheme, savedTheme } from './theme';
 import { startFonts } from './fonts';
 import { hideInstallCard, startInstallCard } from './install-card';
 
+takeGithubReturn();
 // A theme chosen in the command menu, before anything is drawn.
 applyTheme(savedTheme());
 

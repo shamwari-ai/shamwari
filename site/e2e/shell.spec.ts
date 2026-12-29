@@ -18,7 +18,7 @@ test('history is grouped by day, one line per chat with its time, and Search fin
   await expect(rows.first().locator('.chat-row-when')).not.toHaveText('');
   // One line each: the title is cut with an ellipsis, never wrapped.
   for (const h of await rows.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height))) expect(h).toBeLessThanOrEqual(50);
-  await expect(page.locator('#history-list button.chat-row[aria-current="true"]')).toHaveCount(1);
+  await expect(page.locator('#history-list button.chat-row[aria-current="page"]')).toHaveCount(1);
 
   // Search is a page of its own: a chat's name, or anything said in it, and nothing is sent while typing.
   await makeProject(page, 'Searched homes');
@@ -115,8 +115,13 @@ test('the composer has one edge: the container, not the text box inside it', asy
   const box = await page.locator('#q').evaluate((el) => ({ border: parseFloat(getComputedStyle(el).borderTopWidth), bg: getComputedStyle(el).backgroundColor }));
   expect(box.border).toBe(0);
   expect(box.bg).toBe('rgba(0, 0, 0, 0)');
+  const edge = () => page.locator('.composer').evaluate((el) => ({ line: getComputedStyle(el).borderTopColor, ring: getComputedStyle(el).boxShadow }));
+  const rest = await edge();
   await page.locator('#q').focus();
-  expect(await page.locator('.composer').evaluate((el) => getComputedStyle(el).outlineStyle), 'the ring is the container\'s').toBe('solid');
+  const focused = await edge();
+  expect(rest.ring).toBe('none');
+  expect(focused.ring, 'the ring is the container\'s').toContain(focused.line);
+  expect(focused.line).not.toBe(rest.line);
 });
 
 test('the chat\'s "..." menu sits by its title and holds pin, project and delete', async ({ page }) => {

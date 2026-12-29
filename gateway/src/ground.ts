@@ -4,6 +4,7 @@ import { groundSearch, groundStoreConfigured } from './ground-store';
 import { rankOwnSites, searchOwnSites } from './own-sites';
 import { searchPublicDocs } from './ai-search';
 import { askLive } from './live';
+import { askPluginLookup } from './plugin-lookup';
 import { isRepository, quoteRepository, REPOSITORY_NOTE, type RepositoryContext } from './repositories';
 import { providerScope, ScopeRefusal } from './scope';
 import type { ScopeResolution } from './scope';
@@ -93,7 +94,7 @@ export async function ground(
   /** The caller will answer from Ground alone (extractive mode), so it is worth waiting for. */
   extractive = false,
   /** Reads the project's GitHub repositories for this question. Never throws. */
-  readRepositories?: (question: string) => Promise<RepositoryContext>,
+  readRepositories?: (question: string, checked: boolean) => Promise<RepositoryContext>,
 ): Promise<GroundResult> {
   const { scope, destination } = decision;
   const lastUser = [...messages].reverse().find((m) => m.role === 'user');
@@ -147,6 +148,9 @@ export async function ground(
 
   // Weather and our other services (live.ts), under the same Rule 1 gate and in parallel. Never throws.
   const live = cloudMaySee && scope === 'platform' ? askLive(env, messages) : Promise.resolve({ chunks: [], notes: [] });
+
+  // What a built-in plugin's server knows (plugin-lookup.ts): the same gate, in parallel. Never throws.
+  const looked = cloudMaySee && scope === 'platform' ? askPluginLookup(env, messages) : Promise.resolve([]);
 
   let embedding: number[] | null = null;
   if (cloudMaySee) {
@@ -242,14 +246,18 @@ export async function ground(
   for (const c of fromSites) if (c.source_url) seen.add(c.source_url);
   // A live fact is the direct answer to what was asked, so it goes first.
   const { chunks: facts, notes } = await live;
-  chunks = [...facts, ...chunks, ...fromSites, ...fromDocs.filter((c) => !c.source_url || !seen.has(c.source_url))];
+  // Then what a plugin's server says about it: asked only when the question names that plugin's subject.
+  const found = await looked;
+  for (const c of found) if (c.source_url) seen.add(c.source_url);
+  chunks = [...facts, ...found, ...chunks, ...fromSites, ...fromDocs.filter((c) => !c.source_url || !seen.has(c.source_url))];
   const note = notes.length ? `--- FOR THIS QUESTION ---\n${notes.join('\n')}` : '';
 
   // The project's repositories (repositories.ts), under the same Rule 1 gate, and only once Core has agreed that the question
   // is not about the person: which files are read would tell GitHub what was asked about.
+  // When Core could not be asked, the reader is told, and leaves private repositories alone (repositories.ts).
   // Extractive mode answers with vetted passages word for word, which a repository's text is not.
   const mayRead = cloudMaySee && scope === 'platform' && !extractive && !coreNeeds;
-  const read = mayRead ? await readRepositories?.(lastUser.content) : undefined;
+  const read = mayRead ? await readRepositories?.(lastUser.content, !unavailable) : undefined;
   if (read) chunks = [...chunks, ...read.chunks];
 
   if (chunks.length === 0 && !note) {
@@ -258,12 +266,15 @@ export async function ground(
 
   const context = chunks
     .map((c, i) => {
-      // A file's path was written by the repository's owner too, so it goes inside the quoting with the text.
+      // A file's path was written by the repository's owner too, so it goes inside the quoting with the text, and so
+      // does its link, which holds the path.
       const quote = isRepository(c);
       const cite = quote ? c.authority : [c.title, c.heading, c.authority].filter(Boolean).join(' — ');
       const eff = c.effective_from ? ` (effective ${c.effective_from})` : '';
       const link = c.source_url ? `\nLink: ${c.source_url}` : '';
-      return `[${i + 1}] ${cite}${eff}${link}\n${quote ? quoteRepository(`${c.title}\n${c.content}`) : c.content}`;
+      return quote
+        ? `[${i + 1}] ${cite}${eff}\n${quoteRepository(`${c.title}${link}\n${c.content}`)}`
+        : `[${i + 1}] ${cite}${eff}${link}\n${c.content}`;
     })
     .join('\n\n');
   const quoted = read?.chunks.length ? `${REPOSITORY_NOTE}\n\n` : '';

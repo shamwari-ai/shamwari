@@ -69,7 +69,7 @@ What the other layers share.
 | Org defaults    | `shamwari-ai/.github`   | Contribution rules, reusable workflows, rulesets.                                            |
 | Design notes    | `shamwari/docs`         | This directory. Public architecture pages for `docs.shamwari.ai` live in `shamwari-ai/docs`. |
 | Scripts         | `shamwari/scripts`      | `e2e.sh` (Worker against real Core) and generators.                                          |
-| Catalog entries | `shamwari/integrations` | Prepared entries for outside catalogs (models.dev). Not submitted.                           |
+| Catalog entries | `shamwari/integrations` | Entries for outside catalogs (models.dev). Not to be submitted: no public Shamwari API.      |
 
 ```
 Products          site (/chat/), mobile, shamwari-web (scaffold), shamwari-ai/docs

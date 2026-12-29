@@ -110,7 +110,9 @@ Where the chat departs from the library, and why:
   mouse (`--read` and `--ui`, the same size), and what says something about another thing is 15 px (`--meta`). A heading
   inside an answer is that size in bold. Only titles are larger, in the serif. Mzizi's own parts follow it too, because
   `body` points their `--fs-body` and `--fs-small` at the same two sizes. The floor's 14 px is a minimum, so nothing uses
-  it.
+  it. The one exception is the phone's bottom bar: its names are 12 px under a 24 px icon, so that both fit in the pill.
+  Mzizi settled those sizes for every Mukoko app, `@bundu/ui` draws them, and `chat.css` must not restyle them.
+  `e2e/mobile-dock.spec.ts` holds the bar to them.
 - **One icon scale.** 16 px beside a note (`--icon-note`), 20 px beside words (`--icon`), 24 px alone in a bar
   (`--icon-bar`): the sizes in Mzizi's icon guide, which `@bundu/ui` does not ship as tokens yet. An icon never takes the
   size of the text beside it. `e2e/type-scale.spec.ts` reads every screen and fails on any other text or icon size.
@@ -120,10 +122,13 @@ Where the chat departs from the library, and why:
   Mzizi's own profile card, tabs, groups and rows (`@bundu/ui/app/*`), the ones every Mukoko app shows. The markup is one
   built piece, `/chat/pages/` (`app-src/pages/chat/pages/index.astro`), and `src/chat/pages.ts` fetches it, its look and
   its words (`page-strings.ts`) when a page is first opened, or once the chat is idle; the service worker keeps it for
-  offline use. None of it is in the first load, and `check.mjs` gives it a budget of its own (14 KB gzipped). If it cannot
+  offline use. None of it is in the first load, and `check.mjs` gives it a budget of its own (14 KB gzipped): the markup names each text
+  and `pages.ts` writes it, so the words are not sent twice. If it cannot
   be loaded the page says so and offers Try again. A row is added only when Shamwari can really do the thing: there are no
   alerts, interests or places here because nothing is behind them yet. Each list is filled by copying Mzizi's own
-  row (`src/chat/rows.ts`), never by drawing one, and `e2e/sidenav.spec.ts` compares every page's title and cards with those of Settings.
+  row (`src/chat/rows.ts`; a task, a board column and the menu that moves a card are `TaskItem`, `TaskColumn` and `ActionMenu`, copied by
+  `src/chat/task-item.ts`), never by drawing one. The page headings, search boxes, empty and error states are Mzizi's too
+  (`mzizi-page.css`, `mzizi-workspace.css`), and `e2e/sidenav.spec.ts` compares every page's title and cards with those of Settings.
 - **An update is seen, and applied, from any page.** The card "A new Shamwari is ready" stands outside the chat's dock, because
   every other page hides the dock. "Check for updates" in Settings is a request, so the new version then applies by itself; a
   draft holds it back and is named as the reason, and a download that fails says so (`main.ts`, `update-reload.ts`).
@@ -139,7 +144,8 @@ Where the chat departs from the library, and why:
   part of the pages piece). Context lists the chat's project, skills, files and sources; Tasks the tasks written from it;
   Artifacts the answers kept from it, and one of those opens there with its versions. From 64rem it is a column beside the
   chat and the device remembers whether it was open; below that it is a sheet which never opens by itself. It reads only this
-  device. A browser gets a tab when there is one (#494).
+  device. Its head, body and look are Mzizi's side panel, held in a `<dialog>`, because on a phone the page behind a sheet must not
+  be reachable. A browser gets a tab when there is one (#494).
 - **One search.** `#search` (`src/chat/search.ts`) looks in chats and everything said in them, projects, tasks, saved answers
   and skills, on this device only. It replaced the side menu's field, which knew only the names of chats.
   - Profile: You (your details, what is on this device), Usage (`docs/usage-limits.md`, asked for again each time it is shown;
@@ -193,6 +199,15 @@ use `plainText()`, so the clipboard and a WhatsApp message get plain words. Refs
   taps. An update takes its place, so there is never more than one card.
 - **Receipts** (answered, waiting to send, needs attention) hang off the top left
   corner of the question, outside its text, drawn with Mzizi's icons.
+- **Messages, the message box, the "/" list and the commands are Mzizi's**
+  (`mzizi-chat.css`, by `data-slot`). `render.ts` and `index.astro` write the
+  markup of `ChatMessage` and `MessageBox`; `commands.ts` fills Mzizi's pick
+  list and leaves its keys to it. `chat.css` keeps only the app's brand tint,
+  its icon scale and the one-row box on a phone.
+- **The sidebar's rows are Mzizi's** (`mzizi-sidebar.css`, by `data-nav-row` and
+  `data-slot`): sections, chats, badges, headings and the foot. The app keeps only
+  their height, the collapsed rail and the phone drawer. The open row is marked
+  with `aria-current="page"`, for a chat as for a section.
 - **Service worker** (`/chat/sw.js`, scope `/chat/`, generated by
   `site/scripts/post-build.mjs` with the exact hashed files of that build).
   The shell opens from cache first and refreshes in the background, so it paints
@@ -218,7 +233,8 @@ use `plainText()`, so the clipboard and a WhatsApp message get plain words. Refs
 
 ## Data decisions
 
-- **History is local only; the server keeps a service record, not content.**
+- **History is local only; the server keeps a service record, not content.** (Chats that follow the account are
+  built and off for everyone: `docs/saved-chats.md`.)
   Conversations are kept in IndexedDB on the device and the app never syncs them
   anywhere. "New chat" starts an empty thread; "Delete history" wipes the
   database. Owner decision (2026-10-31): for the `pwa` channel the gateway keeps
@@ -406,7 +422,7 @@ notes and finished tasks. `src/chat/task.ts` holds what may follow what, `src/ch
 - **On this device**, in the same per-account store as the chats. Nothing is sent. Delete everything removes tasks too; deleting a
   project keeps its tasks.
 - **The board** (`src/chat/board-ui.ts`). `#tasks/board/all` shows the same tasks side by side by where they stand, and
-  `#tasks/board/<project id>` those of one project. A menu on each card moves it, so it works by touch, keyboard and screen reader;
+  `#tasks/board/<project id>` those of one project. A menu on each card moves it and its box finishes it, so it works by touch, keyboard and screen reader;
   dragging is an extra for a mouse. The board keeps no order or state of its own. "Needs you" shows only when something is in it,
   because none of a person's own tasks ever is. Done shows the latest ten and links to the rest.
 - **A project's icon and colour** (`src/chat/project-icon.ts`). The form offers the 40 subjects and five colours every Mukoko app
@@ -416,6 +432,16 @@ notes and finished tasks. `src/chat/task.ts` holds what may follow what, `src/ch
   `#projects/edit/new` (or `/edit/<id>`) names it and says what it is for. A task, chat or answer says which project it is in; a
   project keeps no list of its own, so the project's page and the Tasks page cannot disagree. What a project is for is shown to the
   person only: it is not sent with a question.
+- **GitHub repositories** (`src/chat/repositories-ui.ts`). A project can name up to three repositories. The gateway checks
+  one when it is added (`POST /v1/projects/repositories`) and reads them for each question asked in the project's chats; the device
+  keeps only which ones were chosen. They are not sent with a question about the person's own information. When one could not be
+  read, the answer says so. Signed-in people only.
+- **A person's own GitHub account** (`src/chat/github-account-ui.ts`), for private repositories. Nothing shows until the gateway says
+  linking is on. **Link GitHub** goes to GitHub, which sends the browser back to `/chat/github/`: that is the app itself under another
+  address (`worker/gate.ts`), which takes GitHub's code out of the address before anything else runs (`src/chat/github-return.ts`), opens
+  the project the person left and finishes the link as whoever is signed in. What Shamwari does with a private repository is said above
+  the choice, before one can be picked. A private repository goes with a question as `private: true`; that gives nobody access, because
+  GitHub decides what the asking person's account may open. The page never holds a GitHub token.
 
 ## Attachments, phase 1: on this device only (2026-11-12)
 
@@ -452,10 +478,23 @@ set apart by weight (600), not by a box; message text is 14px (`--fs-small`, the
 muted. Copy answer, Share answer (only where the browser can share; closing the sheet is not an error, any other failure copies the text instead)
 and Save answer are text buttons. Refusal and error boxes stay: they are notices, not bubbles.
 
+## "Complete your profile" (2026-12-29, off)
+
+While a first name, last name, username or date of birth is missing from a person's Mukoko account, the first row of every page says which, with one link to
+the step on `identity.mukoko.com` that asks for them and brings the person back to the page they were on. It is Mzizi's `Notice`, shown by
+`chat/profile-card.ts`, which is fetched after the chat itself. It has no close button, and it never blocks the chat.
+
+- **Off** unless the build has `PUBLIC_CHAT_PROFILE_CARD=true` (`chat/features.ts`). Turn it on only when the step is live. The gateway's
+  `GET /v1/profile/missing` (`gateway/src/profile.ts`) names what is missing, never what a person gave. The Servers API answers only for the
+  people it is being tried with; everybody else gets a 404 and sees no row.
+- It stays hidden when nothing is missing, signed out, offline, in offline mode, on any error or an answer without the list, and while the
+  phone's keyboard is open. It asks again when the person comes back to the app, so it goes once the step is done.
+- The words are in English in all three languages until a fluent reader has written the Shona and Ndebele lines.
+
 ## Skills: Agent Skills from SKILL.md, with a builder (2026-11-17)
 
 Owner's request (2026-11-17), answering the audit in #291 ("Skills as SKILL.md: FAIL, the tab exists with no loader"). The drawer's
-**Plugins** row opens again, on a **Skills** tab first (Plugins and MCP list the official first-party servers). It is on by default;
+**Plugins** row opens again, on a **Skills** tab first (Plugins and MCP list the official first-party servers, on Mzizi's `PluginItem`, with no state or button until chat calls them). It is on by default;
 a build with `PUBLIC_CHAT_SKILLS=false` leaves it out and Plugins goes back to a "Coming soon" row (`chat/features.ts`, held by
 `check.mjs` and `test/app/features.test.ts`).
 
@@ -476,7 +515,7 @@ a build with `PUBLIC_CHAT_SKILLS=false` leaves it out and Plugins goes back to a
   the form, a field the spec does not allow is named and left out on save). Two skills cannot share a name.
 - **Three sources.** _Personal_: written in Lite (scope `personal`). _Platform_: published by Shamwari (scope `platform`, read-only;
   `PLATFORM_SKILLS` in `chat/skills.ts` is loaded from the canonical `SKILL.md` files under `skills/`). _Plugin_: imported from a SKILL.md file
-  (another tool's, or the person's own), with the scope chosen at import, `personal` unless the person picks the other option.
+  (another tool's, or the person's own), with the scope chosen when it is saved (a skill written here too, since 2026-12-29), `personal` unless the person picks the other option.
 - **Storage.** On the device: IndexedDB `skills` (database version 4), per person like the chats. Each skill is one self-contained
   record, `{ id, source, scope, skillMd, createdAt, updatedAt }`, where `skillMd` is the whole SKILL.md text and the source of truth,
   so it can move to the person's Bundu Cell (proposed, `siafuDB/cell`, owned by another team) without being reshaped. Deleting chat
@@ -499,11 +538,11 @@ a build with `PUBLIC_CHAT_SKILLS=false` leaves it out and Plugins goes back to a
   constant system prompt and the Ground context, never in place of it (`gateway/src/skills.ts`); as a second check it runs the personal
   rules over each skill's own words, and a skill that looks personal makes the request personal scope too. Tests:
   `gateway/test/scope-decision.test.ts` ("skills: ..."), `site/test/app/skills.test.ts`, `site/e2e/skills.spec.ts`.
-- **Languages.** Every new string is in `strings.ts`, `strings-sn.ts` and `strings-nd.ts`. The builder's words are English in the Shona
+- **Languages.** What the chat says is in `strings.ts`, `strings-sn.ts` and `strings-nd.ts`; what only a page says is in `page-strings.ts`, out of the first load (a test checks this). The builder's words are English in the Shona
   and Ndebele files (the fallback those files already use for Plugins, Skills and MCP) except Cancel, Delete and Name, which reuse words the
   files already have. A native speaker should write the rest.
-- **Published platform skills** (#435): `skills/zimbabwe-law-and-tax`, `skills/shona-ndebele-drafting` and
-  `skills/shamwari-api-and-opencode`. They appear in the Skills tab as "From Shamwari", can be picked and exported, and cannot
+- **Published platform skills** (#435): `skills/zimbabwe-law-and-tax`, `skills/shona-ndebele-drafting`,
+  `skills/shamwari-api-and-opencode`, `skills/skill-and-plugin-builder` and `skills/mcp-server-builder`. They appear in the Skills tab as "From Shamwari", can be picked and exported, and cannot
   be edited or deleted there. Tests: `site/test/app/platform-skills.test.ts`, `gateway/test/platform-skills.test.ts`.
 - **Not built yet:** sync to the profile; skill resources beyond `SKILL.md`
   (`scripts/`, `references/`, `assets/` are not read, and a skill's `allowed-tools` grants nothing: Lite runs no tools).

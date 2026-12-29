@@ -8,12 +8,20 @@
 // `t:key` is explained in
 // Translated.astro. Each `data-page` is one address after the # (docs/chat-app.md). A control appears here only when Shamwari can
 // really do it.
+import ActionMenu from '@bundu/ui/app/ActionMenu.astro';
+import EmptyState from '@bundu/ui/app/EmptyState.astro';
+import PageHeader from '@bundu/ui/app/PageHeader.astro';
 import ProfileCard from '@bundu/ui/app/ProfileCard.astro';
 import ProfileTabs from '@bundu/ui/app/ProfileTabs.astro';
+import SearchField from '@bundu/ui/app/SearchField.astro';
 import SettingsGroup from '@bundu/ui/app/SettingsGroup.astro';
 import SettingsRow from '@bundu/ui/app/SettingsRow.astro';
+import StateMessage from '@bundu/ui/app/StateMessage.astro';
+import TaskColumn from '@bundu/ui/app/TaskColumn.astro';
+import PluginItem from '@bundu/ui/app/PluginItem.astro';
+import TaskItem from '@bundu/ui/app/TaskItem.astro';
+import { TASK_STATES } from '@bundu/ui/app/task-state';
 import Icon from '@bundu/ui/Icon.astro';
-import PageHead from '../../../components/PageHead.astro';
 import Translated from '../../../components/Translated.astro';
 import { authModeOf } from '../../../../src/chat/auth-mode';
 import { skillsEnabled } from '../../../../src/chat/features';
@@ -55,7 +63,13 @@ const taskTabs = [
 /** A page a row opened, whose title is the thing itself (its module writes it). */
 const inside = (words: string, href: string, description?: string) => ({ title: '…', description, backHref: href, backLabel: `t:${words}` });
 /** The rows src/chat/rows.ts copies: one for each kind of thing. */
-const rowIcons = { project: 'folder', chat: 'message', artifact: 'files', task: 'list-checks', skill: 'graduation-cap', file: 'paperclip', source: 'book-open' } as const;
+const rowIcons = { project: 'folder', chat: 'message', artifact: 'files', skill: 'graduation-cap', file: 'paperclip', source: 'book-open' } as const;
+/** Where a person can move a task. The one it is in keeps its tick. */
+const moves = [
+  { value: 'todo', icon: TASK_STATES.todo.icon },
+  { value: 'doing', icon: TASK_STATES.running.icon },
+  { value: 'done', icon: TASK_STATES.done.icon },
+].map((m) => ({ ...m, label: '-', current: true }));
 /** The panel beside the chat. A browser gets a tab when there is one (#494). */
 const panelTabs = [
   { label: 't:tabContext', href: '#panel/context' },
@@ -82,10 +96,10 @@ const themes = [
 <Translated>
   <div data-into="search">
     <div data-slot="mzizi-profile-page-layout" data-look="profile">
-      <PageHead id="search-heading" title="t:search" line="t:searchLine" />
+      <PageHeader titleId="search-heading" title="t:search" description="t:searchLine" />
       <div data-page="search">
         <ProfileTabs tabs={[]}>
-          <label class="page-search"><Icon name="search" /><input type="search" id="search-all" autocomplete="off" placeholder="t:searchAll" aria-label="t:searchAll" /></label>
+          <SearchField id="search-all" label="t:searchAll" placeholder="t:searchAll" />
           <p id="search-status" class="note" role="status"></p>
           <SettingsGroup title="t:chats" rows><div id="found-chats" class="page-rows" data-of="chats" /></SettingsGroup>
           <SettingsGroup title="t:projects" rows><div id="found-projects" class="page-rows" data-of="projects" /></SettingsGroup>
@@ -99,10 +113,10 @@ const themes = [
 
   <div data-into="projects">
     <div data-slot="mzizi-profile-page-layout" data-look="profile">
-      <PageHead id="projects-heading" title="t:projects" line="t:projectsLine"><a class="btn primary" href="#projects/edit/new">t:newProject</a></PageHead>
+      <PageHeader titleId="projects-heading" title="t:projects" description="t:projectsLine"><a class="btn primary" slot="actions" href="#projects/edit/new">t:newProject</a></PageHeader>
       <div data-page="projects">
         <ProfileTabs tabs={[]}>
-          <label class="page-search"><Icon name="search" /><input type="search" id="projects-search" placeholder="t:searchProjects" aria-label="t:searchProjects" /></label>
+          <SearchField id="projects-search" label="t:searchProjects" placeholder="t:searchProjects" />
           <SettingsGroup title="t:projects" hideTitle rows><div id="project-list" class="page-rows" data-of="projects" /></SettingsGroup>
         </ProfileTabs>
       </div>
@@ -138,6 +152,18 @@ const themes = [
             <SettingsGroup title="t:chats" rows><div id="project-chats" class="page-rows" data-of="chats" /></SettingsGroup>
             <button type="button" id="project-chat-new" class="btn">t:newChatHere</button>
             <SettingsGroup title="t:artifacts" rows><div id="project-artifacts" class="page-rows" data-of="artifacts" /></SettingsGroup>
+            <SettingsGroup title="t:repositories" description="t:repositoriesHelp" rows>
+              <div id="project-repositories" class="page-rows" />
+              <div class="page-stack page-pad">
+                <form id="repository-form" class="page-stack" autocomplete="off">
+                  <label for="repository-name">t:repositoryName</label>
+                  <input id="repository-name" maxlength="200" required autocapitalize="none" spellcheck="false" placeholder="owner/name" />
+                  <button type="submit" class="btn">t:repositoryAdd</button>
+                </form>
+                <div id="github-account" class="page-stack" hidden />
+                <p id="repository-note" role="status"></p>
+              </div>
+            </SettingsGroup>
             <SettingsGroup title="t:manageProject" rows>
               <SettingsRow label="t:editProject" description="t:editProjectLine" icon="edit"><a id="project-edit" class="btn" href="#projects/edit/new">t:editTask</a></SettingsRow>
               <SettingsRow label="t:pinned" description="t:pinnedLine" icon="bookmark"><button type="button" id="project-pin" class="btn" aria-pressed="false">t:pinProject</button></SettingsRow>
@@ -151,10 +177,10 @@ const themes = [
 
   <div data-into="tasks">
     <div data-slot="mzizi-profile-page-layout" data-look="profile">
-      <PageHead id="tasks-heading" title="t:tasks" line="t:tasksLine"><a class="btn primary" href="#tasks/edit/new">t:newTask</a></PageHead>
+      <PageHeader titleId="tasks-heading" title="t:tasks" description="t:tasksLine"><a class="btn primary" slot="actions" href="#tasks/edit/new">t:newTask</a></PageHeader>
       <div data-page="tasks">
         <ProfileTabs label="t:tasks" tabs={taskTabs} current="#tasks">
-          <label class="page-search"><Icon name="search" /><input type="search" id="tasks-search" placeholder="t:searchTasks" aria-label="t:searchTasks" /></label>
+          <SearchField id="tasks-search" label="t:searchTasks" placeholder="t:searchTasks" />
           <SettingsGroup title="t:tasksNeedYou" rows><div id="task-needs_you" class="page-rows" /></SettingsGroup>
           <SettingsGroup title="t:taskDoing" rows><div id="task-doing" class="page-rows" /></SettingsGroup>
           <SettingsGroup title="t:taskOpen" rows><div id="task-todo" class="page-rows" data-of="tasks" /></SettingsGroup>
@@ -164,15 +190,7 @@ const themes = [
       <div data-page="tasks/board/*">
         <ProfileTabs label="t:tasks" tabs={taskTabs} current="#tasks/board/all">
           <div class="page-stack"><label for="board-project">t:project</label><select id="board-project"></select></div>
-          <div id="task-board" class="board">
-            <SettingsGroup title="t:taskOpen" rows><div id="board-todo" class="page-rows" data-of="tasks" /></SettingsGroup>
-            <SettingsGroup title="t:taskDoing" rows><div id="board-doing" class="page-rows" data-of="tasks" /></SettingsGroup>
-            <SettingsGroup title="t:tasksNeedYou" rows><div id="board-needs_you" class="page-rows" data-of="tasks" /></SettingsGroup>
-            <SettingsGroup title="t:taskCompleted" rows>
-              <div id="board-done" class="page-rows" data-of="tasks" />
-              <a id="board-more" class="page-more" href="#tasks/done">t:boardMore</a>
-            </SettingsGroup>
-          </div>
+          <div id="task-board" data-slot="task-columns" />
         </ProfileTabs>
       </div>
       <div data-page="tasks/done">
@@ -219,10 +237,10 @@ const themes = [
 
   <div data-into="artifacts">
     <div data-slot="mzizi-profile-page-layout" data-look="profile">
-      <PageHead id="artifacts-heading" title="t:artifacts" line="t:artifactsLine" />
+      <PageHeader titleId="artifacts-heading" title="t:artifacts" description="t:artifactsLine" />
       <div data-page="artifacts">
         <ProfileTabs tabs={[]}>
-          <label class="page-search"><Icon name="search" /><input type="search" id="artifact-search" placeholder="t:searchArtifacts" aria-label="t:searchArtifacts" /></label>
+          <SearchField id="artifact-search" label="t:searchArtifacts" placeholder="t:searchArtifacts" />
           <SettingsGroup title="t:artifacts" hideTitle rows><div id="artifact-list" class="page-rows" data-of="artifacts" /></SettingsGroup>
         </ProfileTabs>
       </div>
@@ -231,13 +249,13 @@ const themes = [
 
   <div data-into="plugins">
     <div data-slot="mzizi-profile-page-layout" data-look="profile">
-      <PageHead id="plugins-heading" title="t:navPlugins" line="t:pluginsLine" />
+      <PageHeader titleId="plugins-heading" title="t:navPlugins" description="t:pluginsLine" />
       {
         showSkills && (
           <>
             <div data-page="plugins">
               <ProfileTabs label="t:navPlugins" tabs={pluginTabs} current="#plugins">
-                <label class="page-search"><Icon name="search" /><input type="search" id="plugins-search" placeholder="t:searchSkills" aria-label="t:searchSkills" /></label>
+                <SearchField id="plugins-search" label="t:searchSkills" placeholder="t:searchSkills" />
                 <SettingsGroup title="t:skillsTab" description="t:skillsHow" hideTitle rows><div id="skill-list" class="page-rows" /></SettingsGroup>
                 <div class="page-actions">
                   <a id="skill-new" class="btn primary" href="#plugins/edit/new">t:newSkill</a>
@@ -463,6 +481,7 @@ const themes = [
       <div data-page="settings/privacy">
         <ProfileTabs label="t:settings" tabs={settingsTabs} current={privacy.href}>
           <SettingsGroup title="t:yourChats" description="t:savedHere" rows>
+            {mukoko && <div id="follow-row" hidden><SettingsRow label="t:followTitle" description="t:offlineModeOff" icon="message" href="#settings/saved-chats" /></div>}
             <SettingsRow label="t:saveChats" description="t:saveChatsLine" icon="download" href="#settings/save-chats" />
             <SettingsRow label="t:deleteHistory" description="t:deleteLine" icon="trash" tone="danger" href="#settings/delete-history" />
           </SettingsGroup>
@@ -472,6 +491,34 @@ const themes = [
           </SettingsGroup>
         </ProfileTabs>
       </div>
+      {
+        mukoko && (
+          <div data-page="settings/saved-chats">
+            <ProfileTabs label="t:settings" tabs={settingsTabs} current={privacy.href} section={from('followTitle', privacy, 'followHelp')}>
+              <SettingsGroup title="t:followTitle" hideTitle>
+                <div class="page-stack">
+                  <button type="button" id="follow" role="switch" aria-checked="false" class="btn offline-switch" disabled>
+                    <span>t:followSwitch</span>
+                    <span class="offline-state" aria-hidden="true">t:offlineModeOff</span>
+                  </button>
+                  <p class="note" role="status" id="follow-state"></p>
+                  <div class="page-stack" id="follow-here" hidden>
+                    <p></p>
+                    <button type="button" id="follow-add" class="btn">t:followAdd</button>
+                  </div>
+                  <div class="page-stack" id="follow-left" hidden>
+                    <p>t:followLeft</p>
+                    <button type="button" id="follow-delete" class="btn danger">t:followDelete</button>
+                  </div>
+                  <p>t:followPrivate</p>
+                  <p>t:followDeletes</p>
+                  <p>t:followShared</p>
+                </div>
+              </SettingsGroup>
+            </ProfileTabs>
+          </div>
+        )
+      }
       <div data-page="settings/save-chats">
         <ProfileTabs label="t:settings" tabs={settingsTabs} current={privacy.href} section={from('saveChats', privacy, 'saveChatsHelp')}>
           <SettingsGroup title="t:saveChats" hideTitle>
@@ -487,6 +534,7 @@ const themes = [
           <SettingsGroup title="t:deleteHistory" hideTitle>
             <div class="page-stack">
               <p data-fill="chats-here"></p>
+              <p id="delete-both" hidden>t:deleteBoth</p>
               <button type="button" id="delete-history" class="btn danger">t:deleteNow</button>
             </div>
           </SettingsGroup>
@@ -522,12 +570,13 @@ const themes = [
   </div>
   {/* The panel beside the chat, and the saved answer that opens in it (src/chat/panel.ts). */}
   <div data-into="panel">
+    <div data-slot="side-panel-head">
+      <h2 id="panel-title" data-slot="side-panel-title" tabindex="-1">t:chatPanel</h2>
+      <button type="button" id="panel-widen" class="icon-btn" aria-pressed="false" aria-label="t:widen"><Icon name="arrows-left-right" class="i" /></button>
+      <button type="button" id="panel-close" data-slot="side-panel-close" aria-label="t:close"><Icon name="close" class="i" /></button>
+    </div>
+    <div data-slot="side-panel-body">
     <div data-slot="mzizi-profile-page-layout" data-look="profile">
-      <div class="page-head panel-head">
-        <h2 id="panel-title" tabindex="-1">t:chatPanel</h2>
-        <button type="button" id="panel-widen" class="icon-btn" aria-pressed="false" aria-label="t:widen"><Icon name="arrows-left-right" class="i" /></button>
-        <button type="button" id="panel-close" class="icon-btn" aria-label="t:close"><Icon name="close" class="i" /></button>
-      </div>
       <div id="panel-tabs">
         <ProfileTabs label="t:chatPanel" tabs={panelTabs} current="#panel/context">
           <div data-page="panel/context" class="page-groups">
@@ -573,12 +622,23 @@ const themes = [
         </ProfileTabs>
       </div>
     </div>
+    </div>
   </div>
   {/* One signed-in device, copied for each. */}
   <template id="device-phone"><SettingsRow label="-" description="-" icon="smartphone"><button type="button" class="btn">t:signOut</button></SettingsRow></template>
   <template id="device-desktop"><SettingsRow label="-" description="-" icon="monitor"><button type="button" class="btn">t:signOut</button></SettingsRow></template>
-  {/* One project, chat, artifact, task or skill, copied for each (src/chat/rows.ts). */}
+  <template id="repository-row"><SettingsRow label="-" description="-" icon="code"><button type="button" class="btn">t:removeAttachment</button></SettingsRow></template>
+  {/* What src/chat/rows.ts copies: a row for each kind of thing, a task in each state and one with a box to tick, the menu that moves
+      a card on the board, a list with nothing in it, and a part that could not be opened. */}
   <template id="work-rows">
     {Object.entries(rowIcons).map(([kind, icon]) => <div data-row={kind}><SettingsRow label="-" description="-" note="-" icon={icon} href="#" /></div>)}
+    {/* Tasks and the board (src/chat/task-item.ts, board-ui.ts). */}
+    <div data-row="task"><TaskItem title="-" state="todo" stateLabel="-" project="-" when="-" tick="-" href="#" /></div>
+    {Object.entries(TASK_STATES).map(([state, { icon }]) => <div data-row={`mark-${state}`}><span data-slot="task-mark"><Icon name={icon} /></span></div>)}
+    <div data-row="task-column"><TaskColumn title="-" id="-" count={0} /></div>
+    <div data-row="task-menu"><ActionMenu id="-" label="-" items={moves} /></div>
+    <div data-row="plugin"><PluginItem name="-" summary="-" note="-" href="#"><Icon slot="control" name="external" /></PluginItem></div>
+    <div data-row="empty"><EmptyState title="-" icon="folder" level={3} look="plain" /></div>
+    <div data-row="part-failed"><StateMessage kind="error" look="plain" title="" message="t:partFailed"><button type="button" class="btn">t:retry</button></StateMessage></div>
   </template>
 </Translated>

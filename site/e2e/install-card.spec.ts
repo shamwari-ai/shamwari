@@ -63,7 +63,7 @@ test('the receipt hangs off the corner of the question and adds no height to it'
   await openChat(page);
   await ask(page, 'Does everyone have equal rights before the law?');
   const question = page.locator('.msg.user').first();
-  const receipt = question.locator('.message-receipt[title="Answered"]');
+  const receipt = question.locator('[data-slot="message-receipt"][title="Answered"]');
   await expect(receipt).toBeVisible();
   await expect(receipt.locator('svg')).toBeVisible();
   const q = (await question.boundingBox())!;

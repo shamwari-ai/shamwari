@@ -25,6 +25,8 @@ export interface ChatRequest {
   summarise?: true;
   /** Platform-scope skills on in this chat. Never a personal-scope one: those stay on the device. */
   skills?: { name: string; description: string; instructions: string }[];
+  /** The GitHub repositories of the project this chat is in (gateway/src/repositories.ts). Signed-in people only. */
+  repositories?: { repository: string; repository_id: number; private?: true }[];
 }
 
 /** One Ground source behind an answer (gateway `citationsOf`). */
@@ -83,6 +85,8 @@ export interface Answer {
   memoryChars?: number;
   /** The question needed the person's own information, so it is never sent again as context (Rule 1). */
   withoutOwnInformation?: true;
+  /** Repositories of the project that could not be read for it. */
+  repositoriesUnread?: string[];
 }
 
 /**

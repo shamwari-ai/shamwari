@@ -68,7 +68,7 @@ test('Plugins opens on Skills; Plugins and MCP list the official servers; the sc
   const tabs = page.getByRole('navigation', { name: 'Plugins' }).getByRole('link');
   await expect(tabs).toHaveText(['Skills', 'Plugins', 'MCP']);
   await expect(tabs.first()).toHaveAttribute('aria-current', 'page');
-  for (const name of ['Zimbabwe law and tax', 'Shona and Ndebele drafting', 'Shamwari API and OpenCode']) await expect(listRow(page, 'skill-list', name)).toContainText('From Shamwari');
+  for (const name of ['Zimbabwe law and tax', 'Shona and Ndebele drafting', 'Developers and OpenCode']) await expect(listRow(page, 'skill-list', name)).toContainText('From Shamwari');
   // Each tab is a page with an address. Plugins and MCP list the official servers, and opening them sends nothing.
   const requests: string[] = [];
   page.on('request', (r) => requests.push(r.url()));
@@ -76,17 +76,24 @@ test('Plugins opens on Skills; Plugins and MCP list the official servers; the sc
   await expect(page).toHaveURL(/#plugins\/plugins$/);
   await expect(tabs.nth(1)).toHaveAttribute('aria-current', 'page');
   // The five official servers, as shared rows: a name, what it does, whether it needs sign-in. No switch: chat does not use them yet.
-  await expect(page.locator('#plugin-list [data-slot="settings-row-label"]')).toHaveText(['Kweli', 'Mukoko News', 'Mukoko Events', 'Mzizi', 'Shamwari Docs']);
-  await expect(listRow(page, 'plugin-list', 'Mukoko Events')).toContainText('Needs Mukoko sign-in.');
-  await expect(listRow(page, 'plugin-list', 'Kweli')).toHaveAttribute('href', 'https://kweli.mukoko.com');
-  await expect(listRow(page, 'plugin-list', 'Kweli')).toHaveAttribute('rel', 'noopener noreferrer');
+  await expect(page.locator('#plugin-list [data-slot="plugin-name"]')).toHaveText(['Mukoko Kweli', 'Mukoko News', 'Mukoko Events', 'Mzizi', 'Shamwari Docs']);
+  await expect(listRow(page, 'plugin-list', 'Mukoko Events')).toContainText('Included with Shamwari. Nothing to connect.');
+  await expect(listRow(page, 'plugin-list', 'Mukoko Kweli')).toHaveAttribute('href', 'https://kweli.mukoko.com');
+  await expect(listRow(page, 'plugin-list', 'Mukoko Kweli')).toHaveAttribute('rel', 'noopener noreferrer');
+  // A tap anywhere on the row opens it, also on its picture.
+  expect(await page.locator('[data-plugin="kweli"]:visible').evaluate((row) => {
+    const box = row.getBoundingClientRect();
+    return [24, box.width - 20].map((x) => document.elementFromPoint(box.x + x, box.y + box.height / 2)?.closest('a')?.href);
+  })).toEqual(['https://kweli.mukoko.com/', 'https://kweli.mukoko.com/']);
+  // Mzizi's row can show a state and a button. Neither is drawn until chat really calls a plugin.
+  await expect(page.locator('#plugin-list :is([data-state], [data-slot="plugin-state"], [data-slot="plugin-action"])')).toHaveCount(0);
   await expect(page.locator('#plugins-page [role="switch"]')).toHaveCount(0);
   await expect(page.locator('#plugins-page [data-page]:not([hidden])')).toContainText('Shamwari chat sends nothing to them today');
   await tabs.nth(2).click();
   await expect(listRow(page, 'mcp-list', 'Shamwari Docs')).toContainText('https://docs.shamwari.ai/mcp');
   expect(requests).toEqual([]);
   await page.goBack();
-  await expect(listRow(page, 'plugin-list', 'Kweli')).toBeVisible();
+  await expect(listRow(page, 'plugin-list', 'Mukoko Kweli')).toBeVisible();
   await page.goBack();
   await expect(page.locator('#skill-list')).toBeVisible();
   await page.goBack();
@@ -176,13 +183,15 @@ test('mobile drawer reveals 85% behind the page, with the same toggle, footer ac
         body: parseFloat(getComputedStyle(document.body).fontSize),
         icon: icon.getBoundingClientRect().width,
         stroke: getComputedStyle(icon).stroke,
-        color: getComputedStyle(el).color,
+        quiet: getComputedStyle(document.documentElement).getPropertyValue('--muted-foreground').trim(),
       };
     });
     expect(sizes.text).toBe(sizes.body);
     expect(sizes.text).toBeGreaterThanOrEqual(17);
     expect(sizes.icon, 'the size beside words, from the icon scale').toBe(20);
-    expect(sizes.stroke).toBe(sizes.color);
+    // The picture is a step quieter than the name, as in Mzizi's sidebar: its muted colour still reads at 7:1.
+    const hex = '#' + sizes.stroke.match(/\d+/g)!.map((v) => Number(v).toString(16).padStart(2, '0')).join('');
+    expect(hex).toBe(sizes.quiet);
   }
   expect(await drawer.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   await opener.click();

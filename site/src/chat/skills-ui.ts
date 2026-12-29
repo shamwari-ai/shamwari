@@ -33,7 +33,7 @@ export interface SkillsHost {
 const fill = (t: string, v: Record<string, string | number>) => t.replace(/\{(\w+)\}/g, (_m, k: string) => String(v[k] ?? ''));
 
 /** One problem, in the chosen language. */
-export function problemText(p: SkillProblem, s: Strings): string {
+export function problemText(p: SkillProblem, s: PageStrings): string {
   switch (p.code) {
     case 'missing':
       return s.skillErrMissing;
@@ -105,7 +105,8 @@ export function initSkills(root: Document, host: SkillsHost, words: () => String
   const description = field('skill-description', h('textarea', { rows: '3' }), true, true);
   const body = field('skill-body', h('textarea', { rows: '8' }), false, true);
 
-  // An imported skill's scope is chosen once, at import: personal unless the person says otherwise.
+  // Who may see a skill is the person's choice, for one they write as for one they import (owner, 2026-12-29): personal
+  // unless they say otherwise. Editing shows the choice made before.
   const scopeLegend = h('legend', { id: 'skill-scope-legend' });
   const radio = (value: 'personal' | 'platform') => {
     const input = h('input', { type: 'radio', name: 'skill-scope', value, id: `skill-scope-${value}` });
@@ -194,9 +195,9 @@ export function initSkills(root: Document, host: SkillsHost, words: () => String
     name.control.value = fields.name ?? '';
     description.control.value = fields.description ?? '';
     body.control.value = fields.body ?? '';
-    scopeSet.hidden = m.kind !== 'import';
-    personal.input.checked = true;
-    platform.input.checked = false;
+    const general = m.kind === 'edit' && m.record.scope === 'platform';
+    personal.input.checked = !general;
+    platform.input.checked = general;
     const fileProblems = problems.filter((p) => p.field === 'file' || p.field === 'metadata');
     formError.hidden = fileProblems.length === 0;
     formError.textContent = fileProblems.map((p) => problemText(p, s())).join(' ');
@@ -228,18 +229,19 @@ export function initSkills(root: Document, host: SkillsHost, words: () => String
     }
     const f = current();
     const now = Date.now();
+    const scope = platform.input.checked ? 'platform' : 'personal';
     let record: SkillRecord;
     if (mode.kind === 'edit') {
       const old = parseSkillMd(mode.record.skillMd);
       const unchanged = old.ok && old.skill.name === normaliseName(f.name) && old.skill.description === f.description.trim() && old.skill.body === f.body.trim();
-      record = { ...mode.record, skillMd: unchanged ? mode.record.skillMd : writeSkillMd(f), updatedAt: now };
+      record = { ...mode.record, scope, skillMd: unchanged ? mode.record.skillMd : writeSkillMd(f), updatedAt: now };
     } else if (mode.kind === 'import') {
       // The file as it came, when it was valid and nothing was changed; otherwise written afresh from the fields.
       const as = parseSkillMd(mode.original);
       const unchanged = as.ok && as.skill.name === normaliseName(f.name) && as.skill.description === f.description.trim() && as.skill.body === f.body.trim();
-      record = { id: host.newId(), source: 'plugin', scope: platform.input.checked ? 'platform' : 'personal', skillMd: unchanged ? mode.original : writeSkillMd(f), createdAt: now, updatedAt: now };
+      record = { id: host.newId(), source: 'plugin', scope, skillMd: unchanged ? mode.original : writeSkillMd(f), createdAt: now, updatedAt: now };
     } else {
-      record = { id: host.newId(), source: 'personal', scope: 'personal', skillMd: writeSkillMd(f), createdAt: now, updatedAt: now };
+      record = { id: host.newId(), source: 'personal', scope, skillMd: writeSkillMd(f), createdAt: now, updatedAt: now };
     }
     try {
       await host.store.putSkill(record);

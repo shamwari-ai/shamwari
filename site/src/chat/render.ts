@@ -1,3 +1,4 @@
+import { MESSAGE_RECEIPTS, type MessageReceipt } from '@bundu/ui/app/message-receipt';
 import type { Strings } from './strings';
 import type { AttachmentMeta, StoredMessage } from './store';
 import { REASONS, type Rating, type Reason } from './signals';
@@ -255,11 +256,12 @@ export function renderAnswer(
   });
   return h(
     'article',
-    { class: 'msg bot', 'data-id': m.id, 'aria-label': s.shamwari },
-    h('p', { class: 'who' }, s.shamwari),
+    { class: 'msg bot', 'data-slot': 'mzizi-chat-message', 'data-from': 'assistant', 'data-id': m.id, 'aria-label': s.shamwari },
+    h('p', { 'data-slot': 'message-name' }, s.shamwari),
     renderSteps(a, s),
-    markdown ? markdown.renderMarkdown(a.text, { code: s.codeBlock, table: s.tableBox }) : h('p', { class: 'text' }, words),
+    markdown ? markdown.renderMarkdown(a.text, { code: s.codeBlock, table: s.tableBox }) : h('p', { class: 'text', 'data-slot': 'message-text' }, words),
     a.degraded ? h('p', { class: 'note' }, s.closestSource) : null,
+    a.repositoriesUnread ? h('p', { class: 'note' }, s.repositoriesUnread.replace('{names}', a.repositoriesUnread.join(', '))) : null,
     a.citations.length
       ? h(
           'section',
@@ -306,9 +308,9 @@ function renderAttachments(m: StoredMessage, s: Strings, files?: AttachmentActio
 export function renderUser(m: StoredMessage, s: Strings, queue?: QueueActions, files?: AttachmentActions, answered = false): HTMLElement {
   const el = h(
     'article',
-    { class: 'msg user', 'data-id': m.id, 'aria-label': s.you },
-    h('p', { class: 'who' }, s.you),
-    h('p', { class: 'text' }, m.text),
+    { class: 'msg user', 'data-slot': 'mzizi-chat-message', 'data-from': 'me', 'data-id': m.id, 'aria-label': s.you },
+    h('p', { 'data-slot': 'message-name' }, s.you),
+    h('p', { class: 'text', 'data-slot': 'message-text' }, m.text),
     renderAttachments(m, s, files),
     // The skills it was asked with, as a part line: a personal one means cited sources only, and nothing went to a model.
     m.ownInformation ? h('p', { class: 'part' }, s.skillsOnPersonal) : m.skillNames?.length ? h('p', { class: 'part' }, s.skillsUsed.replace('{names}', m.skillNames.join(', '))) : null,
@@ -317,22 +319,37 @@ export function renderUser(m: StoredMessage, s: Strings, queue?: QueueActions, f
   return el;
 }
 
+/** What a receipt says, in Mzizi's names: the picture goes with the state (@bundu/ui app/message-receipt). */
+export type Receipt = Exclude<MessageReceipt, 'sent' | 'delivered'>;
+
+/** Hang the receipt off a question's corner. The same one twice is left alone, so nothing is drawn or read out again. */
+export function setMessageReceipt(el: HTMLElement, state: Receipt, label: string): void {
+  const old = el.querySelector('[data-slot="message-receipt"]');
+  if (old?.getAttribute('title') === label) return;
+  old?.remove();
+  el.append(h('span', { 'data-slot': 'message-receipt', 'data-state': state, title: label }, glyph(MESSAGE_RECEIPTS[state].icon), h('span', { 'data-slot': 'message-receipt-label' }, label)));
+}
+
 /**
  * Change a question's "waiting to send" state IN PLACE. Replacing the node would
  * count as a new addition to the aria-live log and the screen reader would read
  * the person's own question out again, in the middle of the answer.
  */
-export function setMessageReceipt(el: HTMLElement, icon: string, label: string): void {
-  if (el.querySelector('.message-receipt')?.getAttribute('title') === label) return;
-  el.querySelector('.message-receipt')?.remove();
-  el.append(h('span', { class: 'message-receipt', title: label }, glyph(icon), h('span', { class: 'sr-only' }, label)));
-}
-
 export function updateUser(el: HTMLElement, m: StoredMessage, s: Strings, queue?: QueueActions, answered = false): void {
   el.querySelector('.queue-extra')?.remove();
-  el.querySelector('.message-receipt')?.remove();
-  const receipt = answered ? ['check', s.receiptAnswered] : m.status === 'failed' ? ['alert-circle', s.receiptFailed] : m.status === 'queued' ? ['clock', s.receiptQueued] : m.status === 'local' ? ['smartphone', s.receiptLocal] : m.status === 'sent' ? ['loader', s.receiptProcessing] : null;
+  const receipt: [Receipt, string] | null = answered
+    ? ['answered', s.receiptAnswered]
+    : m.status === 'failed'
+      ? ['failed', s.receiptFailed]
+      : m.status === 'queued'
+        ? ['queued', s.receiptQueued]
+        : m.status === 'local'
+          ? ['kept', s.receiptLocal]
+          : m.status === 'sent'
+            ? ['working', s.receiptProcessing]
+            : null;
   if (receipt) setMessageReceipt(el, receipt[0], receipt[1]);
+  else el.querySelector('[data-slot="message-receipt"]')?.remove();
   el.classList.toggle('queued', m.status === 'queued' || m.status === 'local');
   if (m.status === 'local') {
     // Written in offline mode: kept on this device and not sent, which is the point, so it is said plainly. Only with
@@ -373,13 +390,13 @@ export function renderPending(id: string, s: Strings): HTMLElement {
   const clock = h('span', { class: 'run-time', 'aria-hidden': 'true' });
   const el = h(
     'article',
-    { class: 'msg bot pending', 'data-id': `${id}:pending`, 'aria-label': s.shamwari },
+    { class: 'msg bot pending', 'data-slot': 'mzizi-chat-message', 'data-from': 'assistant', 'data-id': `${id}:pending`, 'aria-label': s.shamwari },
     // The role sits on a div, not the article: an article may not carry it.
     h(
       'div',
       { role: 'status' },
-      h('p', { class: 'who' }, s.shamwari),
-      h('p', { class: 'text run' }, h('span', { class: 'run-mark', 'aria-hidden': 'true' }, glyph('sparkle')), h('span', {}, s.thinking), clock),
+      h('p', { 'data-slot': 'message-name' }, s.shamwari),
+      h('p', { class: 'text run', 'data-slot': 'message-text' }, h('span', { class: 'run-mark', 'aria-hidden': 'true' }, glyph('sparkle')), h('span', {}, s.thinking), clock),
     ),
   );
   // The seconds it has been working, like a work log's timer. Hidden from screen readers: a live region that changed every
@@ -399,7 +416,7 @@ export function renderPending(id: string, s: Strings): HTMLElement {
 export function updatePendingText(pending: HTMLElement, text: string): void {
   let stream = pending.querySelector<HTMLElement>('.stream');
   if (!stream) {
-    stream = h('p', { class: 'text stream', 'aria-live': 'off' });
+    stream = h('p', { class: 'text stream', 'data-slot': 'message-text', 'aria-live': 'off' });
     pending.append(stream);
   }
   stream.textContent = text;
@@ -419,13 +436,13 @@ export function renderScopeRefusal(id: string, s: Strings, actions: ErrorActions
   ask.addEventListener('click', actions.askGeneral);
   return h(
     'article',
-    { class: 'msg bot refusal', 'data-id': `${id}:error`, 'aria-label': s.shamwari },
+    { class: 'msg bot refusal', 'data-slot': 'mzizi-chat-message', 'data-from': 'assistant', 'data-id': `${id}:error`, 'aria-label': s.shamwari },
     h(
       'div',
       { role: 'status' },
-      h('p', { class: 'who' }, s.shamwari),
+      h('p', { 'data-slot': 'message-name' }, s.shamwari),
       h('h2', {}, s.scopePersonalTitle),
-      h('p', { class: 'text' }, s.scopePersonalBody),
+      h('p', { class: 'text', 'data-slot': 'message-text' }, s.scopePersonalBody),
     ),
     ask,
   );
@@ -469,12 +486,12 @@ export function renderError(
   if (e.kind === 'scope_requires_local_inference') return renderScopeRefusal(id, s, actions);
   const el = h(
     'article',
-    { class: 'msg bot error', 'data-id': `${id}:error`, 'aria-label': s.shamwari },
+    { class: 'msg bot error', 'data-slot': 'mzizi-chat-message', 'data-from': 'assistant', 'data-id': `${id}:error`, 'aria-label': s.shamwari },
     h(
       'div',
       { role: 'alert' },
-      h('p', { class: 'who' }, s.shamwari),
-      h('p', { class: 'text' }, e.limit ? s.limitUsed[e.limit.window] : (s.errors[e.kind as keyof Strings['errors']] ?? s.errors.unknown)),
+      h('p', { 'data-slot': 'message-name' }, s.shamwari),
+      h('p', { class: 'text', 'data-slot': 'message-text' }, e.limit ? s.limitUsed[e.limit.window] : (s.errors[e.kind as keyof Strings['errors']] ?? s.errors.unknown)),
       e.limit ? h('p', { class: 'note' }, `${s.limitResets}: ${resetTime(e.limit.resetsAt, document.documentElement.lang)}. ${s.limitKept}`) : null,
       e.retryAfterSec && !e.limit ? h('p', { class: 'note' }, `${s.retryIn} ${e.retryAfterSec} ${s.seconds}.`) : null,
       renderWhy(e.reasons, e.requestId, s),

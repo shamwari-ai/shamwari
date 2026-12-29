@@ -1,3 +1,4 @@
+import { bindRepositories, drawRepositories, type RepositoriesHost } from './repositories-ui';
 import { PROJECT_ICONS, PROJECT_TONES, projectIcon } from '@bundu/ui/project-icons';
 import { h } from './render';
 import { iconOf, projectRow, type ProjectLook } from './project-icon';
@@ -11,7 +12,7 @@ import { chatCount, fillRows, has, wordsIn, type Words } from './rows';
  * cards every page uses (rows.ts), and loaded with them. A project is a name around things that exist without it: its chats, tasks
  * and saved answers say which project they are in, so nothing here keeps a list of its own.
  */
-export interface ProjectsHost {
+export interface ProjectsHost extends RepositoriesHost {
   store: Pick<Store, 'projects'> & { generation: number };
   newId(): string;
   go(section: 'projects', item?: string): void;
@@ -51,6 +52,7 @@ function drawList({ tasks, chats, projects }: TaskData): void {
       .filter((p) => has(query, p.name, p.purpose))
       .map((p) => projectRow(p, { description: about(p), note: p.pinned ? s.pinned : '' })),
     query ? s.noMatch : s.projectsEmpty,
+    query ? undefined : 'project',
   );
 }
 
@@ -129,6 +131,7 @@ function drawOne(item: string, { tasks, chats, projects }: TaskData, extras: Ext
   $<HTMLAnchorElement>('project-task-new').href = `#tasks/edit/new/project/${encodeURIComponent(item)}`;
   fillRows('project-chats', chats.filter((t) => t.projectId === item).map((t) => extras.chatRow(t)), s.projectEmpty);
   fillRows('project-artifacts', extras.answers(item), s.projectNoArtifacts);
+  drawRepositories(project);
   $<HTMLAnchorElement>('project-edit').href = `#projects/edit/${encodeURIComponent(item)}`;
   const pin = $('project-pin');
   pin.setAttribute('aria-pressed', String(!!project.pinned));
@@ -187,6 +190,7 @@ export function bindProjects(theHost: ProjectsHost, theWords: () => Words, redra
       save.disabled = false;
     }
   });
+  bindRepositories(host, words);
   $('project-chat-new').addEventListener('click', () => host.newChatIn(open));
   $('project-pin').addEventListener('click', async () => {
     const p = await current(open);

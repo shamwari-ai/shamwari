@@ -3,8 +3,8 @@ import type { Rating, Reason } from './signals';
 import type { Task } from './task';
 
 /**
- * Conversation history lives on the device and nowhere else (decision recorded
- * in docs/chat-app.md): IndexedDB here, and the app never syncs it anywhere. If IndexedDB
+ * Conversation history lives on the device: IndexedDB here. A person can also have their chats
+ * saved in their account (chat/sync.ts, docs/saved-chats.md); this copy is still the one the app works with. If IndexedDB
  * is unavailable (some private modes, very old WebViews) the chat still works
  * for the life of the tab through the in-memory fallback.
  */
@@ -43,6 +43,8 @@ export interface StoredMessage {
    * skill text is sent. It is also kept out of the context of later questions that are not.
    */
   ownInformation?: true;
+  /** Its place in the account's copy of the chat. Missing: the account does not have it. */
+  seq?: number;
 }
 
 /** The older part of a long chat, in the model's own words. Kept on this device with the chat, like the chat. */
@@ -171,6 +173,19 @@ export interface Thread {
   summary?: ChatSummary;
   /** The skills turned on for this chat (their ids). Off unless the person turns them on, chat by chat. */
   skills?: string[];
+  /** What the account had when this device last agreed with it (chat/sync.ts). Missing: the chat is not in the account. */
+  synced?: { seq: number; title: string; pinned: boolean; at: number };
+  /** `device`: it stays on this device. `adding`: the person asked for it to be added to their account. */
+  place?: 'device' | 'adding';
+}
+
+/** A GitHub repository a person chose for a project. `id` is GitHub's own number: a name can pass to somebody else. */
+export interface ProjectRepository {
+  id: number;
+  name: string;
+  description?: string;
+  /** Read with the person's own GitHub account. */
+  private?: true;
 }
 
 /** A named group of chats. Kept on this device like the chats are. */
@@ -179,6 +194,8 @@ export interface Project {
   name: string;
   /** What it is for, in the person's words. */
   purpose?: string;
+  /** Read for the questions asked in this project (repositories-ui.ts). */
+  repositories?: ProjectRepository[];
   /** The names of its icon and colour, never a drawing or a colour value (project-icon.ts). */
   icon?: string;
   tone?: string;
@@ -210,7 +227,7 @@ export interface SkillRecord {
   /** Written in Lite by the person, published by Shamwari, or imported from a SKILL.md file. */
   source: 'personal' | 'platform' | 'plugin';
   /**
-   * Personal skills are `personal`; platform skills `platform`; an imported one is chosen at import (default `personal`).
+   * Platform skills are `platform`; one the person writes or imports is what they chose when saving it (default `personal`).
    * A personal-scope skill never leaves the device, and a question asked with one on is personal scope (Rule 1).
    */
   scope: 'personal' | 'platform';

@@ -52,7 +52,7 @@ export interface McpServer {
 export const MCP_SERVERS: readonly McpServer[] = [
   {
     id: 'kweli',
-    name: 'Kweli',
+    name: 'Mukoko Kweli',
     summary: 'Businesses, places and verification on the Mukoko trust ladder.',
     url: 'https://kweli.mukoko.com/mcp',
     auth: 'public',
@@ -112,7 +112,7 @@ export const MCP_SERVERS: readonly McpServer[] = [
   {
     id: 'events',
     name: 'Mukoko Events',
-    summary: 'Events discovery. Needs Mukoko sign-in.',
+    summary: 'Events discovery.',
     url: 'https://events.mukoko.com/mcp',
     auth: 'mukoko',
     binding: 'EVENTS_MCP',
@@ -130,7 +130,7 @@ export const MCP_SERVERS: readonly McpServer[] = [
   {
     id: 'mzizi',
     name: 'Mzizi',
-    summary: 'Design-system search. Free lookups need no account; Fundi needs sign-in.',
+    summary: 'The Mzizi design system: search, and seven skills that answer in chat.',
     url: 'https://mcp.mzizi.dev/mcp',
     auth: 'public',
     binding: 'MZIZI_MCP',
@@ -331,7 +331,14 @@ export async function listPlugins(env: Env, caller: Caller): Promise<PluginResul
 export async function callPlugin(env: Env, caller: Caller, envelope: unknown): Promise<PluginResult> {
   const slot = await takeSlot(env, caller);
   if (!slot.ok) return out({ error: 'rate_limited' }, 429, slot.retryAfter);
+  return callServer(env, caller, envelope);
+}
 
+/**
+ * The call itself, with every check except the caller's budget. `callPlugin` counts first; a lookup for chat
+ * (lookup.ts) is counted by chat's own limits and comes straight here.
+ */
+export async function callServer(env: Env, caller: Caller, envelope: unknown, timeoutMs = MCP_TIMEOUT_MS): Promise<PluginResult> {
   if (!envelope || typeof envelope !== 'object' || Array.isArray(envelope)) return out({ error: 'invalid_json' }, 400);
   const serverId = typeof (envelope as { server?: unknown }).server === 'string' ? (envelope as { server: string }).server : '';
   const server = mcpServer(serverId);
@@ -383,7 +390,7 @@ export async function callPlugin(env: Env, caller: Caller, envelope: unknown): P
     body: JSON.stringify({ jsonrpc: '2.0', id: rpc.id, method: rpc.method, params }),
     // A redirect is never followed: it could carry the person's sign-in, or the call, to an address not on the list.
     redirect: 'manual',
-    signal: AbortSignal.timeout(MCP_TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeoutMs),
   });
 
   let upstream: Response;

@@ -10,6 +10,8 @@
 @import './tokens.css';
 @import './names.css';
 @import '@bundu/ui/styles/pattern/mzizi-shell.css' layer(mzizi-shell);
+@import '@bundu/ui/styles/pattern/mzizi-sidebar.css';
+@import '@bundu/ui/styles/pattern/mzizi-chat.css';
 @import './parts.css';
 
 *,
@@ -77,7 +79,7 @@ ol {
     flex-shrink: 0;
     color: inherit;
   }
-  :is(.steps, .message-receipt, .model-chip) [data-slot='icon'] {
+  :is(.steps, .model-chip) [data-slot='icon'] {
     inline-size: var(--icon-note);
     block-size: var(--icon-note);
   }
@@ -105,8 +107,7 @@ svg {
   outline: var(--focus-ring);
   outline-offset: 2px;
 }
-.sr-only,
-.msg .who {
+.sr-only {
   position: absolute;
   inline-size: 1px;
   block-size: 1px;
@@ -192,7 +193,7 @@ button:disabled {
 }
 /* Mzizi: inputs are pills, like buttons; a multi-line field keeps a box corner (below). */
 select,
-input:not([type='checkbox'], [type='radio'], [type='file']),
+input:not([type='checkbox'], [type='radio'], [type='file'], [data-slot='search-field-input']),
 :is(.skill-form, .page-stack) textarea {
   min-height: var(--ctl);
   max-width: 100%;
@@ -296,6 +297,7 @@ html.app body {
 [data-slot='app-main'] {
   flex: 1 1 0;
   min-width: 0;
+  min-height: 0;
   height: var(--chat-viewport-height, 100dvh);
   display: flex;
   flex-direction: column;
@@ -396,12 +398,7 @@ html[data-view='pending'] dialog {
 }
 
 .side-head {
-  flex: none;
-  display: flex;
-  align-items: center;
   justify-content: space-between;
-  gap: var(--gap-floor);
-  padding: var(--gap-floor) var(--page-inset);
   border-bottom: var(--hairline);
 }
 .brand {
@@ -435,11 +432,10 @@ html[data-view='pending'] dialog {
   overscroll-behavior: contain;
   scroll-padding-block-start: var(--gap-floor);
 }
-.side-list {
-  display: flex;
-  flex-direction: column;
+/* The rows are Mzizi's (mzizi-sidebar.css, by data-nav-row and data-slot): its shape, its place you are in, its tags and headings.
+   Here they keep the app's control size and the floor's gap, and a button answers a mouse as a link does. */
+.side-list[class] {
   gap: var(--gap-floor);
-  min-width: 0;
 }
 .side-scroll {
   flex: 1 0 auto;
@@ -448,78 +444,36 @@ html[data-view='pending'] dialog {
   gap: var(--gap-floor);
 }
 .side-foot {
-  flex: none;
-  display: flex;
   flex-direction: column;
+  align-items: stretch;
   gap: var(--gap-floor);
   margin-block-start: var(--gap-floor);
   padding-inline: var(--inset-floor);
   padding-block: var(--gap-floor) max(var(--gap-floor), env(safe-area-inset-bottom));
   border-top: var(--hairline);
 }
-/* A row reads as text: no border and no fill at rest, a soft fill on hover, a stronger one on the open section. */
-.side-row {
-  display: flex;
-  align-items: center;
-  gap: var(--gap-floor);
-  inline-size: 100%;
+[data-nav-row] {
   min-height: var(--ctl);
-  min-width: var(--ctl);
-  padding: 0 var(--gap-floor);
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--quiet);
-  font-size: var(--ui);
-  font-weight: 400;
-  line-height: 1.3;
-  text-decoration: none;
+  padding-block: 0;
   text-align: start;
-  white-space: normal;
-  overflow-wrap: normal;
 }
-.side-row:hover {
+[data-nav-row]:not([aria-disabled], [aria-current]):hover {
   background: var(--fill);
-  color: var(--foreground);
 }
-.side-row[aria-current] {
-  background: var(--fill);
-  color: var(--foreground);
-  font-weight: 500;
-}
-.side-disabled,
-.side-disabled:hover {
-  background: none;
+.side-disabled {
   color: var(--quiet);
-  cursor: default;
-}
-.side-chip {
-  margin-inline-start: auto;
-  padding: 0 0.4em;
-  border: var(--hairline);
-  border-radius: var(--radius-full);
-  font-size: var(--meta);
-  white-space: normal;
-  text-align: end;
 }
 .chats-title,
 .side-date {
   display: flex;
   align-items: center;
   min-height: var(--ctl);
-  padding-inline: var(--gap-floor);
-  font-size: var(--meta);
-  font-weight: 400;
-  color: var(--quiet);
   list-style: none;
-  cursor: default;
 }
-summary.chats-title {
-  font-size: var(--ui);
+.chats-title {
   cursor: pointer;
-  border-radius: var(--radius-sm);
 }
-summary.chats-title::-webkit-details-marker {
+.chats-title::-webkit-details-marker {
   display: none;
 }
 /* Mzizi's chevron, not a text triangle: down when the group is open, right when it is folded. */
@@ -531,7 +485,7 @@ details:not([open]) > summary .chats-chev {
   rotate: -90deg;
 }
 .side-empty {
-  padding-inline: var(--gap-floor);
+  padding-inline: var(--inset-floor);
   font-size: var(--meta);
   color: var(--quiet);
   line-height: var(--leading-floor);
@@ -547,15 +501,9 @@ details:not([open]) > summary .chats-chev {
   flex: 1 1 0;
   min-width: 0;
 }
-.chat-row-title {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .chat-row-when {
   flex: none;
+  font-weight: 400;
   font-variant-numeric: tabular-nums;
   font-size: var(--meta);
   color: var(--quiet);
@@ -780,55 +728,25 @@ main:focus,
   flex: 1;
   border-block-start: 1px solid currentColor;
 }
-/* How a question is doing hangs off the top left corner of its bubble, half outside it, so it never takes a line of its own
-   inside (owner, 2026-12-28). Out of the flow: a state that changes moves nothing. */
-.message-receipt {
-  position: absolute;
-  inset-block-start: calc(var(--inset-floor) * -1);
-  inset-inline-start: calc(var(--inset-floor) * -1);
-  display: grid;
-  place-items: center;
-  width: var(--mark);
-  height: var(--mark);
-  border: var(--hairline);
-  border-radius: var(--radius-full);
-  background: var(--card);
-  color: var(--foreground);
-}
-
-/* Messages: no bubbles around the answer, no cards. */
-#log {
-  display: flex;
-  flex-direction: column;
-  gap: var(--inset-floor);
-}
+/* Messages are Mzizi's: the person's block, the answer with none, the receipt off its corner (mzizi-chat.css, by data-slot).
+   Here only what is the app's own: its brand tint (a darker one in dark), and its one scale for icons. */
 .msg {
-  position: relative;
-  display: flex;
-  flex-direction: column;
   gap: var(--gap-floor);
-  min-width: 0;
-  font-size: var(--ui);
 }
-/* What is read is the size of what is typed and of the rows in the menu (17px on a phone, 16px with a mouse): at the small
-   size the answers were harder to read than the question box (owner, 2026-11-23). Statuses and notes stay small. */
-.msg .text {
-  font-size: var(--read);
-  line-height: 1.6;
-  white-space: pre-wrap;
-  min-width: 0;
-}
-/* The person's turn: a compact tinted block at the right, set apart by its tint, not by weight. */
 .msg.user {
-  align-self: flex-end;
-  max-width: min(85%, 36rem);
-  margin-block-start: var(--gap-floor);
-  padding: var(--inset-floor);
-  border-radius: var(--radius-lg);
   background: var(--primary-tint);
 }
-.msg.user .text {
-  line-height: var(--leading-floor);
+[data-slot='message-receipt'] > svg {
+  inline-size: var(--icon-note);
+  block-size: var(--icon-note);
+}
+/* Round at the app's control size, which is smaller with a mouse. */
+.send-round {
+  inline-size: var(--ctl);
+}
+[data-slot='message-box-send'] > svg {
+  inline-size: var(--icon-bar);
+  block-size: var(--icon-bar);
 }
 /* "Thinking" is a status: as small as the floor allows, muted, with quiet dots. */
 .msg.pending .text {
@@ -846,6 +764,7 @@ main:focus,
   color: var(--brand-ink);
 }
 .run-time {
+  flex: none;
   font-variant-numeric: tabular-nums;
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -1264,37 +1183,25 @@ summary > .cite-title {
 
 /* The update card's own place, above the prompt box on the chat and above the bottom bar on every other page. */
 .app-note { flex: none; padding-inline: var(--page-inset); }
+/* "Complete your profile" (profile-card.ts), as wide as what is read under it. It gives its room to the phone's keyboard. */
+.top-note:has(> :not([hidden])) {
+  inline-size: 100%;
+  max-inline-size: var(--col);
+  margin-inline: auto;
+  padding-block-start: var(--inset-floor);
+}
+/* The chat's column is wider than a page's by the inset on each side. */
+main:not(:has(> [data-panel]:not([hidden]))) > .top-note { max-inline-size: calc(var(--col) + 2 * var(--page-inset)); }
+html[data-keyboard] .top-note { display: none; }
 .dock {
   position: relative;
   flex: none;
   margin-block-start: var(--gap-floor);
   padding: 0 var(--page-inset) max(var(--gap-floor), env(safe-area-inset-bottom));
 }
-.composer {
-  display: flex;
-  flex-direction: column;
-  gap: var(--gap-floor);
-  padding: var(--gap-floor);
-  border: var(--control-line);
-  border-radius: var(--radius-xl);
-  background: var(--card);
-}
-/* The box is the only edge, and its ring is the focus ring; the text area keeps a transparent outline for forced colours. */
-.composer:focus-within {
-  outline: var(--focus-ring);
-  outline-offset: 1px;
-}
+/* The box itself is Mzizi's message box (mzizi-chat.css), and its edge is the focus ring. The text keeps a clear outline of its
+   own, which forced colours draw. */
 #q {
-  display: block;
-  inline-size: 100%;
-  min-height: var(--ctl);
-  max-height: 12rem;
-  padding: var(--gap-floor);
-  border: 0;
-  background: transparent;
-  resize: none;
-  font-size: var(--read);
-  line-height: var(--leading-floor);
   outline: 2px solid transparent;
   outline-offset: 0;
 }
@@ -1379,14 +1286,6 @@ summary > .cite-title {
 }
 .model-provider { color: var(--quiet); text-align: end; overflow-wrap: anywhere; }
 .model-options > .btn > span:first-child { min-width: 0; overflow-wrap: anywhere; }
-.send-round {
-  background: var(--primary);
-  color: var(--primary-foreground);
-}
-.send-round:disabled {
-  background: var(--fill-on);
-  color: var(--quiet);
-}
 .key-hints {
   display: none;
   font-size: var(--meta);
@@ -1397,7 +1296,7 @@ summary > .cite-title {
     display: block;
   }
   select,
-  input:not([type='checkbox'], [type='radio'], [type='file']),
+  input:not([type='checkbox'], [type='radio'], [type='file'], [data-slot='search-field-input']),
   :is(.skill-form, .page-stack) textarea {
     font-size: var(--ui);
   }
@@ -1422,10 +1321,9 @@ summary > .cite-title {
   box-shadow: var(--shadow-button);
 }
 
-/* ---- menus, the command palette and the slash menu --------------------------------------------------------------- */
+/* ---- menus --------------------------------------------------------------- */
 
-.menu,
-.slash-menu {
+.menu {
   margin: 0;
   padding: var(--gap-floor);
   border: var(--hairline);
@@ -1473,8 +1371,7 @@ summary > .cite-title {
 .add-row > span {
   flex: 1 1 0;
 }
-.add-row small,
-.cmd-list small {
+.add-row small {
   display: block;
   font-size: var(--meta);
   color: var(--quiet);
@@ -1507,80 +1404,13 @@ summary > .cite-title {
     border-radius: var(--box);
   }
 }
-.palette {
-  inline-size: min(36rem, calc(100vw - 2 * var(--page-inset)));
-  max-height: min(28rem, 80dvh);
-  margin: 12dvh auto auto;
-  padding: 0;
-  border: var(--hairline);
-  border-radius: var(--box);
-  background: var(--card);
-  color: var(--foreground);
-  box-shadow: var(--shadow-palette);
-  overflow: hidden;
-}
-.palette[open] {
-  display: flex;
-  flex-direction: column;
-}
-.palette::backdrop,
-.sheet::backdrop {
+/* The palette and the "/" list are Mzizi's (mzizi-chat.css); its search box is the one the pages use, without a frame. */
+.sheet::backdrop,
+[data-slot='command-dialog']::backdrop {
   background: var(--scrim);
 }
-.palette input {
+[data-slot='command-dialog'] > input {
   inline-size: 100%;
-  border: 0;
-  border-bottom: var(--hairline);
-  border-radius: 0;
-  background: transparent;
-  font-size: var(--ui);
-}
-.palette input:focus-visible {
-  outline: none;
-}
-.cmd-list {
-  flex: 1 1 auto;
-  overflow-y: auto;
-  padding: var(--gap-floor);
-  display: flex;
-  flex-direction: column;
-  gap: var(--gap-floor);
-}
-.cmd-list [role='option'] {
-  gap: var(--gap-floor);
-}
-.cmd-list [role='option'][aria-selected='true'] {
-  background: var(--fill-on);
-}
-.cmd-hint {
-  margin-inline-start: auto;
-  color: var(--quiet);
-  white-space: nowrap;
-}
-.cmd-list [role='option'] > span:first-child {
-  min-width: 0;
-}
-.cmd-group,
-.cmd-empty {
-  padding: var(--gap-floor);
-  color: var(--quiet);
-}
-.slash-menu {
-  position: absolute;
-  inset-inline: var(--page-inset);
-  inset-block-end: calc(100% + var(--gap-floor));
-  z-index: 20;
-  max-width: var(--col);
-  margin-inline: auto;
-}
-.slash-menu:not([hidden]) {
-  display: flex; /* the list inside scrolls when there is little room */
-}
-.slash-menu .cmd-list {
-  padding: 0;
-}
-.slash-menu .cmd-list [role='option']:has(small) {
-  padding-block: var(--gap-floor);
 }
 
 /* ---- dialogs ------------------------------------------------------------------------------------------------------- */
@@ -1715,7 +1545,7 @@ summary > .cite-title {
     border: 4px solid Highlight;
   }
   .side-row[aria-current],
-  .cmd-list [aria-selected='true'] {
+  [data-slot='pick-item'][aria-selected='true'] {
     outline: 2px solid Highlight;
   }
 }
@@ -1725,10 +1555,6 @@ summary > .cite-title {
    remembered). The account row at the foot is a card: a round avatar, the label and a chevrons mark. The brand reads in the
    family's serif. In the rail every label stays in the page for screen readers and is only
    drawn away, so each icon button keeps its name. */
-.side-account {
-  gap: var(--gap-floor);
-  padding-inline: var(--gap-floor);
-}
 .avatar {
   flex: none;
   display: inline-flex;
@@ -1739,15 +1565,6 @@ summary > .cite-title {
   border-radius: var(--radius-full);
   background: var(--fill-on);
   color: var(--foreground);
-}
-.side-account > span:not(.avatar) {
-  flex: 1 1 0;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--foreground);
-  font-weight: 500;
 }
 .side-gear {
   margin-inline-start: auto;
@@ -1769,8 +1586,9 @@ summary > .cite-title {
   html:is([data-side='closed'], [data-beside]) .side-primary .side-list {
     align-items: center;
   }
+  html:is([data-side='closed'], [data-beside]) .side-foot { align-items: center; }
+  html:is([data-side='closed'], [data-beside]) .side-head .brand { justify-content: center; }
   html:is([data-side='closed'], [data-beside]) .side-row {
-    position: relative;
     justify-content: center;
     inline-size: var(--ctl);
     padding: 0;
@@ -1792,7 +1610,7 @@ summary > .cite-title {
 
 /* ---- surfaces: the sidebar is a panel on Mzizi's surface step, a step off the page ------------------------------------
    Its rows hover on the container step and the open one sits on the overlay step, so the list reads as its own panel
-   against the page in both themes. Menus, the palette and dialogs are the popover surface with the 14px card radius. */
+   against the page in both themes. Menus and dialogs are the popover surface with the 14px card radius. */
 [data-slot='app-sidebar'],
 .side-head,
 .side-foot {
@@ -1801,16 +1619,13 @@ summary > .cite-title {
 .row-more {
   background: var(--surface);
 }
-:where(.menu, .slash-menu, .palette, .sheet) {
+:where(.menu, .sheet) {
   background: var(--popover);
 }
 
 /* The shared shell uses the base surface; reserve raised surfaces for panels. */
 [data-slot='app-main'] {
   background: var(--background);
-}
-.composer {
-  box-shadow: var(--shadow-box);
 }
 
 /* Shared Mzizi shell components. Only their positioning changes in a chat: both
@@ -1888,10 +1703,8 @@ summary > .cite-title {
 [data-slot='mzizi-bottom-nav'] { display: none; }
 @media (max-width: 63.999rem) {
   .side-head, .chats { padding-inline: var(--inset-floor); }
-  .side-row { overflow-wrap: anywhere; }
-  .side-row > span { min-width: 0; }
-  .side-row.side-disabled { flex-wrap: wrap; }
-  .side-disabled .side-chip { margin-inline-start: 0; }
+  .side-disabled { flex-wrap: wrap; }
+  .side-disabled > [data-slot='nav-label'] { flex: 1 0 auto; }
   .side-foot {
     flex-direction: row;
     align-items: center;
@@ -1921,8 +1734,8 @@ summary > .cite-title {
     background: var(--foreground);
     font-weight: 600;
   }
+  .side-foot #side-new > svg { color: inherit; }
   .side-foot #side-new:hover { background: var(--quiet); }
-  .side-primary .side-row:not(.side-disabled), .chat-row { color: var(--foreground); }
   [data-slot='mzizi-bottom-nav'][data-look='shell'] {
     position: relative;
     inset: auto;
@@ -1933,14 +1746,9 @@ summary > .cite-title {
     inline-size: min(28rem, calc(100% - 2 * var(--page-inset)));
   }
   [data-slot='mzizi-bottom-nav']::before { display: none; }
-  /* Honor the shared Bundu accessibility floor until the shell's caption and spacing exception is reconciled upstream. */
-  [data-slot='bottom-nav-group'] { gap: var(--gap-floor); }
-  /* The label clips what does not fit, so its line must hold the tail of a j, p or g. */
-  [data-slot='bottom-nav-label'] { font-size: var(--ui); line-height: 1.45; }
+  /* The places inside the bar (icon, name, pill) are drawn by @bundu/ui alone: Mzizi's named exception to the text scale. */
   .dock { padding-block-end: var(--gap-floor); container-type: inline-size; }
   #thread { min-height: 0; }
-  .composer { gap: var(--gap-floor); padding: var(--gap-floor); }
-  .composer:focus-within { outline-offset: 0; }
   #q { padding-inline: var(--gap-floor); min-width: 0; }
   #q::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .composer-bar { gap: var(--gap-floor); flex-wrap: wrap; }
@@ -1984,8 +1792,6 @@ summary > .cite-title {
 .attach-name, .attach-meta { grid-column: 1; }
 .attach-name { font-weight: 600; }
 .attach-open, .attach-remove { grid-column: 2; grid-row: 1 / span 2; }
-
-.stop-glyph { inline-size: var(--icon-note); block-size: var(--icon-note); border-radius: var(--radius-sm); background: currentColor; }
 
 /* Workspace destinations scroll independently of the drawer. */
 main#main > [data-panel]:not([hidden]) {
