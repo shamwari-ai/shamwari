@@ -10,6 +10,7 @@
 @import './tokens.css';
 @import './names.css';
 @import '@bundu/ui/styles/pattern/mzizi-shell.css' layer(mzizi-shell);
+@import '@bundu/ui/styles/pattern/mzizi-chat.css';
 @import './parts.css';
 
 *,
@@ -77,7 +78,7 @@ ol {
     flex-shrink: 0;
     color: inherit;
   }
-  :is(.steps, .message-receipt, .model-chip) [data-slot='icon'] {
+  :is(.steps, .model-chip) [data-slot='icon'] {
     inline-size: var(--icon-note);
     block-size: var(--icon-note);
   }
@@ -105,8 +106,7 @@ svg {
   outline: var(--focus-ring);
   outline-offset: 2px;
 }
-.sr-only,
-.msg .who {
+.sr-only {
   position: absolute;
   inline-size: 1px;
   block-size: 1px;
@@ -780,55 +780,25 @@ main:focus,
   flex: 1;
   border-block-start: 1px solid currentColor;
 }
-/* How a question is doing hangs off the top left corner of its bubble, half outside it, so it never takes a line of its own
-   inside (owner, 2026-12-28). Out of the flow: a state that changes moves nothing. */
-.message-receipt {
-  position: absolute;
-  inset-block-start: calc(var(--inset-floor) * -1);
-  inset-inline-start: calc(var(--inset-floor) * -1);
-  display: grid;
-  place-items: center;
-  width: var(--mark);
-  height: var(--mark);
-  border: var(--hairline);
-  border-radius: var(--radius-full);
-  background: var(--card);
-  color: var(--foreground);
-}
-
-/* Messages: no bubbles around the answer, no cards. */
-#log {
-  display: flex;
-  flex-direction: column;
-  gap: var(--inset-floor);
-}
+/* Messages are Mzizi's: the person's block, the answer with none, the receipt off its corner (mzizi-chat.css, by data-slot).
+   Here only what is the app's own: its brand tint (a darker one in dark), and its one scale for icons. */
 .msg {
-  position: relative;
-  display: flex;
-  flex-direction: column;
   gap: var(--gap-floor);
-  min-width: 0;
-  font-size: var(--ui);
 }
-/* What is read is the size of what is typed and of the rows in the menu (17px on a phone, 16px with a mouse): at the small
-   size the answers were harder to read than the question box (owner, 2026-11-23). Statuses and notes stay small. */
-.msg .text {
-  font-size: var(--read);
-  line-height: 1.6;
-  white-space: pre-wrap;
-  min-width: 0;
-}
-/* The person's turn: a compact tinted block at the right, set apart by its tint, not by weight. */
 .msg.user {
-  align-self: flex-end;
-  max-width: min(85%, 36rem);
-  margin-block-start: var(--gap-floor);
-  padding: var(--inset-floor);
-  border-radius: var(--radius-lg);
   background: var(--primary-tint);
 }
-.msg.user .text {
-  line-height: var(--leading-floor);
+[data-slot='message-receipt'] > svg {
+  inline-size: var(--icon-note);
+  block-size: var(--icon-note);
+}
+/* Round at the app's control size, which is smaller with a mouse. */
+.send-round {
+  inline-size: var(--ctl);
+}
+[data-slot='message-box-send'] > svg {
+  inline-size: var(--icon-bar);
+  block-size: var(--icon-bar);
 }
 /* "Thinking" is a status: as small as the floor allows, muted, with quiet dots. */
 .msg.pending .text {
@@ -846,6 +816,7 @@ main:focus,
   color: var(--brand-ink);
 }
 .run-time {
+  flex: none;
   font-variant-numeric: tabular-nums;
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -1270,31 +1241,9 @@ summary > .cite-title {
   margin-block-start: var(--gap-floor);
   padding: 0 var(--page-inset) max(var(--gap-floor), env(safe-area-inset-bottom));
 }
-.composer {
-  display: flex;
-  flex-direction: column;
-  gap: var(--gap-floor);
-  padding: var(--gap-floor);
-  border: var(--control-line);
-  border-radius: var(--radius-xl);
-  background: var(--card);
-}
-/* The box is the only edge, and its ring is the focus ring; the text area keeps a transparent outline for forced colours. */
-.composer:focus-within {
-  outline: var(--focus-ring);
-  outline-offset: 1px;
-}
+/* The box itself is Mzizi's message box (mzizi-chat.css), and its edge is the focus ring. The text keeps a clear outline of its
+   own, which forced colours draw. */
 #q {
-  display: block;
-  inline-size: 100%;
-  min-height: var(--ctl);
-  max-height: 12rem;
-  padding: var(--gap-floor);
-  border: 0;
-  background: transparent;
-  resize: none;
-  font-size: var(--read);
-  line-height: var(--leading-floor);
   outline: 2px solid transparent;
   outline-offset: 0;
 }
@@ -1379,14 +1328,6 @@ summary > .cite-title {
 }
 .model-provider { color: var(--quiet); text-align: end; overflow-wrap: anywhere; }
 .model-options > .btn > span:first-child { min-width: 0; overflow-wrap: anywhere; }
-.send-round {
-  background: var(--primary);
-  color: var(--primary-foreground);
-}
-.send-round:disabled {
-  background: var(--fill-on);
-  color: var(--quiet);
-}
 .key-hints {
   display: none;
   font-size: var(--meta);
@@ -1422,10 +1363,9 @@ summary > .cite-title {
   box-shadow: var(--shadow-button);
 }
 
-/* ---- menus, the command palette and the slash menu --------------------------------------------------------------- */
+/* ---- menus --------------------------------------------------------------- */
 
-.menu,
-.slash-menu {
+.menu {
   margin: 0;
   padding: var(--gap-floor);
   border: var(--hairline);
@@ -1473,8 +1413,7 @@ summary > .cite-title {
 .add-row > span {
   flex: 1 1 0;
 }
-.add-row small,
-.cmd-list small {
+.add-row small {
   display: block;
   font-size: var(--meta);
   color: var(--quiet);
@@ -1507,80 +1446,13 @@ summary > .cite-title {
     border-radius: var(--box);
   }
 }
-.palette {
-  inline-size: min(36rem, calc(100vw - 2 * var(--page-inset)));
-  max-height: min(28rem, 80dvh);
-  margin: 12dvh auto auto;
-  padding: 0;
-  border: var(--hairline);
-  border-radius: var(--box);
-  background: var(--card);
-  color: var(--foreground);
-  box-shadow: var(--shadow-palette);
-  overflow: hidden;
-}
-.palette[open] {
-  display: flex;
-  flex-direction: column;
-}
-.palette::backdrop,
-.sheet::backdrop {
+/* The palette and the "/" list are Mzizi's (mzizi-chat.css); its search box is the one the pages use, without a frame. */
+.sheet::backdrop,
+[data-slot='command-dialog']::backdrop {
   background: var(--scrim);
 }
-.palette input {
+[data-slot='command-dialog'] > input {
   inline-size: 100%;
-  border: 0;
-  border-bottom: var(--hairline);
-  border-radius: 0;
-  background: transparent;
-  font-size: var(--ui);
-}
-.palette input:focus-visible {
-  outline: none;
-}
-.cmd-list {
-  flex: 1 1 auto;
-  overflow-y: auto;
-  padding: var(--gap-floor);
-  display: flex;
-  flex-direction: column;
-  gap: var(--gap-floor);
-}
-.cmd-list [role='option'] {
-  gap: var(--gap-floor);
-}
-.cmd-list [role='option'][aria-selected='true'] {
-  background: var(--fill-on);
-}
-.cmd-hint {
-  margin-inline-start: auto;
-  color: var(--quiet);
-  white-space: nowrap;
-}
-.cmd-list [role='option'] > span:first-child {
-  min-width: 0;
-}
-.cmd-group,
-.cmd-empty {
-  padding: var(--gap-floor);
-  color: var(--quiet);
-}
-.slash-menu {
-  position: absolute;
-  inset-inline: var(--page-inset);
-  inset-block-end: calc(100% + var(--gap-floor));
-  z-index: 20;
-  max-width: var(--col);
-  margin-inline: auto;
-}
-.slash-menu:not([hidden]) {
-  display: flex; /* the list inside scrolls when there is little room */
-}
-.slash-menu .cmd-list {
-  padding: 0;
-}
-.slash-menu .cmd-list [role='option']:has(small) {
-  padding-block: var(--gap-floor);
 }
 
 /* ---- dialogs ------------------------------------------------------------------------------------------------------- */
@@ -1715,7 +1587,7 @@ summary > .cite-title {
     border: 4px solid Highlight;
   }
   .side-row[aria-current],
-  .cmd-list [aria-selected='true'] {
+  [data-slot='pick-item'][aria-selected='true'] {
     outline: 2px solid Highlight;
   }
 }
@@ -1792,7 +1664,7 @@ summary > .cite-title {
 
 /* ---- surfaces: the sidebar is a panel on Mzizi's surface step, a step off the page ------------------------------------
    Its rows hover on the container step and the open one sits on the overlay step, so the list reads as its own panel
-   against the page in both themes. Menus, the palette and dialogs are the popover surface with the 14px card radius. */
+   against the page in both themes. Menus and dialogs are the popover surface with the 14px card radius. */
 [data-slot='app-sidebar'],
 .side-head,
 .side-foot {
@@ -1801,16 +1673,13 @@ summary > .cite-title {
 .row-more {
   background: var(--surface);
 }
-:where(.menu, .slash-menu, .palette, .sheet) {
+:where(.menu, .sheet) {
   background: var(--popover);
 }
 
 /* The shared shell uses the base surface; reserve raised surfaces for panels. */
 [data-slot='app-main'] {
   background: var(--background);
-}
-.composer {
-  box-shadow: var(--shadow-box);
 }
 
 /* Shared Mzizi shell components. Only their positioning changes in a chat: both
@@ -1939,8 +1808,6 @@ summary > .cite-title {
   [data-slot='bottom-nav-label'] { font-size: var(--ui); line-height: 1.45; }
   .dock { padding-block-end: var(--gap-floor); container-type: inline-size; }
   #thread { min-height: 0; }
-  .composer { gap: var(--gap-floor); padding: var(--gap-floor); }
-  .composer:focus-within { outline-offset: 0; }
   #q { padding-inline: var(--gap-floor); min-width: 0; }
   #q::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .composer-bar { gap: var(--gap-floor); flex-wrap: wrap; }
@@ -1984,8 +1851,6 @@ summary > .cite-title {
 .attach-name, .attach-meta { grid-column: 1; }
 .attach-name { font-weight: 600; }
 .attach-open, .attach-remove { grid-column: 2; grid-row: 1 / span 2; }
-
-.stop-glyph { inline-size: var(--icon-note); block-size: var(--icon-note); border-radius: var(--radius-sm); background: currentColor; }
 
 /* Workspace destinations scroll independently of the drawer. */
 main#main > [data-panel]:not([hidden]) {

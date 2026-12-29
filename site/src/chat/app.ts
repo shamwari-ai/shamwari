@@ -970,7 +970,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
                   updatePendingText(pending, text);
                   const question = nodes.get(m.id);
                   // A streamed response is evidence that something came back; a sent request alone is not.
-                  if (text && question) setMessageReceipt(question, 'eye', strings().receiptStarted);
+                  if (text && question) setMessageReceipt(question, 'read', strings().receiptStarted);
                 }
               },
             },
@@ -1341,8 +1341,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   const currentStop = () => [...thread.messages].reverse().map((m) => stoppers.get(m.id)).find((c) => c && !c.signal.aborted);
   function syncComposer() {
     const stop = !input.value.trim() && !!currentStop();
-    sendBtn.hidden = stop;
-    stopBtn.hidden = !stop;
+    form.dataset.state = stop ? 'busy' : 'idle'; // the round button sends, or stops (Mzizi's message box)
   }
   stopBtn.addEventListener('click', () => {
     currentStop()?.abort();
@@ -1436,9 +1435,9 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   });
   input.addEventListener('input', autosize);
   input.addEventListener('keydown', (e) => {
-    if (commands?.onSlashKey(commandHost, e)) return; // the "/" menu has Up, Down, Enter and Escape while it is open
-    // Enter sends; Shift+Enter is a new line. Composition (IME) Enter must not send.
-    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+    // Enter sends; Shift+Enter is a new line. Composition (IME) Enter must not send: Safari tells that one by the key code alone.
+    // While the "/" list is open it takes Up, Down, Enter and Escape before they get here.
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
       e.preventDefault();
       form.requestSubmit();
     }

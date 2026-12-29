@@ -53,15 +53,12 @@
   --primary-hover: color-mix(in oklab, var(--primary) 85%, var(--color-sodalite-container));
   /* A small round mark: the account's picture in the sidebar, the receipt on a message, the room a radio leaves. */
   --mark: 1.75rem;
-  /* Shadows, by how far a thing floats: the message box, a button over the thread, a menu, the command palette. */
+  /* Shadows, by how far a thing floats: a button over the thread, a menu. */
   --shade: color-mix(in oklab, var(--foreground) 14%, transparent);
-  --shade-soft: color-mix(in oklab, var(--foreground) 6%, transparent);
   /* A page's title, as Mzizi draws it on Settings and the profile card, where it types the size itself. */
   --page-title: 1.5625rem;
-  --shadow-box: 0 1px 2px var(--shade-soft), 0 4px 16px var(--shade-soft);
   --shadow-button: 0 2px 8px var(--shade);
   --shadow-menu: 0 8px 24px var(--shade);
-  --shadow-palette: 0 16px 48px color-mix(in oklab, var(--foreground) 18%, transparent);
   /* How fast a thing answers a tap, and how long a panel takes to slide. */
   --quick: 0.15s;
   --slide: 200ms;
