@@ -39,6 +39,10 @@
 /* On the board: the column a card is dragged over, and a card that a mouse can drag. */
 [data-group][data-over] { border-radius: var(--box); outline: var(--focus-ring); }
 [data-task][draggable='true'] { cursor: grab; }
+/* A plugin with nothing to connect: the whole row opens its page, and the picture at the end says it is another site. */
+[data-plugin] { position: relative; }
+[data-plugin]:not(:has([data-slot='plugin-action'])) > a[data-slot='plugin-text']::after { content: ''; position: absolute; inset: 0; }
+[data-plugin] > [data-slot='plugin-control'] > svg { inline-size: var(--icon); block-size: var(--icon); color: var(--quiet); }
 .page-more { display: block; padding: var(--inset-floor); }
 .page-empty { padding: var(--inset-floor); color: var(--quiet); }
 /* A part that could not be opened, in its own card or in place of its own page. The rest of the page stays. */
