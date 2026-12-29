@@ -3,14 +3,27 @@ import { ask, backToChat, openChats, openPrivacy, underTheFloor } from '../e2e/h
 import { account } from '../test/app/account';
 
 // Chats that follow the account (src/chat/sync.ts), in two browsers signed in as one person. The account is a stand-in with the
-// Servers API's rules (test/app/account.ts); the answers come from the mock gateway.
-const STUB = 'http://127.0.0.1:4323/__stub/auth';
+// Servers API's rules (test/app/account.ts). The session is a stand-in of this file's own and the answers come from the other
+// projects' mock gateway: mukoko.spec.ts counts what reaches the stub and the gateway of this one, at the same time.
 const token = `eyJhbGciOiJSUzI1NiJ9.${Buffer.from(JSON.stringify({ sub: 'person-saved' })).toString('base64url')}.sig`;
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, content-type', 'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS' };
 
 async function device(browser: Browser, server: ReturnType<typeof account> | null): Promise<Page> {
   const context = await browser.newContext({ viewport: { width: 360, height: 640 }, hasTouch: true, isMobile: true, serviceWorkers: 'block', baseURL: 'http://127.0.0.1:4323' });
   const page = await context.newPage();
+  let signedIn = true;
+  await context.route('**/auth/*', (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/auth/logout') {
+      signedIn = false;
+      return route.fulfill({ status: 204 });
+    }
+    if (path !== '/auth/token') return route.fulfill({ status: 503, json: { error: 'unavailable' } });
+    return signedIn
+      ? route.fulfill({ json: { access_token: token, expires_at: Math.floor(Date.now() / 1000) + 300 } })
+      : route.fulfill({ status: 401, json: { error: 'no_session' } });
+  });
+  await context.route('http://127.0.0.1:8789/**', (route) => route.continue({ url: route.request().url().replace(':8789/', ':8788/') }));
   await context.route('**/v1/conversations**', async (route) => {
     const req = route.request();
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
@@ -19,7 +32,6 @@ async function device(browser: Browser, server: ReturnType<typeof account> | nul
     const res = await server.fetch(req.url(), { method: req.method(), ...(req.postData() ? { body: req.postData()! } : {}) });
     return route.fulfill({ status: res.status, headers: { ...cors, 'Content-Type': 'application/json' }, body: await res.text() });
   });
-  await page.request.post(STUB, { data: { session: true, tokens: Array.from({ length: 8 }, () => token) } });
   await page.goto('/chat/');
   await page.waitForSelector('html[data-auth-ready="true"]');
   return page;
