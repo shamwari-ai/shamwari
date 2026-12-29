@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 
 /**
  * Every size that words on the screen are drawn at, apart from titles in the serif and the initials that stand in for a photo.
+ * The names in the phone's bottom bar are left out too: Mzizi sets them smaller on purpose, and mobile-dock.spec.ts holds them to its size.
  * One scale for the whole app: a chat set larger than the app around it is what this catches.
  */
 export const sizesOnScreen = (page: Page) =>
@@ -11,7 +12,7 @@ export const sizesOnScreen = (page: Page) =>
     for (let n = walk.nextNode(); n; n = walk.nextNode()) {
       const el = n.parentElement!;
       const words = n.textContent!.trim();
-      if (!words || el.closest('script, style, noscript, svg, [data-slot="profile-photo"]') || !el.checkVisibility({ visibilityProperty: true })) continue;
+      if (!words || el.closest('script, style, noscript, svg, [data-slot="profile-photo"], [data-slot="bottom-nav-label"]') || !el.checkVisibility({ visibilityProperty: true })) continue;
       const css = getComputedStyle(el);
       if (!css.fontFamily.includes('Serif')) found[css.fontSize] ??= words.slice(0, 40);
     }

@@ -195,7 +195,8 @@ export async function underTheFloor(page: Page, opts: { minHit?: number; minBody
       const el = n.parentElement;
       if (!el || !n.textContent?.trim() || !seen(el) || el.closest('script, style, noscript, svg')) continue;
       const size = parseFloat(getComputedStyle(el).fontSize);
-      if (size < 14) out.push(`text under 14px (${size}px): ${label(el)}`);
+      // The names in the phone's bottom bar are Mzizi's one exception (CAPTION_EXCEPTIONS): 12px, held by mobile-dock.spec.ts.
+      if (size < 14 && !(size >= 12 && el.matches('[data-slot="bottom-nav-label"]'))) out.push(`text under 14px (${size}px): ${label(el)}`);
     }
 
     // Only controls a person can actually reach: one covered by an open menu or drawer is not their neighbour.
@@ -227,15 +228,15 @@ export async function underTheFloor(page: Page, opts: { minHit?: number; minBody
     // rectangle sits 6px under the head, mostly hidden, was reported as 6px from the head.)
     // Mzizi's profile tabs and the rows of one settings card are one piece on purpose: a line between them, no gap (the pattern's own
     // `mzizi-spacing-exempt`). Each is still held to the hit region above, and to never overlapping; only the gap is left out, and
-    // only between two of the same bar or card.
+    // only between two of the same bar or card. The places of the phone's bottom bar share its pill in the same way.
     // The name and the line under it in one row of a pick list are one option, read together: the row round them has the inset.
     const joined = (a: Element, b: Element) => {
       if (a.matches('[data-slot="pick-label"]') && b.matches('[data-slot="pick-about"]')) return true;
       // The same for the title of Mzizi's Notice and its one line.
       if (a.matches('[data-slot="notice-title"]') && b.matches('[data-slot="notice-summary"]')) return true;
-      const piece = '[data-slot="profile-tab-list"], [data-slot="settings-group-card"][data-rows]';
+      const piece = '[data-slot="profile-tab-list"], [data-slot="settings-group-card"][data-rows], [data-slot="bottom-nav-group"]';
       const same = a.closest(piece);
-      return !!same && same === b.closest(piece) && [a, b].every((el) => el.matches('[data-slot="profile-tab"], [data-slot="mzizi-settings-row"]'));
+      return !!same && same === b.closest(piece) && [a, b].every((el) => el.matches('[data-slot="profile-tab"], [data-slot="mzizi-settings-row"], [data-slot="bottom-nav-item"]'));
     };
     const shown = (el: Element) => {
       let r = el.getBoundingClientRect();

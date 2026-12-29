@@ -110,7 +110,9 @@ Where the chat departs from the library, and why:
   mouse (`--read` and `--ui`, the same size), and what says something about another thing is 15 px (`--meta`). A heading
   inside an answer is that size in bold. Only titles are larger, in the serif. Mzizi's own parts follow it too, because
   `body` points their `--fs-body` and `--fs-small` at the same two sizes. The floor's 14 px is a minimum, so nothing uses
-  it.
+  it. The one exception is the phone's bottom bar: its names are 12 px under a 24 px icon, so that both fit in the pill.
+  Mzizi settled those sizes for every Mukoko app, `@bundu/ui` draws them, and `chat.css` must not restyle them.
+  `e2e/mobile-dock.spec.ts` holds the bar to them.
 - **One icon scale.** 16 px beside a note (`--icon-note`), 20 px beside words (`--icon`), 24 px alone in a bar
   (`--icon-bar`): the sizes in Mzizi's icon guide, which `@bundu/ui` does not ship as tokens yet. An icon never takes the
   size of the text beside it. `e2e/type-scale.spec.ts` reads every screen and fails on any other text or icon size.
