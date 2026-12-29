@@ -126,15 +126,8 @@
 
   "queues": {
     "producers": [{ "binding": "SINK", "queue": "shamwari-sink" }],
-    "consumers": [
-      {
-        "queue": "shamwari-sink",
-        "max_batch_size": 100,
-        "max_batch_timeout": 10,
-        "max_retries": 5,
-        "dead_letter_queue": "shamwari-sink-dlq",
-      },
-    ],
+    // Read by Core, a Worker of its own (workers/core/). A queue has one consumer: put it back here only after
+    // disconnecting that one (workers/core/README.md, "To undo it").
   },
 
   "vars": {

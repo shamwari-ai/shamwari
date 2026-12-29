@@ -18,18 +18,15 @@ It has no public address, no key and no `fetch` handler, so nothing can ask it f
 `core/` is the earlier Python service, with the same rules (`check_sink` in `main.py`). It runs nowhere
 today. Its other jobs (source search, developer keys) are not here.
 
-## Taking over the queue
+## The queue
 
-A queue has one consumer, and taking it out of a Worker's configuration does not disconnect it. In this order:
+A queue has one consumer, and taking it out of a Worker's configuration does not disconnect it. So whenever
+the queue moves from one Worker to another, disconnect the first by hand just before the merge:
+`wrangler queues consumer worker remove <queue> <worker>`. Records wait in the queue meanwhile, for up to
+4 days.
 
-1. The Servers API's edge accepts `shamwari-core` as a caller of the sink, and only the sink. Today it
-   accepts `shamwari-gateway` alone. The gateway's own keyless saving (#501) is live and has saved a record.
-2. This Worker is live. It is connected to nothing, so nothing changes.
-3. A second pull request moves the `consumers` block from `gateway/wrangler.jsonc` to this one. Just before
-   it is merged, disconnect the gateway:
-   `wrangler queues consumer worker remove shamwari-sink shamwari-gateway`. Records wait in the queue until
-   this Worker is connected.
-4. Look for one saved record, and no new ones in `shamwari-sink-dlq`.
-
-**To undo it:** disconnect this Worker the same way, and put the block back in the gateway. Keep the
-gateway's `queue` handler until this has run for a week.
+- **Taking over from the gateway.** Before merging, this Worker is live, the Servers API's edge accepts
+  `shamwari-core` for the sink, and the gateway's own saving has worked. Disconnect `shamwari-gateway`, merge,
+  then look for one saved record and nothing new in `shamwari-sink-dlq`.
+- **To undo it.** Disconnect `shamwari-core`, and move the `consumers` block back to
+  `gateway/wrangler.jsonc`. The gateway keeps its `queue` handler until this has run for a week.

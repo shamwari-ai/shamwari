@@ -74,7 +74,8 @@ jobs:
             # Core's end-to-end contract runs the gateway Worker against Core. Its tests also read the two
             # production workflows (core/test_deploy_workflow.py).
             echo "core=$(hit '^(core/|gateway/|scripts/|db/|\.github/workflows/(deploy|smoke-production)\.yml)')"
-            echo "core_worker=$(hit '^workers/core/')"
+            # Its tests also check that the gateway no longer reads the queue.
+            echo "core_worker=$(hit '^(workers/core/|gateway/wrangler\.jsonc)')"
             echo "plugins_worker=$(hit '^workers/plugins/')"
             echo "projects=$(hit '^workers/projects/')"
             echo "plugins_external=$(hit '^workers/plugins-external/')"
