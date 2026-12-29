@@ -20,5 +20,11 @@
     { "binding": "WEATHER_API", "service": "mukoko-weather-api" },
     { "binding": "EVENTS_GATEWAY", "service": "mukoko-events-gateway" },
     { "binding": "KWELI_MCP", "service": "kweli-mcp" },
+    { "binding": "NEWS_GATEWAY", "service": "mukoko-news-gateway" },
   ],
+  // Headlines collected ahead of time, as the news search is slower than chat can wait. Public news only.
+  "kv_namespaces": [
+    { "binding": "HEADLINES", "id": "fe02eda8f1b34521ad8b4d7b50b083b4" },
+  ],
+  "triggers": { "crons": ["*/15 * * * *"] },
 }
