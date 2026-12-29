@@ -15,7 +15,7 @@ export interface TasksHost {
   whenOf(at: number): string;
   say(text: string): void;
   newId(): string;
-  go(section: 'tasks', item?: string): void;
+  go(section: 'tasks' | 'projects', item?: string): void;
 }
 type Words = Strings & PageStrings;
 export interface TaskData {
@@ -198,7 +198,9 @@ export function bindTasks(theHost: TasksHost, theWords: () => Words, theRedraw: 
       if (id === 'new') {
         const made = createTask(host.newId(), title, now, { threadId: kind === 'chat' ? from : undefined });
         if (made) await keep(editTask(made, rest, now));
-        host.go('tasks');
+        // Back to where it was asked for.
+        if (kind === 'project' && from) host.go('projects', from);
+        else host.go('tasks');
       } else if (await change(id, (t) => editTask(t, { title, ...rest }, now))) host.go('tasks', id);
     } catch {
       host.say(words().taskNotSaved); // the words stay in the form
