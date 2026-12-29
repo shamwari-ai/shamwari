@@ -112,6 +112,11 @@ export interface Env {
    * count, which is not accurate under a burst.
    */
   MCP_LIMITER?: RateLimit;
+  /** Each person's reads of GitHub repositories (repositories.ts). Without it nothing is read. */
+  REPOSITORY_LIMITER?: RateLimit;
+  REPOSITORY_TOTAL_LIMITER?: RateLimit;
+  /** Service binding to `shamwari-projects` (workers/projects). Optional: chat works without it. */
+  PROJECTS?: Fetcher;
 }
 
 export type Tier = 'economy' | 'standard' | 'premium';

@@ -63,6 +63,8 @@
     { "binding": "NEWS_MCP", "service": "mukoko-news-gateway" },
     { "binding": "EVENTS_MCP", "service": "mukoko-events-mcp" },
     { "binding": "MZIZI_MCP", "service": "mzizi-mcp" },
+    // The Projects module (workers/projects): reads the public GitHub repositories chosen for a project.
+    { "binding": "PROJECTS", "service": "shamwari-projects" },
     // Weather, events and places for a general question (src/live.ts, workers/live). Take this line out to switch it off.
     { "binding": "LIVE", "service": "shamwari-live" },
     // The Servers API: plans and usage records. The sink queue also writes over this binding with no key: `props`
@@ -82,6 +84,18 @@
       "name": "MCP_LIMITER",
       "namespace_id": "457001",
       "simple": { "limit": 30, "period": 60 },
+    },
+    // Each person's reads of GitHub repositories (REPOSITORY_RATE_LIMIT in src/repositories.ts).
+    {
+      "name": "REPOSITORY_LIMITER",
+      "namespace_id": "457003",
+      "simple": { "limit": 6, "period": 60 },
+    },
+    // And everybody's together (REPOSITORY_TOTAL_LIMIT).
+    {
+      "name": "REPOSITORY_TOTAL_LIMITER",
+      "namespace_id": "457004",
+      "simple": { "limit": 9, "period": 60 },
     },
   ],
 

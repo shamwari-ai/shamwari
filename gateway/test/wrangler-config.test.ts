@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import raw from '../wrangler.jsonc?raw';
 import { MCP_RATE_LIMIT, MCP_RATE_WINDOW_SEC } from '../src/mcp';
+import { REPOSITORY_RATE_LIMIT, REPOSITORY_RATE_WINDOW_SEC, REPOSITORY_TOTAL_LIMIT } from '../src/repositories';
 
 // jsonc: drop // line comments (none of our values contain "//" outside a URL's "://"), trailing commas.
 const config = JSON.parse(
@@ -78,12 +79,20 @@ describe('wrangler.jsonc production vars', () => {
     expect(JSON.stringify(config)).not.toMatch(/d1_databases|"d1"/i);
   });
 
+  it('reads repositories through the Projects module', () => {
+    expect(config.services).toContainEqual({ binding: 'PROJECTS', service: 'shamwari-projects' });
+  });
+
   it('has one services list: a second one in the file would silently replace the first', () => {
     expect(raw.match(/^\s*"services"\s*:/gm)?.length).toBe(1);
   });
 
   it('counts MCP calls with the Rate Limiting binding, at the limit the code names', () => {
-    expect(config.ratelimits).toEqual([{ name: 'MCP_LIMITER', namespace_id: '457001', simple: { limit: MCP_RATE_LIMIT, period: MCP_RATE_WINDOW_SEC } }]);
+    expect(config.ratelimits).toEqual([
+      { name: 'MCP_LIMITER', namespace_id: '457001', simple: { limit: MCP_RATE_LIMIT, period: MCP_RATE_WINDOW_SEC } },
+      { name: 'REPOSITORY_LIMITER', namespace_id: '457003', simple: { limit: REPOSITORY_RATE_LIMIT, period: REPOSITORY_RATE_WINDOW_SEC } },
+      { name: 'REPOSITORY_TOTAL_LIMITER', namespace_id: '457004', simple: { limit: REPOSITORY_TOTAL_LIMIT, period: REPOSITORY_RATE_WINDOW_SEC } },
+    ]);
   });
 });
 
