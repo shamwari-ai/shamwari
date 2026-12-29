@@ -8,17 +8,19 @@
 // `t:key` is explained in
 // Translated.astro. Each `data-page` is one address after the # (docs/chat-app.md). A control appears here only when Shamwari can
 // really do it.
+import ActionMenu from '@bundu/ui/app/ActionMenu.astro';
+import EmptyState from '@bundu/ui/app/EmptyState.astro';
+import PageHeader from '@bundu/ui/app/PageHeader.astro';
 import ProfileCard from '@bundu/ui/app/ProfileCard.astro';
 import ProfileTabs from '@bundu/ui/app/ProfileTabs.astro';
-import ActionMenu from '@bundu/ui/app/ActionMenu.astro';
 import SearchField from '@bundu/ui/app/SearchField.astro';
 import SettingsGroup from '@bundu/ui/app/SettingsGroup.astro';
 import SettingsRow from '@bundu/ui/app/SettingsRow.astro';
+import StateMessage from '@bundu/ui/app/StateMessage.astro';
 import TaskColumn from '@bundu/ui/app/TaskColumn.astro';
 import TaskItem from '@bundu/ui/app/TaskItem.astro';
 import { TASK_STATES } from '@bundu/ui/app/task-state';
 import Icon from '@bundu/ui/Icon.astro';
-import PageHead from '../../../components/PageHead.astro';
 import Translated from '../../../components/Translated.astro';
 import { authModeOf } from '../../../../src/chat/auth-mode';
 import { skillsEnabled } from '../../../../src/chat/features';
@@ -93,7 +95,7 @@ const themes = [
 <Translated>
   <div data-into="search">
     <div data-slot="mzizi-profile-page-layout" data-look="profile">
-      <PageHead id="search-heading" title="t:search" line="t:searchLine" />
+      <PageHeader title="t:search" description="t:searchLine" />
       <div data-page="search">
         <ProfileTabs tabs={[]}>
           <SearchField id="search-all" label="t:searchAll" placeholder="t:searchAll" />
@@ -110,7 +112,7 @@ const themes = [
 
   <div data-into="projects">
     <div data-slot="mzizi-profile-page-layout" data-look="profile">
-      <PageHead id="projects-heading" title="t:projects" line="t:projectsLine"><a class="btn primary" href="#projects/edit/new">t:newProject</a></PageHead>
+      <PageHeader title="t:projects" description="t:projectsLine"><a class="btn primary" slot="actions" href="#projects/edit/new">t:newProject</a></PageHeader>
       <div data-page="projects">
         <ProfileTabs tabs={[]}>
           <SearchField id="projects-search" label="t:searchProjects" placeholder="t:searchProjects" />
@@ -173,7 +175,7 @@ const themes = [
 
   <div data-into="tasks">
     <div data-slot="mzizi-profile-page-layout" data-look="profile">
-      <PageHead id="tasks-heading" title="t:tasks" line="t:tasksLine"><a class="btn primary" href="#tasks/edit/new">t:newTask</a></PageHead>
+      <PageHeader title="t:tasks" description="t:tasksLine"><a class="btn primary" slot="actions" href="#tasks/edit/new">t:newTask</a></PageHeader>
       <div data-page="tasks">
         <ProfileTabs label="t:tasks" tabs={taskTabs} current="#tasks">
           <SearchField id="tasks-search" label="t:searchTasks" placeholder="t:searchTasks" />
@@ -233,7 +235,7 @@ const themes = [
 
   <div data-into="artifacts">
     <div data-slot="mzizi-profile-page-layout" data-look="profile">
-      <PageHead id="artifacts-heading" title="t:artifacts" line="t:artifactsLine" />
+      <PageHeader title="t:artifacts" description="t:artifactsLine" />
       <div data-page="artifacts">
         <ProfileTabs tabs={[]}>
           <SearchField id="artifact-search" label="t:searchArtifacts" placeholder="t:searchArtifacts" />
@@ -245,7 +247,7 @@ const themes = [
 
   <div data-into="plugins">
     <div data-slot="mzizi-profile-page-layout" data-look="profile">
-      <PageHead id="plugins-heading" title="t:navPlugins" line="t:pluginsLine" />
+      <PageHeader title="t:navPlugins" description="t:pluginsLine" />
       {
         showSkills && (
           <>
@@ -536,12 +538,13 @@ const themes = [
   </div>
   {/* The panel beside the chat, and the saved answer that opens in it (src/chat/panel.ts). */}
   <div data-into="panel">
+    <div data-slot="side-panel-head">
+      <h2 id="panel-title" data-slot="side-panel-title" tabindex="-1">t:chatPanel</h2>
+      <button type="button" id="panel-widen" class="icon-btn" aria-pressed="false" aria-label="t:widen"><Icon name="arrows-left-right" class="i" /></button>
+      <button type="button" id="panel-close" data-slot="side-panel-close" aria-label="t:close"><Icon name="close" class="i" /></button>
+    </div>
+    <div data-slot="side-panel-body">
     <div data-slot="mzizi-profile-page-layout" data-look="profile">
-      <div class="page-head panel-head">
-        <h2 id="panel-title" tabindex="-1">t:chatPanel</h2>
-        <button type="button" id="panel-widen" class="icon-btn" aria-pressed="false" aria-label="t:widen"><Icon name="arrows-left-right" class="i" /></button>
-        <button type="button" id="panel-close" class="icon-btn" aria-label="t:close"><Icon name="close" class="i" /></button>
-      </div>
       <div id="panel-tabs">
         <ProfileTabs label="t:chatPanel" tabs={panelTabs} current="#panel/context">
           <div data-page="panel/context" class="page-groups">
@@ -587,12 +590,14 @@ const themes = [
         </ProfileTabs>
       </div>
     </div>
+    </div>
   </div>
   {/* One signed-in device, copied for each. */}
   <template id="device-phone"><SettingsRow label="-" description="-" icon="smartphone"><button type="button" class="btn">t:signOut</button></SettingsRow></template>
   <template id="device-desktop"><SettingsRow label="-" description="-" icon="monitor"><button type="button" class="btn">t:signOut</button></SettingsRow></template>
   <template id="repository-row"><SettingsRow label="-" description="-" icon="code"><button type="button" class="btn">t:removeAttachment</button></SettingsRow></template>
-  {/* One project, chat, artifact, task or skill, copied for each (src/chat/rows.ts). */}
+  {/* What src/chat/rows.ts copies: a row for each kind of thing, a task in each state and one with a box to tick, the menu that moves
+      a card on the board, a list with nothing in it, and a part that could not be opened. */}
   <template id="work-rows">
     {Object.entries(rowIcons).map(([kind, icon]) => <div data-row={kind}><SettingsRow label="-" description="-" note="-" icon={icon} href="#" /></div>)}
     {/* Tasks and the board (src/chat/task-item.ts, board-ui.ts). */}
@@ -600,5 +605,7 @@ const themes = [
     {Object.entries(TASK_STATES).map(([state, { icon }]) => <div data-row={`mark-${state}`}><span data-slot="task-mark"><Icon name={icon} /></span></div>)}
     <div data-row="task-column"><TaskColumn title="-" id="-" count={0} /></div>
     <div data-row="task-menu"><ActionMenu id="-" label="-" items={moves} /></div>
+    <div data-row="empty"><EmptyState title="-" icon="folder" level={3} /></div>
+    <div data-row="part-failed"><StateMessage kind="error" title="" message="t:partFailed"><button type="button" class="btn">t:retry</button></StateMessage></div>
   </template>
 </Translated>

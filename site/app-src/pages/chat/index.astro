@@ -264,7 +264,7 @@ const showSkills = skillsEnabled(import.meta.env.PUBLIC_CHAT_SKILLS);
     <p id="model-image-status" class="note" hidden></p>
   </dialog>
   {/* The panel beside the chat (src/chat/panel.ts): its markup comes with the pages. */}
-  <dialog id="side-panel" class="sheet" aria-labelledby="panel-title"></dialog>
+  <dialog id="side-panel" data-slot="mzizi-side-panel" aria-labelledby="panel-title"></dialog>
   <script>
     import '../../../src/chat/main';
   </script>

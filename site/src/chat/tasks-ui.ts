@@ -98,10 +98,10 @@ function drawLists({ tasks, projects }: TaskData): void {
   const groups = (['needs_you', 'doing', 'todo', 'done'] as const).map((g) => [g, g === 'done' && !query ? [] : of(g)] as const);
   const none = groups.every(([, list]) => !list.length);
   for (const [g, list] of groups) {
-    fillRows(`task-${g}`, list.map((t) => taskRow(t, projects)), query ? s.noMatch : all.length ? s.tasksAllDone : s.tasksEmpty);
+    fillRows(`task-${g}`, list.map((t) => taskRow(t, projects)), query ? s.noMatch : all.length ? s.tasksAllDone : s.tasksEmpty, all.length ? undefined : 'mark-done');
     groupOn(`task-${g}`, list.length > 0 || (none && g === 'todo'));
   }
-  fillRows('task-finished', all.filter((t) => groupOf(t) === 'done').map((t) => taskRow(t, projects)), s.tasksNoneDone);
+  fillRows('task-finished', all.filter((t) => groupOf(t) === 'done').map((t) => taskRow(t, projects)), s.tasksNoneDone, 'mark-done');
 }
 
 function drawForm(item: string, { tasks, chats, projects }: TaskData): void {

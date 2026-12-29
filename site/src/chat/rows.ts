@@ -1,6 +1,7 @@
 import { h } from './render';
 import type { PageStrings } from './page-strings';
 import type { Strings } from './strings';
+import { partOf } from './task-item';
 
 /**
  * What every list of things a person has made is built from: Mzizi's own row, copied from the `work-rows` template
@@ -21,10 +22,10 @@ export interface RowWords {
   /** What a tap does, when the thing has no address of its own (a chat, a saved answer). */
   open?: () => void;
 }
+type RowKind = 'project' | 'chat' | 'artifact' | 'skill' | 'file' | 'source';
 /** One row: Mzizi's, copied. */
-export function rowOf(kind: 'project' | 'chat' | 'artifact' | 'skill' | 'file' | 'source', w: RowWords): HTMLAnchorElement {
-  const from = $<HTMLTemplateElement>('work-rows').content.querySelector(`[data-row="${kind}"] > a`)!;
-  const row = document.importNode(from, true) as HTMLAnchorElement;
+export function rowOf(kind: RowKind, w: RowWords): HTMLAnchorElement {
+  const row = partOf(kind) as HTMLAnchorElement;
   row.setAttribute('href', w.href);
   for (const part of ['label', 'description', 'note'] as const) {
     const el = row.querySelector(`[data-slot="settings-row-${part}"]`)!;
@@ -40,9 +41,16 @@ export function rowOf(kind: 'project' | 'chat' | 'artifact' | 'skill' | 'file' |
   }
   return row;
 }
-/** Fill a card with rows, or with the line that says why it is empty. */
-export const fillRows = (id: string, rows: HTMLElement[], empty: string): void =>
-  $(id).replaceChildren(...(rows.length ? rows : [h('p', { class: 'page-empty' }, empty)]));
+/** Fill a card with rows, or with the line that says why it is empty. A page whose only list is empty says so with a picture: `icon`. */
+export const fillRows = (id: string, rows: HTMLElement[], empty: string, icon?: IconName): void =>
+  $(id).replaceChildren(...(rows.length ? rows : [icon ? nothingYet(empty, icon) : h('p', { class: 'page-empty' }, empty)]));
+type IconName = RowKind | 'mark-done';
+function nothingYet(text: string, icon: IconName): HTMLElement {
+  const el = partOf('empty');
+  el.querySelector('svg')!.replaceWith(partOf(icon).querySelector('svg')!);
+  el.querySelector('[data-slot="empty-state-title"]')!.textContent = text;
+  return el;
+}
 
 export const chatCount = (n: number, s: Words) => (n === 1 ? s.oneChat : s.manyChats.replace('{n}', String(n)));
 
@@ -54,9 +62,10 @@ export async function readEach<T extends Record<string, Promise<unknown[]>>>(rea
   return { ...lists, failed: names.filter((_, i) => got[i]!.status === 'rejected') } as never;
 }
 
-const failure = (s: Words, again: () => Promise<void>): HTMLElement => {
-  const button = h('button', { type: 'button', class: 'btn' }, s.retry);
-  const box = h('div', { class: 'part-failed page-stack', role: 'status' }, h('p', {}, s.partFailed), button);
+const failure = (again: () => Promise<void>): HTMLElement => {
+  const box = partOf('part-failed');
+  box.classList.add('part-failed');
+  const button = box.querySelector('button')!;
   button.addEventListener('click', async () => {
     const root = box.closest<HTMLElement>('[data-panel], #side-panel');
     button.disabled = true;
@@ -68,15 +77,15 @@ const failure = (s: Words, again: () => Promise<void>): HTMLElement => {
   return box;
 };
 /** Cards say in the markup what they hold (`data-of`). Those whose things could not be read say so, and the rest stay as they are. */
-export function showFailed(root: ParentNode, failed: readonly PropertyKey[], s: Words, again: () => Promise<void>): void {
+export function showFailed(root: ParentNode, failed: readonly PropertyKey[], again: () => Promise<void>): void {
   for (const card of root.querySelectorAll<HTMLElement>('[data-of]')) {
     if (!failed.includes(card.dataset.of!)) continue;
-    card.replaceChildren(failure(s, again));
+    card.replaceChildren(failure(again));
     card.closest<HTMLElement>('[data-slot="mzizi-settings-group"]')!.hidden = false;
   }
 }
 /** A page that cannot be drawn at all says so in place of what is on it (pages.css). Null: it can. */
-export function pageFailed(page: HTMLElement, s: Words, again: (() => Promise<void>) | null): void {
+export function pageFailed(page: HTMLElement, again: (() => Promise<void>) | null): void {
   page.querySelector(':scope > .part-failed')?.remove();
-  if (again) page.append(failure(s, again));
+  if (again) page.append(failure(again));
 }

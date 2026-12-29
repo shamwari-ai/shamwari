@@ -55,7 +55,7 @@ async function drawNow(): Promise<void> {
   if (section === 'projects') drawProjects(item, data, { chatRow, answers: (id) => answerRows(data, (_, projectId) => projectId === id) });
   else if (section === 'artifacts') drawArtifacts(data);
   else drawTasks(item, data, { chatRow, answers: (id) => answerRows(data, (a) => a.taskId === id) });
-  showFailed(panelOf(section), data.failed, words(), refreshWork);
+  showFailed(panelOf(section), data.failed, refreshWork);
 }
 const panelOf = (section: WorkSection) => document.querySelector<HTMLElement>(`main > [data-panel="${section}"]`)!;
 
@@ -83,7 +83,7 @@ export async function showWork(section: WorkSection, item: string, page: HTMLEle
   const same = () => now?.section === section && now.item === item;
   const again = () => (same() ? showWork(section, item, page) : Promise.resolve());
   const ok = await draw().then(() => true, () => false);
-  if (same()) pageFailed(page, words(), ok ? null : again);
+  if (same()) pageFailed(page, ok ? null : again);
 }
 /** Something these pages list has changed, or the language has. What cannot be read now stays as it was drawn. */
 export const refreshWork = async (): Promise<void> => {
