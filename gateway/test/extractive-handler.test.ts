@@ -4,6 +4,7 @@
 // scope gate must run before any of it (rule 1).
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import worker from '../src/index';
+import { refusedFields } from './store-rules';
 import type { Env, GroundChunk, SinkMessage } from '../src/types';
 
 const CHUNK: GroundChunk = {
@@ -220,6 +221,7 @@ describe('a normal answer is unchanged', () => {
     // Every usage event carries the scope label, on every path.
     const usage = calls.sink.find((m) => m.collection === 'usageEvents')?.doc as any;
     expect(usage).toMatchObject({ scope: 'platform' });
+    expect(refusedFields('usageEvents', usage)).toEqual([]);
     // The cost is an estimate from a versioned table; null when the model is unpriced.
     expect(usage.priceTableVersion).toBeTruthy();
     expect(usage).toHaveProperty('costUsdEstimate');

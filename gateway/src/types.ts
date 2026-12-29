@@ -181,6 +181,9 @@ export interface AuthContext {
   trainingConsent?: boolean;
 }
 
+/** The database's records all carry it, and it takes no other value. */
+export const STORE_SCHEMA_VERSION = 'v3.1';
+
 export type SinkMessage = {
   database: 'shamwari' | 'platform';
   collection: string;

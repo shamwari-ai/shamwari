@@ -1,0 +1,20 @@
+{
+  "name": "shamwari-core",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Shamwari Core on Cloudflare: checks every record against the two rules, then saves it",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261123.1",
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.176.0"
+  }
+}
