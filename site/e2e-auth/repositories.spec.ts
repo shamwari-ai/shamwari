@@ -69,6 +69,10 @@ test('up to three, kept after a reload, and removed one by one', async ({ page }
   await expect(group(page).getByRole('button', { name: 'Remove farm/roads' }), 'the focus is not lost with the field').toBeFocused();
   await page.reload();
   await expect(group(page).getByRole('button')).toHaveCount(3);
+  await page.locator('#project-edit').click();
+  await page.locator('#project-name').fill('Harvest 2027');
+  await page.locator('#project-form [type="submit"]').click();
+  await expect(group(page).getByRole('button'), 'editing the project keeps them').toHaveCount(3);
   await group(page).getByRole('button', { name: 'Remove farm/wells' }).click();
   await expect(group(page)).not.toContainText('farm/wells');
   await expect(page.locator('#repository-name')).toBeFocused();

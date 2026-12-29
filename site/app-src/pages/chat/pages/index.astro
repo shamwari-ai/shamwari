@@ -114,7 +114,14 @@ const themes = [
               <input id="project-name" maxlength="60" required />
               <label for="project-purpose">t:projectPurpose</label>
               <textarea id="project-purpose" rows="3" maxlength="300"></textarea>
-              <button type="submit" class="btn primary">t:createProject</button>
+              <fieldset id="project-icons" class="page-picks"><legend>t:projectIcon</legend></fieldset>
+              <fieldset id="project-tones" class="page-picks"><legend>t:projectTone</legend></fieldset>
+              <p>t:projectPreview</p>
+              <div id="project-preview" inert></div>
+              <div class="page-actions">
+                <button type="submit" class="btn primary">t:createProject</button>
+                <a id="project-cancel" class="btn" href="#projects">t:cancel</a>
+              </div>
             </form>
           </SettingsGroup>
         </ProfileTabs>

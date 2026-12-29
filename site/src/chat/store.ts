@@ -188,6 +188,9 @@ export interface Project {
   purpose?: string;
   /** Read for the questions asked in this project (repositories-ui.ts). */
   repositories?: ProjectRepository[];
+  /** The names of its icon and colour, never a drawing or a colour value (project-icon.ts). */
+  icon?: string;
+  tone?: string;
   pinned?: boolean;
   updatedAt: number;
 }

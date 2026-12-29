@@ -184,33 +184,29 @@ public Shamwari/Bundu doc chunks with `search()` only (`src/ai-search.ts`,
 `docs/ai-search.md`). Ground remains the legal citation source. The binding
 is optional; default is off.
 
-### First-party MCP: `GET` and `POST /v1/mcp`
+### Plugins: `GET` and `POST /v1/mcp`
 
-`GET /v1/mcp` lists the official servers (Kweli, Mukoko News, Events,
-Mzizi, Shamwari Docs). `POST /v1/mcp` dispatches one JSON-RPC
-call (`{ server, method, params }`). Both need the same Bearer credential as
+`GET /v1/mcp` lists the official MCP servers (Kweli, Mukoko News, Events,
+Mzizi, Shamwari Docs). `POST /v1/mcp` makes one JSON-RPC call
+(`{ server, id, method, params }`). Both need the same Bearer credential as
 chat. The chat path does not call this yet, and a browser cannot (it is not on
 the CORS list): today it serves API callers only.
 
-What holds it safe (`src/mcp.ts`, `test/mcp.test.ts`):
+The plugins are a module with a Worker of its own, `shamwari-plugins`
+(`workers/plugins/`, and its README for the rules that hold it safe). The
+gateway reaches it over the `PLUGINS` service binding, with typed calls and no
+key. What the gateway keeps (`src/mcp.ts`, `test/mcp.test.ts`):
 
-- The servers and their tools are a fixed list in the code. A caller cannot name
-  an address, and a tool that is not on a server's list is refused, whoever
-  asks. No tool that writes is on any list.
-- A Service Binding is used when `wrangler.jsonc` has one; otherwise the gateway
-  calls the fixed public HTTPS URL. Docs has no binding. A redirect
-  is never followed.
-- Events needs a signed-in Mukoko person. That person's WorkOS token
-  goes only to a sign-in-only server, or with a tool offered only to signed-in
-  people; a public tool is called with no identity. It is never stored or logged.
-- Only the tool name and its arguments are sent. Arguments that look like the
-  person's own information are refused (rule 1).
-- Each caller has 30 calls a minute, counted by the Rate Limiting binding
-  (`MCP_LIMITER`). If the counter fails the call is refused.
-- An answer over 256 KB, or one that answers a different request, is dropped.
-  A server's `instructions` are removed. Tool descriptions and results are
-  untrusted text: when chat starts calling tools, the model must be given them
-  as data, never as instructions.
+- **Who is calling.** The gateway checks the sign-in or the key and passes the
+  caller as an argument. A signed-in person's own token goes with it; an API
+  key never does.
+- **The size of the request:** 32 KB, counted as it is read.
+- **Rule 1.** Parameters that look like the person's own information are
+  refused here, before anything is sent.
+- **What happens when plugins are down.** If the plugins Worker is missing,
+  throws or takes over 10 seconds, `/v1/mcp` answers 503 with
+  `module_unavailable` and nothing else is affected. When one MCP server is
+  down, the answer names that server instead.
 
 ### A project's GitHub repositories
 
