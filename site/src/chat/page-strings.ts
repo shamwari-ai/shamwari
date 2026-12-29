@@ -133,6 +133,7 @@ const en = {
   artifactsLine: 'Answers you kept, with their sources.',
   searchArtifacts: 'Search artifacts',
   versions: '{n} versions',
+  partFailed: 'This part could not be opened. The rest of Shamwari still works.',
   pluginsLine: 'What Shamwari knows how to do, and what it can connect to.',
   searchSkills: 'Search skills',
   skillKind: 'Kind',

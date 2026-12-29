@@ -1,9 +1,7 @@
-import type { Strings } from './strings';
-import type { PageStrings } from './page-strings';
 import { groupOf, movesFor, tasksForProject, type Task, type TaskGroup } from './task';
 import type { TaskData } from './tasks-ui';
 import { h } from './render';
-import { fillRows, rowOf } from './work';
+import { fillRows, rowOf, type Words } from './rows';
 
 /**
  * The board: the same tasks as the lists, side by side by where they stand. It keeps nothing of its own, so the two cannot disagree.
@@ -15,7 +13,6 @@ export interface BoardHost {
   say(text: string): void;
   redraw(): Promise<void>;
 }
-type Words = Strings & PageStrings;
 const COLUMNS: readonly TaskGroup[] = ['todo', 'doing', 'needs_you', 'done'];
 /** Finished work piles up. The board shows the latest, and the way to the rest. */
 const DONE_SHOWN = 10;
@@ -23,8 +20,9 @@ const DRAGGED = 'application/x-shamwari-task';
 
 let host: BoardHost;
 let words: () => Words;
-/** The address the board was opened at, and the project chosen on it since. */
+/** The address the board was opened at, the project chosen on it since, and the one shown: none while the chosen one is not here. */
 let openedAt = '';
+let wanted = '';
 let projectId = '';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -65,9 +63,9 @@ export function drawBoard(item: string, data: TaskData): void {
   const s = words();
   if (openedAt !== item) {
     openedAt = item;
-    projectId = item === 'all' ? '' : item;
+    wanted = item === 'all' ? '' : item;
   }
-  if (!data.projects.some((p) => p.id === projectId)) projectId = '';
+  projectId = data.projects.some((p) => p.id === wanted) ? wanted : '';
   const pick = $<HTMLSelectElement>('board-project');
   pick.parentElement!.hidden = !data.projects.length;
   pick.replaceChildren(h('option', { value: '' }, s.allProjects), ...data.projects.map((p) => h('option', { value: p.id }, p.name)));
@@ -91,7 +89,7 @@ export function bindBoard(theHost: BoardHost, theWords: () => Words): void {
   host = theHost;
   words = theWords;
   $('board-project').addEventListener('change', () => {
-    projectId = $<HTMLSelectElement>('board-project').value;
+    wanted = $<HTMLSelectElement>('board-project').value;
     void host.redraw();
   });
   for (const g of COLUMNS.filter((x) => x !== 'needs_you')) {

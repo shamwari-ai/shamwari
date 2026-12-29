@@ -29,6 +29,9 @@
 .page-task[draggable='true'] { cursor: grab; }
 .page-more { display: block; padding: var(--inset-floor); }
 .page-empty { padding: var(--inset-floor); color: var(--quiet); }
+/* A part that could not be opened, in its own card or in place of its own page. The rest of the page stays. */
+.part-failed { padding: var(--inset-floor); color: var(--quiet); }
+[data-page]:has(> .part-failed) > :not(.part-failed) { display: none; }
 #search-status { padding-inline: var(--inset-floor); }
 #search-status:empty { display: none; }
 .page-text { white-space: pre-wrap; overflow-wrap: anywhere; }

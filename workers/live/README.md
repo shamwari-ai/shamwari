@@ -4,22 +4,32 @@ Live facts for Shamwari's answers, read from our own services when a question ne
 is nothing to install or choose. It has no public address. Only `shamwari-gateway` calls it, over a service binding.
 
 ```text
-shamwari-gateway (gateway/src/live.ts)  ->  shamwari-live  ->  mukoko-weather-api
+shamwari-gateway (gateway/src/live.ts)  ->  shamwari-live  ->  mukoko-weather-api, mukoko-events-gateway, kweli-mcp
 ```
 
 It is a Worker of its own so that a fault in a service, or a release of this code, cannot take chat down.
 
 ## What it answers
 
-| Service | Asked of             | Used for                                                   |
-| ------- | -------------------- | ---------------------------------------------------------- |
-| Weather | `mukoko-weather-api` | present conditions and the next 7 days for a town, by name |
+| Service | Asked of                | Used for                                                                           |
+| ------- | ----------------------- | ---------------------------------------------------------------------------------- |
+| Weather | `mukoko-weather-api`    | present conditions and the next 7 days for a town, by name                         |
+| Events  | `mukoko-events-gateway` | up to 6 public listings for a town, by date and kind, soonest first                |
+| Places  | `kweli-mcp`             | up to 5 clinics, schools, shops and so on in a town, with how far each is verified |
 
 `POST /v1/live` takes `{ "question": "...", "previous": "..." }` and answers:
 
 ```json
 {
-  "items": [{ "service": "weather", "title": "Weather in Harare", "content": "...", "authority": "Mukoko Weather", "url": "https://weather.mukoko.com/harare" }],
+  "items": [
+    {
+      "service": "weather",
+      "title": "Weather in Harare",
+      "content": "...",
+      "authority": "Mukoko Weather",
+      "url": "https://weather.mukoko.com/harare"
+    }
+  ],
   "notes": []
 }
 ```
@@ -37,7 +47,13 @@ fact to give: ask which town, say the place is not known, or say the weather can
 - **Each service has its own time limit**, and they run side by side. A slow one costs its own fact only.
 - Logs hold a service's name and the kind of fault, never a question or a place.
 - A question about "my area" counts as personal, so it is not sent here and gets no live weather.
-- The Shona and Ndebele weather words in `src/weather.ts` still need a native speaker's check.
+- The Shona and Ndebele words in `src/weather.ts`, `src/events.ts`, `src/kweli.ts` and `src/topic.ts` still need a native speaker's check.
+- With no town named, events are looked up in Harare, Bulawayo and Victoria Falls only.
+- Event hosts write their own listings, so only the name, venue, town, date and host are read, never the description.
+- Kweli's search is good for Harare and Bulawayo and thin elsewhere (checked 2026-12-29), and nearly every place in it is
+  still unverified, so each answer says so.
+- Kweli allows 60 open searches a minute per address, and calls over a binding all count as one address. Past that, the
+  answer says Kweli can't be checked.
 
 ## Release order
 

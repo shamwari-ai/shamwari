@@ -1,11 +1,11 @@
 import { parseSkillMd } from './skill';
 import { allSkills, titleOf } from './skills';
 import type { Thread } from './store';
-import type { Strings } from './strings';
-import type { PageStrings } from './page-strings';
 import { findTasks, tasksForProject } from './task';
 import { taskRow } from './tasks-ui';
-import { artifactRow, chatCount, chatRow, fillRows, has, rowOf, wordsIn, type WorkHost } from './work';
+import { artifactRow } from './artifacts-ui';
+import { chatCount, fillRows, has, readEach, rowOf, showFailed, wordsIn, type Words } from './rows';
+import { chatRow, refreshWork, type WorkHost } from './work';
 
 /**
  * One search for the whole app: chats (their names and everything said in them), projects, tasks, saved answers and skills. It reads
@@ -30,7 +30,7 @@ const inChat = (t: Thread, query: string) => {
   return said.find((line) => line !== t.title) ?? '';
 };
 
-export async function drawSearch(host: WorkHost, s: Strings & PageStrings, current: () => boolean): Promise<void> {
+export async function drawSearch(host: WorkHost, s: Words, current: () => boolean): Promise<void> {
   const query = wordsIn(document.getElementById('search-all') as HTMLInputElement).replace(/\s+/g, ' ');
   const status = document.getElementById('search-status')!;
   const show = (id: string, rows: HTMLElement[]) => {
@@ -39,7 +39,14 @@ export async function drawSearch(host: WorkHost, s: Strings & PageStrings, curre
     return rows.length;
   };
   const gen = host.store.generation;
-  const [chats, projects, tasks, artifacts, skills] = query ? await Promise.all([host.chats(), host.store.projects(), host.store.tasks(), host.store.artifacts(), document.getElementById('skill-list') ? allSkills(host.store) : []]) : [[], [], [], [], []];
+  const nothing = Promise.resolve([]);
+  const { chats, projects, tasks, artifacts, skills, failed } = await readEach({
+    chats: query ? host.chats() : nothing,
+    projects: query ? host.store.projects() : nothing,
+    tasks: query ? host.store.tasks() : nothing,
+    artifacts: query ? host.store.artifacts() : nothing,
+    skills: query && document.getElementById('skill-list') ? allSkills(host.store) : nothing,
+  });
   if (!current() || gen !== host.store.generation) return; // typed on, or somebody else's, meanwhile
   const about = (md: string) => {
     const p = parseSkillMd(md);
@@ -49,7 +56,8 @@ export async function drawSearch(host: WorkHost, s: Strings & PageStrings, curre
     show('found-chats', chats.map((t) => ({ t, said: inChat(t, query) })).filter(({ t, said }) => said || has(query, t.title)).slice(0, MOST).map(({ t, said }) => chatRow(t, said || undefined))) +
     show('found-projects', projects.filter((p) => has(query, p.name, p.purpose)).map((p) => rowOf('project', { label: p.name, description: chatCount(chats.filter((t) => t.projectId === p.id).length, s), href: `#projects/${encodeURIComponent(p.id)}` }))) +
     show('found-tasks', findTasks(tasksForProject(tasks), query).slice(0, MOST).map((t) => taskRow(t, projects))) +
-    show('found-artifacts', artifacts.filter((a) => has(query, a.title, a.text)).slice(0, MOST).map((a) => artifactRow(a, projects, s))) +
+    show('found-artifacts', artifacts.filter((a) => has(query, a.title, a.text)).slice(0, MOST).map((a) => artifactRow(a, projects))) +
     show('found-skills', skills.map((k) => ({ label: titleOf(k), description: about(k.skillMd), href: `#plugins/skill/${k.id}` })).filter((k) => has(query, k.label, k.description)).map((k) => rowOf('skill', k)));
-  status.textContent = !query ? '' : found === 0 ? s.noMatch : found === 1 ? s.foundOne : s.foundMany.replace('{n}', String(found));
+  showFailed(status.closest('[data-page]')!, failed, s, refreshWork);
+  status.textContent = !query || (!found && failed.length) ? '' : found === 0 ? s.noMatch : found === 1 ? s.foundOne : s.foundMany.replace('{n}', String(found));
 }

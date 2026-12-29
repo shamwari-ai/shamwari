@@ -741,7 +741,11 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     const s = strings();
     const gen = store.generation;
     const all = (await listThreads()).filter((t) => t.messages.length);
-    projectsNow = await store.projects().catch(() => [] as Project[]);
+    let unread = false;
+    projectsNow = await store.projects().catch(() => {
+      unread = true;
+      return [] as Project[];
+    });
     if (gen !== store.generation) return; // a switch happened while this was reading: the next render is the right one
 
     // Pinned: pinned projects, then pinned chats that are not already inside a project.
@@ -753,8 +757,8 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     );
     $('#side-pinned').hidden = pinnedProjects.length + pinnedChats.length === 0;
 
-    // Loose chats: not pinned, not in a project. The one on screen is among them, marked as the current one.
-    const loose = all.filter((t) => !t.pinned && !t.projectId);
+    // Loose chats: not pinned, not in a project (or in one that cannot be read now). The one on screen is among them, marked as the current one.
+    const loose = all.filter((t) => !t.pinned && (unread || !t.projectId));
     $('#history-list').replaceChildren(...groupedChats(loose, s));
     $('#side-chats').hidden = loose.length === 0;
     const none = loose.length + pinnedProjects.length + pinnedChats.length === 0;

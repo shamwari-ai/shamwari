@@ -96,3 +96,9 @@ describe('the Servers API binding', () => {
     });
   });
 });
+
+describe('the live services binding', () => {
+  it('points at the private Worker for weather, events and places', () => {
+    expect(config.services).toContainEqual({ binding: 'LIVE', service: 'shamwari-live' });
+  });
+});

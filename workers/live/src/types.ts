@@ -1,6 +1,10 @@
 export interface Env {
   /** mukoko-weather-api, the public weather API of Mukoko Weather. */
   WEATHER_API?: Fetcher;
+  /** mukoko-events-gateway. Only its public lists are read, and no sign-in is ever sent. */
+  EVENTS_GATEWAY?: Fetcher;
+  /** kweli-mcp. Only its open place search is called, and no sign-in is ever sent. */
+  KWELI_MCP?: Fetcher;
 }
 
 /** What the gateway sends. Never a person's id, sign-in or saved chat. */

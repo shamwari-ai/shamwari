@@ -1,13 +1,11 @@
 import type { Project, Store, Thread } from './store';
-import type { Strings } from './strings';
-import type { PageStrings } from './page-strings';
 import { groupOf, type Task } from './task';
 import { taskRow, tasksOf, type TaskData } from './tasks-ui';
-import { chatCount, fillRows, has, rowOf, wordsIn } from './work';
+import { chatCount, fillRows, has, rowOf, wordsIn, type Words } from './rows';
 
 /**
  * The Projects pages: every project, one project with what is in it, and the form that makes or changes one. Drawn from the rows and
- * cards every page uses (work.ts), and loaded with them. A project is a name around things that exist without it: its chats, tasks
+ * cards every page uses (rows.ts), and loaded with them. A project is a name around things that exist without it: its chats, tasks
  * and saved answers say which project they are in, so nothing here keeps a list of its own.
  */
 export interface ProjectsHost {
@@ -20,7 +18,6 @@ export interface ProjectsHost {
   /** Asks first. False when the person says no. */
   deleteProject(p: Project): Promise<boolean>;
 }
-type Words = Strings & PageStrings;
 
 let host: ProjectsHost;
 let words: () => Words;
