@@ -1183,6 +1183,16 @@ summary > .cite-title {
 
 /* The update card's own place, above the prompt box on the chat and above the bottom bar on every other page. */
 .app-note { flex: none; padding-inline: var(--page-inset); }
+/* "Complete your profile" (profile-card.ts), as wide as what is read under it. It gives its room to the phone's keyboard. */
+.top-note:has(> :not([hidden])) {
+  inline-size: 100%;
+  max-inline-size: var(--col);
+  margin-inline: auto;
+  padding-block-start: var(--inset-floor);
+}
+/* The chat's column is wider than a page's by the inset on each side. */
+main:not(:has(> [data-panel]:not([hidden]))) > .top-note { max-inline-size: calc(var(--col) + 2 * var(--page-inset)); }
+html[data-keyboard] .top-note { display: none; }
 .dock {
   position: relative;
   flex: none;

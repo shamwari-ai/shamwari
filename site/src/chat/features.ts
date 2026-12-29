@@ -9,3 +9,9 @@
  * `node check.mjs app` hold it.
  */
 export const skillsEnabled = (value: string | null | undefined): boolean => value !== 'false';
+
+/**
+ * "Complete your profile" (PUBLIC_CHAT_PROFILE_CARD): OFF. Only a build with exactly 'true' puts the row on the page
+ * (chat/profile-card.ts). It waits for the step it opens on identity.mukoko.com and for the gateway route that says what is missing.
+ */
+export const profileCardEnabled = (value: string | null | undefined): boolean => value === 'true';
