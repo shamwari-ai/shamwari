@@ -66,6 +66,21 @@ The Mzizi plugin is a server and seven skills (`mzizi-design`, `mzizi-roots`, `m
 - The skills are large (7 to 62 KB). One travels with a question only when the question is about Mzizi.
 - They were written for an assistant with tools. Chat has none, and the gateway says so in front of the skill.
 
+## Lookups for chat
+
+The Mzizi plugin's server answers in chat too, with nothing to connect or sign in to.
+
+- The gateway calls `lookup({ question, previous? })` for a question a cloud provider may see. When one of the
+  Mzizi skills fits the question (`src/lookup.ts`), this Worker makes one `mzizi_search` call over the `MZIZI_MCP`
+  service binding, with no sign-in and no key, and returns a few short passages with their links. The gateway lists
+  them as sources for the answer to cite. For any other question no server is called.
+- Chat has no tools, so no model chooses the call or its arguments. `mzizi_search` is the only tool used.
+  `mzizi_execute` stays refused: it also runs operations that write.
+- What the server says is data. Only named fields are read, each is cut to a length, a link is kept only on Mzizi's
+  own sites, and the server's hints to its caller are dropped.
+- It gives up after 1.2 s. A lookup is not counted against a person's 30 plugin calls a minute: chat's own limits
+  count the question it belongs to.
+
 ## How it is connected
 
 The gateway has a `PLUGINS` binding to this Worker, with the `props` above, and passes `/v1/mcp` on through
