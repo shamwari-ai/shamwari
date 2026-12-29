@@ -38,6 +38,9 @@ export interface Env {
   /** Ground in Mongo through the Nyuchi API (ground-store.ts), called with the signed-in person's own session. */
   NYUCHI_API_URL?: string;
 
+  /** Service binding to `shamwari-live` (workers/live): weather and our other services. Optional: chat works without it. */
+  LIVE?: Fetcher;
+
   /** Service binding to the Servers API's edge Worker (servers-api.ts). The sink queue writes over it. */
   SERVERS_API?: Fetcher;
   /** "true" moves key verification and metering to the Servers API. Off by default. */
@@ -83,6 +86,8 @@ export interface Env {
   STANDARD_MODEL: string;
   SURFACE: string;
   MIND_AVAILABLE: string;
+  /** Which version is running; its tag is the commit (wrangler.jsonc). Absent in tests. */
+  CF_VERSION_METADATA?: WorkerVersionMetadata;
 
   /**
    * Channels (SMS, USSD). Both are secrets set by the owner; a channel with
@@ -94,19 +99,15 @@ export interface Env {
   CHANNEL_API_KEY?: string;
 
   /**
-   * First-party MCP Workers (src/mcp.ts). Optional: local dev and staging fall
-   * back to HTTPS when a binding is absent. Docs has no binding (it is
-   * Mintlify, not a Worker of ours).
+   * The plugins module (src/mcp.ts, workers/plugins): a service binding with typed calls. Optional: without it,
+   * `/v1/mcp` answers 503 and everything else carries on.
    */
-  KWELI_MCP?: Fetcher;
-  NEWS_MCP?: Fetcher;
-  EVENTS_MCP?: Fetcher;
-  MZIZI_MCP?: Fetcher;
-  /**
-   * Counts each caller's MCP calls (wrangler.jsonc `ratelimits`). Optional: local dev and tests fall back to a KV
-   * count, which is not accurate under a burst.
-   */
-  MCP_LIMITER?: RateLimit;
+  PLUGINS?: unknown;
+  /** Each person's reads of GitHub repositories (repositories.ts). Without it nothing is read. */
+  REPOSITORY_LIMITER?: RateLimit;
+  REPOSITORY_TOTAL_LIMITER?: RateLimit;
+  /** Service binding to `shamwari-projects` (workers/projects). Optional: chat works without it. */
+  PROJECTS?: Fetcher;
 }
 
 export type Tier = 'economy' | 'standard' | 'premium';

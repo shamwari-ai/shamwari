@@ -1,0 +1,30 @@
+// Live facts for Shamwari's answers. See README.md in this folder.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "shamwari-live",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-08-01",
+  // Nyuchi Web Services.
+  "account_id": "125a2dfbc21f76a25c980609609e8218",
+  // No public address: only shamwari-gateway reaches it, over a service binding.
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": {
+    "enabled": true,
+    "redact_query_string": true,
+    "logs": { "enabled": true, "invocation_logs": true, "persist": true },
+    "traces": { "enabled": true, "head_sampling_rate": 0.1, "persist": true },
+  },
+  // Reads only, and no keys: each service is another Worker on this account.
+  "services": [
+    { "binding": "WEATHER_API", "service": "mukoko-weather-api" },
+    { "binding": "EVENTS_GATEWAY", "service": "mukoko-events-gateway" },
+    { "binding": "KWELI_MCP", "service": "kweli-mcp" },
+    { "binding": "NEWS_GATEWAY", "service": "mukoko-news-gateway" },
+  ],
+  // Headlines collected ahead of time, as the news search is slower than chat can wait. Public news only.
+  "kv_namespaces": [
+    { "binding": "HEADLINES", "id": "fe02eda8f1b34521ad8b4d7b50b083b4" },
+  ],
+  "triggers": { "crons": ["*/15 * * * *"] },
+}

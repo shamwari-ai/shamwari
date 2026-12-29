@@ -29,6 +29,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
+      # The history, to tell whether the running gateway holds the newest gateway change.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'push'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
       - name: Check production, retrying while the deploy lands
         env:
           # After a release the deploy may still be landing: retry for a while. The scheduled check is one look.
@@ -69,6 +76,16 @@ jobs:
             for u in https://api.shamwari.ai/health https://github.shamwari.ai/health; do
               c=$(code "$u"); [ "$c" = 200 ] || fail "$u: got $c, want 200"
             done
+            # After a release, the gateway that answers must hold the newest gateway change. A build that failed
+            # leaves the old one running, healthy, and nothing else here would notice. No commit: it was
+            # deployed without a tag (by hand, or before this check), so there is nothing to compare.
+            if [ "$GITHUB_EVENT_NAME" = push ]; then
+              want=$(git log -1 --first-parent --format=%H -- gateway)
+              live=$(curl -s --max-time 20 https://api.shamwari.ai/health | jq -r '.commit // empty' 2>/dev/null) || live=""
+              if [ -n "$live" ] && ! git merge-base --is-ancestor "$want" "$live" 2>/dev/null; then
+                fail "the gateway runs commit $live, which does not hold its newest change ${want:0:12}: its build may have failed"
+              fi
+            fi
             # The Servers API owns persistent Shamwari data. Require readiness,
             # not just a listening Worker. A malformed or non-ready response fails.
             # Asked through the gateway, which reaches it over its private link: the public

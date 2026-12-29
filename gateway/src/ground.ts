@@ -3,6 +3,8 @@ import { core } from './core';
 import { groundSearch, groundStoreConfigured } from './ground-store';
 import { rankOwnSites, searchOwnSites } from './own-sites';
 import { searchPublicDocs } from './ai-search';
+import { askLive } from './live';
+import { isRepository, quoteRepository, REPOSITORY_NOTE, type RepositoryContext } from './repositories';
 import { providerScope, ScopeRefusal } from './scope';
 import type { ScopeResolution } from './scope';
 import { capEmbeddingText } from './limits';
@@ -45,6 +47,8 @@ export interface GroundResult {
    * when Core could not be asked (the gateway's own view still applies).
    */
   coreNeedsOwnInformation: boolean;
+  /** What the project's repositories gave. Absent when the request named none. */
+  repositories?: RepositoryContext;
 }
 
 /** Embedding is usually well under a second; a hung Workers AI call must not hold Ground. */
@@ -88,6 +92,8 @@ export async function ground(
   personToken?: string,
   /** The caller will answer from Ground alone (extractive mode), so it is worth waiting for. */
   extractive = false,
+  /** Reads the project's GitHub repositories for this question. Never throws. */
+  readRepositories?: (question: string) => Promise<RepositoryContext>,
 ): Promise<GroundResult> {
   const { scope, destination } = decision;
   const lastUser = [...messages].reverse().find((m) => m.role === 'user');
@@ -138,6 +144,9 @@ export async function ground(
   if (cloudMaySee && scope === 'platform') {
     publicDocs = searchPublicDocs(env, lastUser.content, decision);
   }
+
+  // Weather and our other services (live.ts), under the same Rule 1 gate and in parallel. Never throws.
+  const live = cloudMaySee && scope === 'platform' ? askLive(env, messages) : Promise.resolve({ chunks: [], notes: [] });
 
   let embedding: number[] | null = null;
   if (cloudMaySee) {
@@ -231,29 +240,43 @@ export async function ground(
   }
   const seen = new Set(chunks.map((c) => c.source_url).filter((u): u is string => Boolean(u)));
   for (const c of fromSites) if (c.source_url) seen.add(c.source_url);
-  chunks = [...chunks, ...fromSites, ...fromDocs.filter((c) => !c.source_url || !seen.has(c.source_url))];
+  // A live fact is the direct answer to what was asked, so it goes first.
+  const { chunks: facts, notes } = await live;
+  chunks = [...facts, ...chunks, ...fromSites, ...fromDocs.filter((c) => !c.source_url || !seen.has(c.source_url))];
+  const note = notes.length ? `--- FOR THIS QUESTION ---\n${notes.join('\n')}` : '';
 
-  if (chunks.length === 0) {
-    return { chunks: [], systemPrompt: BASE, sources: '', hit: false, unavailable, coreNeedsOwnInformation: coreNeeds };
+  // The project's repositories (repositories.ts), under the same Rule 1 gate, and only once Core has agreed that the question
+  // is not about the person: which files are read would tell GitHub what was asked about.
+  // Extractive mode answers with vetted passages word for word, which a repository's text is not.
+  const mayRead = cloudMaySee && scope === 'platform' && !extractive && !coreNeeds;
+  const read = mayRead ? await readRepositories?.(lastUser.content) : undefined;
+  if (read) chunks = [...chunks, ...read.chunks];
+
+  if (chunks.length === 0 && !note) {
+    return { chunks: [], systemPrompt: BASE, sources: '', hit: false, unavailable, coreNeedsOwnInformation: coreNeeds, repositories: read };
   }
 
   const context = chunks
     .map((c, i) => {
-      const cite = [c.title, c.heading, c.authority].filter(Boolean).join(' — ');
+      // A file's path was written by the repository's owner too, so it goes inside the quoting with the text.
+      const quote = isRepository(c);
+      const cite = quote ? c.authority : [c.title, c.heading, c.authority].filter(Boolean).join(' — ');
       const eff = c.effective_from ? ` (effective ${c.effective_from})` : '';
       const link = c.source_url ? `\nLink: ${c.source_url}` : '';
-      return `[${i + 1}] ${cite}${eff}${link}\n${c.content}`;
+      return `[${i + 1}] ${cite}${eff}${link}\n${quote ? quoteRepository(`${c.title}\n${c.content}`) : c.content}`;
     })
     .join('\n\n');
-  const sources = `--- SOURCES ---\n${context}\n--- END SOURCES ---`;
+  const quoted = read?.chunks.length ? `${REPOSITORY_NOTE}\n\n` : '';
+  const sources = [chunks.length ? `--- SOURCES ---\n${quoted}${context}\n--- END SOURCES ---` : '', note].filter(Boolean).join('\n\n');
 
   return {
     chunks,
-    hit: true,
-    unavailable: false,
+    hit: chunks.length > 0,
+    unavailable: chunks.length === 0 && unavailable,
     coreNeedsOwnInformation: coreNeeds,
     // Called "sources", the word the instructions use: the model never sees our internal name for them.
     systemPrompt: `${BASE}\n\n${sources}`,
     sources,
+    repositories: read,
   };
 }

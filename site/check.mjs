@@ -73,10 +73,11 @@ if (TARGET === 'marketing' && pages.length < 4) fail.push(`expected at least 4 b
 const MARKETING_ORIGIN = 'https://www.shamwari.ai';
 const APP_ORIGIN = 'https://shamwari.ai';
 // Not a page of its own but a piece of the chat page, fetched when Profile or Settings is first opened (src/chat/pages.ts): it has
-// no head, its links point into the chat page, and it has its own budget (gzipped) because it is outside the first load.
+// no head, its links point into the chat page, and it has its own budget (gzipped) because it is outside the first load. 12 KB held
+// Profile and Settings; since 2026-12-29 it also holds Search, Projects, Tasks, Artifacts, Plugins and the panel beside the chat.
 const isPiece = (p) => p.endsWith('/chat/pages/index.html');
 const gz = (file) => gzipSync(readFileSync(file)).length;
-const CHAT_PAGES_BUDGET = 12 * 1024;
+const CHAT_PAGES_BUDGET = 14 * 1024;
 // Every built page names an icon (a browser also asks for /favicon.ico by default), and the files they name exist.
 if (!files.includes(`${DIST}/favicon.ico`)) fail.push(`${DIST}/favicon.ico is missing (browsers and iPad Safari request it by default)`);
 for (const p of pages) {

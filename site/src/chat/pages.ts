@@ -10,22 +10,25 @@ import { LANGUAGES, type Strings } from './strings';
 import { applyTheme, savedTheme } from './theme';
 import type { Language } from './types';
 import { showUsage } from './usage';
+import * as beside from './panel';
+import type { PanelHost } from './panel';
+import { readEach } from './rows';
 import { bindWork, isWork, refreshWork, showWork, WORK, type WorkHost } from './work';
 
 /**
- * Every page but the chat itself: Projects, Tasks, Artifacts and Plugins (drawn by work.ts), Profile and Settings (drawn here),
+ * Every page but the chat itself: Projects, Tasks, Artifacts and Plugins (work.ts opens them), Profile and Settings (drawn here),
  * and a page for each thing they list. Loaded when one is first opened (or once the chat is
  * idle), together with their markup (app-src/pages/chat/pages) and their look, so none of it is part of the first load.
  *
  * An address is the part after the #: `profile/details`, `settings/privacy`. Every link on these pages is an ordinary link to
  * one, so Back works, and app.ts calls `show` when the address changes. A chat that is being answered carries on meanwhile.
  */
-export interface PagesHost extends Omit<WorkHost, 'store'> {
+export interface PagesHost extends Omit<PanelHost, 'store'> {
   /** The gateway, for the usage page. */
   apiBase: string;
   strings(): Strings;
   lang(): Language;
-  store: Pick<Store, 'list'> & WorkHost['store'];
+  store: Pick<Store, 'list'> & PanelHost['store'];
   /** Signed in with a Mukoko account, connected, and not in offline mode: the only time anything here asks the network. */
   canAsk(): boolean;
   /** The sign-in, renewed if it has lapsed; null when it cannot be. */
@@ -59,6 +62,7 @@ let drawingUsage = '';
 let filled: Promise<void> | null = null;
 
 const panel = (name: PageSection) => document.querySelector<HTMLElement>(`main > [data-panel="${name}"]`)!;
+const side = () => document.getElementById('side-panel') as HTMLDialogElement;
 const find = <T extends HTMLElement>(sel: string) => document.querySelector<T>(`main > :is([data-panel="profile"], [data-panel="settings"]) ${sel}`);
 const all = (sel: string) => [panel('profile'), panel('settings')].flatMap((p) => [...p.querySelectorAll<HTMLElement>(sel)]);
 const words = (): Words => ({ ...host.strings(), ...PAGE_STRINGS[host.lang()] });
@@ -84,10 +88,11 @@ async function fill(): Promise<void> {
   }
   box.querySelectorAll<HTMLElement>('[data-page]').forEach((p) => (p.hidden = true));
   box.querySelectorAll('h1, [data-slot="profile-section"] > h2').forEach((el) => el.setAttribute('tabindex', '-1'));
-  parts.forEach((part) => panel(part.dataset.into as PageSection).replaceChildren(...part.childNodes));
+  parts.forEach((part) => (part.dataset.into === 'panel' ? side() : panel(part.dataset.into as PageSection)).replaceChildren(...part.childNodes));
   document.body.append(...box.querySelectorAll('template'));
   bind();
   bindWork(host, words);
+  beside.bindPanel(host, words);
   onAppState(drawApp);
 }
 
@@ -130,7 +135,7 @@ export async function show(theHost: PagesHost, section: PageSection, rest = ''):
   shown = page.dataset.page!.endsWith('/*') ? wanted : page.dataset.page!;
   const here = shown;
   if (isWork(section)) {
-    await showWork(section, shown.slice(section.length + 1));
+    await showWork(section, shown.slice(section.length + 1), page);
     if (here !== shown) return; // another page was opened while this one was read
   }
   pages.forEach((p) => (p.hidden = p !== page));
@@ -142,7 +147,8 @@ export async function show(theHost: PagesHost, section: PageSection, rest = ''):
   if (shown === 'settings/devices') void drawDevices();
   if (before !== shown) root.scrollTop = 0;
   // Focus follows: onto the title of a page a row opened, back onto that row, onto the tab, or onto the page's own title.
-  const title = (isWork(section) ? page.querySelector<HTMLElement>('form input, #search-all') : null) ?? page.querySelector<HTMLElement>('[data-slot="profile-section"] > h2');
+  const failed = page.querySelector<HTMLElement>(':scope > .part-failed button');
+  const title = failed ?? (isWork(section) ? page.querySelector<HTMLElement>('form input, #search-all') : null) ?? page.querySelector<HTMLElement>('[data-slot="profile-section"] > h2');
   const row = page.querySelector<HTMLElement>(`a[data-slot="mzizi-settings-row"][href="#${before}"]`);
   const tab = inside ? page.querySelector<HTMLElement>('[data-slot="profile-tab"][aria-current]') : null;
   (title ?? row ?? tab ?? root.querySelector<HTMLElement>('h1'))?.focus({ preventScroll: !row });
@@ -151,17 +157,21 @@ export async function show(theHost: PagesHost, section: PageSection, rest = ''):
 /** Load it all ahead of time, so the first opening is at once and works offline. */
 export const prepare = (theHost: PagesHost): Promise<void> => {
   host = theHost;
-  return (filled ??= fill().catch(() => {
-    filled = null;
-  }));
+  return (filled ??= fill()
+    .then(() => {
+      translate();
+      beside.moved();
+    })
+    .catch(() => {
+      filled = null;
+    }));
 };
 
-/** Draw what is set now, in the language chosen now. */
-export function sync(): void {
-  if (!host) return;
+/** Every word of the pages and the panel, in the language chosen now. */
+function translate(): void {
   const s = words();
   const lang = host.lang();
-  for (const root of [...SECTIONS.map(panel), ...document.querySelectorAll<HTMLTemplateElement>('template[id^="device-"]')].map((r) => (r instanceof HTMLTemplateElement ? r.content : r))) {
+  for (const root of [...SECTIONS.map(panel), side(), ...document.querySelectorAll<HTMLTemplateElement>('template[id^="device-"]')].map((r) => (r instanceof HTMLTemplateElement ? r.content : r))) {
     applyStrings(root, lang);
     root.querySelectorAll<HTMLElement>('[data-t]').forEach((el) => (el.textContent = lookup(s, el.dataset.t!)));
     root.querySelectorAll<HTMLElement>('[data-t-attr]').forEach((el) => {
@@ -171,6 +181,14 @@ export function sync(): void {
       }
     });
   }
+}
+
+/** Draw what is set now, in the language chosen now. */
+export function sync(): void {
+  if (!host) return;
+  translate();
+  const s = words();
+  const lang = host.lang();
   const theme = savedTheme() ?? 'device';
   setLine('#settings/theme', s[theme]);
   all('input[name="theme"]').forEach((i) => ((i as HTMLInputElement).checked = (i as HTMLInputElement).value === theme));
@@ -223,19 +241,15 @@ function drawApp(): void {
 
 async function drawCounts(): Promise<void> {
   const s = words();
-  try {
-    const [chats, projects, artifacts, tasks] = await Promise.all([host.store.list(), host.store.projects(), host.store.artifacts(), host.store.tasks()]);
-    const n = chats.filter((t) => t.messages.length).length;
-    setLine('#chat', String(n));
-    setLine('#projects', String(projects.length));
-    setLine('#artifacts', String(artifacts.length));
-    setLine('#tasks', String(tasks.length));
-    all('[data-fill="chats-here"]').forEach((p) => (p.textContent = n ? s.chatsSaved.replace('{n}', String(n)) : s.noChats));
-    const save = find<HTMLButtonElement>('#save-chats');
-    if (save) save.disabled = !n;
-  } catch {
-    /* the store could not be read: the chat itself says so */
-  }
+  const { chats, failed, ...rest } = await readEach({ chats: host.store.list(), projects: host.store.projects(), artifacts: host.store.artifacts(), tasks: host.store.tasks() });
+  // One that could not be read has no number, not a wrong one.
+  for (const name of ['projects', 'artifacts', 'tasks'] as const) setLine(`#${name}`, failed.includes(name) ? '…' : String(rest[name].length));
+  if (failed.includes('chats')) return; // the chat itself says so
+  const n = chats.filter((t) => t.messages.length).length;
+  setLine('#chat', String(n));
+  all('[data-fill="chats-here"]').forEach((p) => (p.textContent = n ? s.chatsSaved.replace('{n}', String(n)) : s.noChats));
+  const save = find<HTMLButtonElement>('#save-chats');
+  if (save) save.disabled = !n;
 }
 
 // ---- the person ------------------------------------------------------------------------------------------------------
@@ -299,7 +313,8 @@ export function forget(): void {
   person = { name: '', email: '' };
   find('#devices')?.replaceChildren();
   find('#usage')?.replaceChildren();
-  document.querySelectorAll('main > [data-panel] .page-rows').forEach((el) => el.replaceChildren());
+  if (filled) beside.closePanel();
+  document.querySelectorAll(':is(main > [data-panel], #side-panel) .page-rows').forEach((el) => el.replaceChildren());
   document.querySelectorAll<HTMLInputElement>('main > [data-panel] input[type="search"]').forEach((el) => (el.value = ''));
   if (host) drawPerson();
   if (filled) void refreshWork();
@@ -381,3 +396,16 @@ function deviceRow(d: Device): HTMLElement {
 
 /** A chat, project or saved answer has changed: draw the page that lists it again. */
 export const refresh = (): void => void (host && filled && refreshWork());
+
+/** The panel beside the chat, from the top bar's button or a saved answer (panel.ts). */
+export async function besideChat(theHost: PagesHost, run: (p: typeof beside) => void): Promise<void> {
+  host = theHost;
+  await (filled ??= fill().catch((e: unknown) => {
+    filled = null;
+    throw e;
+  }));
+  translate();
+  run(beside);
+}
+/** The chat has come on the screen, or one of the pages has. */
+export const moved = (): void => void filled?.then(() => filled && beside.moved());

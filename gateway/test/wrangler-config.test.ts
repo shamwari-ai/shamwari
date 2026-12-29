@@ -2,7 +2,7 @@
 // vars. These fail on the mistakes that would silently break or weaken sign-in at deploy time.
 import { describe, expect, it } from 'vitest';
 import raw from '../wrangler.jsonc?raw';
-import { MCP_RATE_LIMIT, MCP_RATE_WINDOW_SEC } from '../src/mcp';
+import { REPOSITORY_RATE_LIMIT, REPOSITORY_RATE_WINDOW_SEC, REPOSITORY_TOTAL_LIMIT } from '../src/repositories';
 
 // jsonc: drop // line comments (none of our values contain "//" outside a URL's "://"), trailing commas.
 const config = JSON.parse(
@@ -68,22 +68,27 @@ describe('wrangler.jsonc production vars', () => {
     expect(config.ai_search ?? []).toEqual([]);
   });
 
-  it('binds only the verified first-party MCP Workers, and never D1', () => {
-    expect((config.services ?? []).filter((s) => s.binding.endsWith('_MCP'))).toEqual([
-      { binding: 'KWELI_MCP', service: 'kweli-mcp' },
-      { binding: 'NEWS_MCP', service: 'mukoko-news-gateway' },
-      { binding: 'EVENTS_MCP', service: 'mukoko-events-mcp' },
-      { binding: 'MZIZI_MCP', service: 'mzizi-mcp' },
-    ]);
+  it('reaches plugins only through the plugins Worker, naming itself, and never D1', () => {
+    expect(config.services).toContainEqual({ binding: 'PLUGINS', service: 'shamwari-plugins', props: { caller: 'shamwari-gateway' } });
+    // The MCP servers and the limiter belong to workers/plugins now. Bound here as well, they would be a second way in.
+    expect((config.services ?? []).filter((x) => x.binding.endsWith('_MCP'))).toEqual([]);
+    expect((config.ratelimits ?? []).filter((x) => x.name.startsWith('MCP'))).toEqual([]);
     expect(JSON.stringify(config)).not.toMatch(/d1_databases|"d1"/i);
+  });
+
+  it('reads repositories through the Projects module', () => {
+    expect(config.services).toContainEqual({ binding: 'PROJECTS', service: 'shamwari-projects' });
   });
 
   it('has one services list: a second one in the file would silently replace the first', () => {
     expect(raw.match(/^\s*"services"\s*:/gm)?.length).toBe(1);
   });
 
-  it('counts MCP calls with the Rate Limiting binding, at the limit the code names', () => {
-    expect(config.ratelimits).toEqual([{ name: 'MCP_LIMITER', namespace_id: '457001', simple: { limit: MCP_RATE_LIMIT, period: MCP_RATE_WINDOW_SEC } }]);
+  it('counts repository reads with the Rate Limiting binding, at the limits the code names', () => {
+    expect(config.ratelimits).toEqual([
+      { name: 'REPOSITORY_LIMITER', namespace_id: '457003', simple: { limit: REPOSITORY_RATE_LIMIT, period: REPOSITORY_RATE_WINDOW_SEC } },
+      { name: 'REPOSITORY_TOTAL_LIMITER', namespace_id: '457004', simple: { limit: REPOSITORY_TOTAL_LIMIT, period: REPOSITORY_RATE_WINDOW_SEC } },
+    ]);
   });
 });
 
@@ -94,5 +99,11 @@ describe('the Servers API binding', () => {
       service: 'nyuchi-servers-api-edge',
       props: { caller: 'shamwari-gateway' },
     });
+  });
+});
+
+describe('the live services binding', () => {
+  it('points at the private Worker for weather, events and places', () => {
+    expect(config.services).toContainEqual({ binding: 'LIVE', service: 'shamwari-live' });
   });
 });

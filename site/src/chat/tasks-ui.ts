@@ -1,13 +1,12 @@
 import type { Store, Thread, Project } from './store';
-import type { Strings } from './strings';
-import type { PageStrings } from './page-strings';
 import { createTask, editTask, findTasks, groupOf, movesFor, moveTask, tasksForProject, type Task, type TaskGroup, type TaskStatus } from './task';
+import { bindBoard, drawBoard, leaveBoard } from './board-ui';
 import { h } from './render';
-import { fillRows, rowOf } from './work';
+import { fillRows, rowOf, type Words } from './rows';
 
 /**
  * The Tasks pages: what a person has to do, what is done, one task, and the form that writes one. Drawn from the rows and cards
- * every page uses (work.ts), and loaded with them. A task is kept on this device like a chat, through the same store, and nothing
+ * every page uses (rows.ts), and loaded with them. A task is kept on this device like a chat, through the same store, and nothing
  * here sends it anywhere. What may follow what is in task.ts.
  */
 export interface TasksHost {
@@ -15,9 +14,8 @@ export interface TasksHost {
   whenOf(at: number): string;
   say(text: string): void;
   newId(): string;
-  go(section: 'tasks', item?: string): void;
+  go(section: 'tasks' | 'projects', item?: string): void;
 }
-type Words = Strings & PageStrings;
 export interface TaskData {
   tasks: Task[];
   chats: Thread[];
@@ -73,14 +71,14 @@ export function taskRow(task: Task, projects: Project[], opts: { project?: boole
   box.addEventListener('change', async () => {
     const line = box.closest('.page-tick')!;
     const near = (line.nextElementSibling ?? line.previousElementSibling)?.querySelector('a')?.getAttribute('href');
-    const page = line.closest('[data-panel]');
+    const page = line.closest('[data-panel], #side-panel');
     box.disabled = true;
     const saved = await change(task.id, (t) => moveTask(t, box.checked ? 'done' : 'todo', Date.now()));
     if (saved && host.store.durable) host.say(box.checked ? s.taskNowDone : s.taskNowOpen);
     await redraw();
     // The row has gone to the other list: carry on from the one beside it, not from the top of the page.
     const next = near && page?.querySelector<HTMLElement>(`[data-page]:not([hidden]) .page-tick:has(a[href="${near}"]) input`);
-    (next || page?.querySelector<HTMLElement>('h1'))?.focus({ preventScroll: true });
+    (next || page?.querySelector<HTMLElement>('h1, #panel-title'))?.focus({ preventScroll: true });
   });
   return h('div', { class: 'page-tick' }, h('label', {}, box), row);
 }
@@ -154,12 +152,15 @@ function drawOne(item: string, { tasks, chats, projects }: TaskData, extras: { c
   $<HTMLAnchorElement>('task-edit').href = `#tasks/edit/${encodeURIComponent(task.id)}`;
 }
 
-/** Draw the page at an address: `''`, `done`, `edit/new`, `edit/<id>` or `<id>`. */
+/** Draw the page at an address: `''`, `board/all`, `board/<project>`, `done`, `edit/new`, `edit/<id>` or `<id>`. */
 export function drawTasks(item: string, data: TaskData, extras: Parameters<typeof drawOne>[2]): void {
   open = item;
   const form = item.startsWith('edit/');
   if (!form) filledFor = '';
+  const board = item.startsWith('board/');
+  if (!board) leaveBoard();
   if (form) drawForm(item, data);
+  else if (board) drawBoard(item.slice('board/'.length), data);
   else if (item && item !== 'done') drawOne(item, data, extras);
   else drawLists(data);
 }
@@ -169,6 +170,7 @@ export function bindTasks(theHost: TasksHost, theWords: () => Words, theRedraw: 
   host = theHost;
   words = theWords;
   redraw = theRedraw;
+  bindBoard({ say: (text) => host.say(text), redraw, move: async (id, to) => !!(await change(id, (t) => moveTask(t, to, Date.now()))) }, words);
   $('tasks-search').addEventListener('input', () => void redraw());
   const move = async (to: (t: Task) => TaskGroup) => {
     if (await change(open, (t) => moveTask(t, to(t), Date.now()))) await redraw();
@@ -198,7 +200,9 @@ export function bindTasks(theHost: TasksHost, theWords: () => Words, theRedraw: 
       if (id === 'new') {
         const made = createTask(host.newId(), title, now, { threadId: kind === 'chat' ? from : undefined });
         if (made) await keep(editTask(made, rest, now));
-        host.go('tasks');
+        // Back to where it was asked for.
+        if (kind === 'project' && from) host.go('projects', from);
+        else host.go('tasks');
       } else if (await change(id, (t) => editTask(t, { title, ...rest }, now))) host.go('tasks', id);
     } catch {
       host.say(words().taskNotSaved); // the words stay in the form

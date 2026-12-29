@@ -1,0 +1,38 @@
+// Shamwari Plugins. See README.md in this folder.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "shamwari-plugins",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-08-01",
+  // No public address: the gateway calls it over a service binding.
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1,
+      "invocation_logs": true,
+      "persist": true,
+    },
+    "traces": { "enabled": true, "head_sampling_rate": 0.1, "persist": true },
+  },
+  // The official MCP servers that are Workers in this account. Docs (docs.shamwari.ai, Mintlify) has no Worker of
+  // ours to bind, so it is called over HTTPS. shamwari-github-mcp is deliberately not bound (src/plugins.ts).
+  "services": [
+    { "binding": "KWELI_MCP", "service": "kweli-mcp" },
+    { "binding": "NEWS_MCP", "service": "mukoko-news-gateway" },
+    { "binding": "EVENTS_MCP", "service": "mukoko-events-mcp" },
+    { "binding": "MZIZI_MCP", "service": "mzizi-mcp" },
+  ],
+  // 30 calls a minute for each caller. Its own namespace, so it does not share a count with the gateway's
+  // limiter (457001) while both exist.
+  "ratelimits": [
+    {
+      "name": "MCP_LIMITER",
+      "namespace_id": "457002",
+      "simple": { "limit": 30, "period": 60 },
+    },
+  ],
+}
