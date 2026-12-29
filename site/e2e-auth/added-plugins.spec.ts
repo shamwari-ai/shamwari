@@ -161,7 +161,7 @@ test('it never goes beside a private repository, and a chat it has helped in get
   const sent = await start(page, () => ({ json: plugin() }));
   const reply = (added: boolean) => ({ id: 'x', choices: [{ message: { role: 'assistant', content: 'Done.' }, finish_reason: 'stop' }], shamwari: { scope: 'platform', grounded: false, citations: [], ...(added && { added_skills: { used: [{ repository: 'farm/kit', name: 'plan-a-bed' }], unread: [] } }) } });
   await page.route('**/v1/chat/completions', (route) => route.fulfill({ headers: cors, json: reply(!!(route.request().postDataJSON() as { added_skills?: unknown }).added_skills) }));
-  const answers = page.locator('.msg.bot');
+  const answers = page.locator('.msg.bot:not(.pending)'); // a waiting answer is there before its question is sent
   await add(page);
   await makeProject(page, 'Harvest');
   const project = page.url();
