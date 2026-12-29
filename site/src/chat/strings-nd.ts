@@ -90,6 +90,7 @@ export const nd: Strings = {
   groundHint: 'Kuthathwe emthonjeni obizwa ngegama, hakuqanjiwe.',
   effective: 'Kusebenza kusukela',
   openSource: 'Vula umthombo',
+  repositoriesUnread: 'Iphendulwe kungabalwanga {names}.',
   noSources: 'Le mpendulo ayilamthombo. Qaphela.',
   closestSource: 'Umthombo ongaphezu kokunye. UShamwari akakwazanga ukubhala impendulo egcwele khathesi.',
   howAnswered: 'Impendulo le itholakale njani',

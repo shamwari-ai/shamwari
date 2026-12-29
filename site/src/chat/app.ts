@@ -956,9 +956,12 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
         : m.skills?.length
           ? await import('./skills').then((k) => k.requestFields(store, m.skills!)).catch(() => null)
           : {};
+      // The repositories of the chat's project, as they are now. Never with a question about the person themselves.
+      const chosen = th.projectId && !m.ownInformation && auth.kind === 'mukoko' ? (await store.projects().catch(() => [])).find((p) => p.id === th.projectId)?.repositories : undefined;
+      const withRepositories = chosen?.length ? { repositories: chosen.map((r) => ({ repository: r.name, repository_id: r.id })) } : {};
       let res: Awaited<ReturnType<typeof client.ask>> = withSkills
         ? await client.ask(
-            { messages: saveData() ? contextFor(th.messages, m, CONTEXT_SAVER) : contextFor(th.messages, m, CONTEXT, { chars: memoryChars(th.messages), ...(th.summary ? { summary: th.summary } : {}) }), scope: m.scope === 'community' ? 'community' : GENERAL, ...(!m.ownInformation && m.model ? { model: m.model } : {}), ...withSkills },
+            { messages: saveData() ? contextFor(th.messages, m, CONTEXT_SAVER) : contextFor(th.messages, m, CONTEXT, { chars: memoryChars(th.messages), ...(th.summary ? { summary: th.summary } : {}) }), scope: m.scope === 'community' ? 'community' : GENERAL, ...(!m.ownInformation && m.model ? { model: m.model } : {}), ...withSkills, ...withRepositories },
             {
               idempotencyKey: key,
               signal: stopper.signal,

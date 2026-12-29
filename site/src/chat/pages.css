@@ -8,7 +8,7 @@
   line-height: var(--leading-floor);
 }
 .page-stack > * { margin: 0; }
-.page-stack > :is(.radio-group, .offline-switch) { align-self: stretch; }
+.page-stack > :is(.radio-group, .offline-switch, form) { align-self: stretch; }
 .page-pad { padding: var(--inset-floor); }
 .check-row {
   display: flex;

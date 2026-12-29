@@ -175,7 +175,7 @@ export const prepare = (theHost: PagesHost): Promise<void> => {
 function translate(): void {
   const s = words();
   const lang = host.lang();
-  for (const root of [...SECTIONS.map(panel), side(), ...document.querySelectorAll<HTMLTemplateElement>('template:is([id^="device-"], #work-rows)')].map((r) => (r instanceof HTMLTemplateElement ? r.content : r))) {
+  for (const root of [...SECTIONS.map(panel), side(), ...document.querySelectorAll<HTMLTemplateElement>('template:is([id^="device-"], #repository-row, #work-rows)')].map((r) => (r instanceof HTMLTemplateElement ? r.content : r))) {
     applyStrings(root, lang);
     root.querySelectorAll<HTMLElement>('[data-t]').forEach((el) => (el.textContent = lookup(s, el.dataset.t!)));
     root.querySelectorAll<HTMLElement>('[data-t-attr]').forEach((el) => {

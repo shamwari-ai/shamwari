@@ -94,6 +94,7 @@ export const en = {
   groundHint: 'Taken from a cited source, not guessed.',
   effective: 'In effect from',
   openSource: 'Open source',
+  repositoriesUnread: 'Answered without reading {names}.',
   noSources: 'This answer has no source. Treat it with care.',
   closestSource: 'Closest source found. Shamwari could not write a full answer just now.',
   howAnswered: 'How this was answered',
