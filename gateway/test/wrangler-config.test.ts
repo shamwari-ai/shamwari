@@ -107,3 +107,10 @@ describe('the live services binding', () => {
     expect(config.services).toContainEqual({ binding: 'LIVE', service: 'shamwari-live' });
   });
 });
+
+describe('saved chats', () => {
+  it('are on for named accounts only, given as hashes, until the owner says everyone', () => {
+    expect(config.services).toContainEqual({ binding: 'CHATS', service: 'shamwari-chats' });
+    expect(config.vars.SAVED_CHATS).toMatch(/^(off|sha256:[0-9a-f]{64}(,\s*sha256:[0-9a-f]{64})*)$/);
+  });
+});
