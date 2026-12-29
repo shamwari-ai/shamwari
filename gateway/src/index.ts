@@ -1,3 +1,4 @@
+import { STORE_SCHEMA_VERSION } from './types';
 import type { Env, Message, SinkMessage, AuthContext, GroundChunk } from './types';
 import { authenticate, personSessionToken } from './auth';
 import type { AuthResult } from './auth';
@@ -894,6 +895,12 @@ const worker = {
             database: 'platform',
             collection: 'usageEvents',
             doc: {
+              // Required by the database's own rule for this collection, with the owner, key,
+              // period and time below. A record without one is refused (test/store-rules.ts).
+              _schemaVersion: STORE_SCHEMA_VERSION,
+              endpoint: '/v1/chat/completions',
+              requestCount: 1,
+              responseStatus: 200,
               ownerEntityId: auth.ownerEntityId,
               apiKeyId: auth.apiKeyId,
               requestId,

@@ -11,6 +11,8 @@ import { LANGUAGES, type Strings } from './strings';
 import { applyTheme, savedTheme } from './theme';
 import type { Language } from './types';
 import { showUsage } from './usage';
+import * as beside from './panel';
+import type { PanelHost } from './panel';
 import { bindWork, isWork, refreshWork, showWork, WORK, type WorkHost } from './work';
 
 /**
@@ -21,12 +23,12 @@ import { bindWork, isWork, refreshWork, showWork, WORK, type WorkHost } from './
  * An address is the part after the #: `profile/details`, `settings/privacy`. Every link on these pages is an ordinary link to
  * one, so Back works, and app.ts calls `show` when the address changes. A chat that is being answered carries on meanwhile.
  */
-export interface PagesHost extends Omit<WorkHost, 'store'> {
+export interface PagesHost extends Omit<PanelHost, 'store'> {
   /** The gateway, for the usage page. */
   apiBase: string;
   strings(): Strings;
   lang(): Language;
-  store: Pick<Store, 'list'> & WorkHost['store'];
+  store: Pick<Store, 'list'> & PanelHost['store'];
   /** Signed in with a Mukoko account, connected, and not in offline mode: the only time anything here asks the network. */
   canAsk(): boolean;
   /** The sign-in, renewed if it has lapsed; null when it cannot be. */
@@ -62,6 +64,7 @@ let drawingUsage = '';
 let filled: Promise<void> | null = null;
 
 const panel = (name: PageSection) => document.querySelector<HTMLElement>(`main > [data-panel="${name}"]`)!;
+const side = () => document.getElementById('side-panel') as HTMLDialogElement;
 const find = <T extends HTMLElement>(sel: string) => document.querySelector<T>(`main > :is([data-panel="profile"], [data-panel="settings"]) ${sel}`);
 const all = (sel: string) => [panel('profile'), panel('settings')].flatMap((p) => [...p.querySelectorAll<HTMLElement>(sel)]);
 const words = (): Words => ({ ...host.strings(), ...PAGE_STRINGS[host.lang()] });
@@ -87,10 +90,11 @@ async function fill(): Promise<void> {
   }
   box.querySelectorAll<HTMLElement>('[data-page]').forEach((p) => (p.hidden = true));
   box.querySelectorAll('h1, [data-slot="profile-section"] > h2').forEach((el) => el.setAttribute('tabindex', '-1'));
-  parts.forEach((part) => panel(part.dataset.into as PageSection).replaceChildren(...part.childNodes));
+  parts.forEach((part) => (part.dataset.into === 'panel' ? side() : panel(part.dataset.into as PageSection)).replaceChildren(...part.childNodes));
   document.body.append(...box.querySelectorAll('template'));
   bind();
   bindWork(host, words);
+  beside.bindPanel(host, words);
   onAppState(drawApp);
 }
 
@@ -159,17 +163,21 @@ export async function show(theHost: PagesHost, section: PageSection, rest = ''):
 /** Load it all ahead of time, so the first opening is at once and works offline. */
 export const prepare = (theHost: PagesHost): Promise<void> => {
   host = theHost;
-  return (filled ??= fill().catch(() => {
-    filled = null;
-  }));
+  return (filled ??= fill()
+    .then(() => {
+      translate();
+      beside.moved();
+    })
+    .catch(() => {
+      filled = null;
+    }));
 };
 
-/** Draw what is set now, in the language chosen now. */
-export function sync(): void {
-  if (!host) return;
+/** Every word of the pages and the panel, in the language chosen now. */
+function translate(): void {
   const s = words();
   const lang = host.lang();
-  for (const root of [...SECTIONS.map(panel), ...document.querySelectorAll<HTMLTemplateElement>('template[id^="device-"]')].map((r) => (r instanceof HTMLTemplateElement ? r.content : r))) {
+  for (const root of [...SECTIONS.map(panel), side(), ...document.querySelectorAll<HTMLTemplateElement>('template[id^="device-"]')].map((r) => (r instanceof HTMLTemplateElement ? r.content : r))) {
     applyStrings(root, lang);
     root.querySelectorAll<HTMLElement>('[data-t]').forEach((el) => (el.textContent = lookup(s, el.dataset.t!)));
     root.querySelectorAll<HTMLElement>('[data-t-attr]').forEach((el) => {
@@ -179,6 +187,14 @@ export function sync(): void {
       }
     });
   }
+}
+
+/** Draw what is set now, in the language chosen now. */
+export function sync(): void {
+  if (!host) return;
+  translate();
+  const s = words();
+  const lang = host.lang();
   const theme = savedTheme() ?? 'device';
   setLine('#settings/theme', s[theme]);
   all('input[name="theme"]').forEach((i) => ((i as HTMLInputElement).checked = (i as HTMLInputElement).value === theme));
@@ -218,7 +234,7 @@ function drawApp(): void {
   const about = line?.closest<HTMLElement>('[data-slot="mzizi-settings-group"]');
   if (about) about.hidden = !appState.version && !appState.check;
   const status = find('#update-status');
-  const said = { checking: s.checkingUpdates, latest: s.upToDate, updating: s.updating, failed: s.updateFailed };
+  const said = { checking: s.checkingUpdates, latest: s.upToDate, updating: s.updating, waiting: s.updateWait, failed: s.updateFailed };
   if (status) status.textContent = appState.update ? said[appState.update] : '';
 
   const installed = matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
@@ -336,7 +352,8 @@ export function forget(): void {
   person = { name: '', email: '' };
   find('#devices')?.replaceChildren();
   find('#usage')?.replaceChildren();
-  document.querySelectorAll('main > [data-panel] .page-rows').forEach((el) => el.replaceChildren());
+  if (filled) beside.closePanel();
+  document.querySelectorAll(':is(main > [data-panel], #side-panel) .page-rows').forEach((el) => el.replaceChildren());
   document.querySelectorAll<HTMLInputElement>('main > [data-panel] input[type="search"]').forEach((el) => (el.value = ''));
   if (host) drawPerson();
   if (filled) void refreshWork();
@@ -418,3 +435,16 @@ function deviceRow(d: Device): HTMLElement {
 
 /** A chat, project or saved answer has changed: draw the page that lists it again. */
 export const refresh = (): void => void (host && filled && refreshWork());
+
+/** The panel beside the chat, from the top bar's button or a saved answer (panel.ts). */
+export async function besideChat(theHost: PagesHost, run: (p: typeof beside) => void): Promise<void> {
+  host = theHost;
+  await (filled ??= fill().catch((e: unknown) => {
+    filled = null;
+    throw e;
+  }));
+  translate();
+  run(beside);
+}
+/** The chat has come on the screen, or one of the pages has. */
+export const moved = (): void => void filled?.then(() => filled && beside.moved());

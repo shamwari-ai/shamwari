@@ -15,6 +15,10 @@ test('one text scale (17px, 15px for notes) and one icon scale (16, 20, 24px) on
   await ask(page, 'Show markdown please');
   await expect(page.locator('article.msg.bot .cite').first()).toBeVisible();
   await onScale('a formatted answer');
+  await page.locator('#panel-open').click();
+  await expect(page.locator('#chat-sources a').first()).toBeVisible();
+  await onScale('the panel');
+  await page.locator('#panel-close').click();
   await openChats(page);
   await onScale('the drawer');
   await closeChats(page);
@@ -33,7 +37,7 @@ test('one text scale (17px, 15px for notes) and one icon scale (16, 20, 24px) on
   await expect(page.locator('#profile-page [data-page="profile/apps"]')).toBeVisible();
   await onScale('Profile, apps');
   await backToChat(page);
-  for (const at of ['search', 'projects', 'projects/new', 'tasks', 'artifacts', 'plugins', 'plugins/edit/new', 'plugins/plugins', 'plugins/mcp']) {
+  for (const at of ['search', 'projects', 'projects/edit/new', 'tasks', 'artifacts', 'plugins', 'plugins/edit/new', 'plugins/plugins', 'plugins/mcp']) {
     await page.evaluate((h) => void (location.hash = h), at);
     await expect(page.locator(`[data-panel="${at.split('/')[0]}"] [data-page]:not([hidden])`)).toHaveAttribute('data-page', at.replace('edit/new', 'edit/*'));
     await onScale(at);

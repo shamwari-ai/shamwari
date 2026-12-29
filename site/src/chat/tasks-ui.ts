@@ -15,7 +15,7 @@ export interface TasksHost {
   whenOf(at: number): string;
   say(text: string): void;
   newId(): string;
-  go(section: 'tasks', item?: string): void;
+  go(section: 'tasks' | 'projects', item?: string): void;
 }
 type Words = Strings & PageStrings;
 export interface TaskData {
@@ -73,14 +73,14 @@ export function taskRow(task: Task, projects: Project[], opts: { project?: boole
   box.addEventListener('change', async () => {
     const line = box.closest('.page-tick')!;
     const near = (line.nextElementSibling ?? line.previousElementSibling)?.querySelector('a')?.getAttribute('href');
-    const page = line.closest('[data-panel]');
+    const page = line.closest('[data-panel], #side-panel');
     box.disabled = true;
     const saved = await change(task.id, (t) => moveTask(t, box.checked ? 'done' : 'todo', Date.now()));
     if (saved && host.store.durable) host.say(box.checked ? s.taskNowDone : s.taskNowOpen);
     await redraw();
     // The row has gone to the other list: carry on from the one beside it, not from the top of the page.
     const next = near && page?.querySelector<HTMLElement>(`[data-page]:not([hidden]) .page-tick:has(a[href="${near}"]) input`);
-    (next || page?.querySelector<HTMLElement>('h1'))?.focus({ preventScroll: true });
+    (next || page?.querySelector<HTMLElement>('h1, #panel-title'))?.focus({ preventScroll: true });
   });
   return h('div', { class: 'page-tick' }, h('label', {}, box), row);
 }
@@ -198,7 +198,9 @@ export function bindTasks(theHost: TasksHost, theWords: () => Words, theRedraw: 
       if (id === 'new') {
         const made = createTask(host.newId(), title, now, { threadId: kind === 'chat' ? from : undefined });
         if (made) await keep(editTask(made, rest, now));
-        host.go('tasks');
+        // Back to where it was asked for.
+        if (kind === 'project' && from) host.go('projects', from);
+        else host.go('tasks');
       } else if (await change(id, (t) => editTask(t, { title, ...rest }, now))) host.go('tasks', id);
     } catch {
       host.say(words().taskNotSaved); // the words stay in the form

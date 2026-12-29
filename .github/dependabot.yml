@@ -16,6 +16,7 @@ updates:
       - /site
       - /workers/chats
       - /workers/core
+      - /workers/live
     target-branch: main
     schedule:
       interval: weekly

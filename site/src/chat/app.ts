@@ -21,7 +21,7 @@ import {
   type ErrorActions,
   type QueueActions,
 } from './render';
-import { contextFor, memoryChars, newId, openSwitchableStore, titleOf, type Artifact, type Project, type StoredMessage, type Thread } from './store';
+import { contextFor, memoryChars, newId, openSwitchableStore, titleOf, type Artifact, type AttachmentMeta, type Project, type StoredMessage, type Thread } from './store';
 import { LANGUAGES, isLanguage, loadStrings } from './strings';
 import type { Language, AskErrorKind, Scope } from './types';
 import { setBusy } from './busy';
@@ -366,6 +366,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     else delete thread.skills;
     if (thread.messages.length) await save(thread); // a chat with no question yet is kept in memory until it has one
     syncSkills();
+    refreshPages();
   };
 
   const rebuild = () => {
@@ -426,11 +427,16 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       syncChatTools();
     },
     saveProject: async (p: Project) => {
-      await saveProject(p);
+      const saved = await saveProject(p);
       await renderHistory();
+      return saved;
     },
     deleteProject: (p: Project) => deleteProject(p),
     showArtifact: (a: Artifact) => showArtifact(a),
+    thread: () => thread,
+    inChat: () => !document.querySelector('main#main > [data-panel]:not([hidden])'),
+    openFile: (a: AttachmentMeta) => void attachmentActions.open(a),
+    changed: () => void renderHistory(),
     onInChat: () => thread.skills ?? [],
     setOnInChat: (ids: string[]) => setSkillsOn(ids),
     say: (text: string) => void ($('#toast').textContent = text),
@@ -595,6 +601,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       document.getElementById(name + '-heading')?.focus({ preventScroll: true });
     }
     if (name !== 'chat') void showPage(name, item);
+    void pagesCode?.then((p) => p?.moved());
   };
   document.querySelectorAll<HTMLElement>('[data-section]').forEach((b) => b.addEventListener('click', () => showSection(b.dataset.section as Section)));
   const syncWorkspaceLocation = () => {
@@ -775,8 +782,10 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     p.updatedAt = Date.now();
     try {
       await store.putProject(p);
+      return true;
     } catch {
       $('#toast').textContent = strings().storageFailed;
+      return false;
     }
   };
 
@@ -867,97 +876,20 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     await deleteThread(thread);
   });
   // ---- artifacts: an answer kept apart from its chat ------------------------------------------------
-  const dialog = $<HTMLDialogElement>('#artifact-view');
-  const taskHref = (id: string) => '#tasks/' + encodeURIComponent(id);
-  let shown: Artifact | null = null;
-  let shownGeneration = -1;
-  const version = $<HTMLSelectElement>('#artifact-version');
-  const editor = $<HTMLTextAreaElement>('#artifact-edit');
-  const expand = $('#artifact-expand');
-  const resetArtifact = () => {
-    shown = null;
-    editor.value = '';
-    $('#artifact-text').textContent = '';
-    $('#artifact-title-view').textContent = '';
-    $('#artifact-task').textContent = '';
-    $('#artifact-cites').replaceChildren();
-    document.documentElement.removeAttribute('data-artifact-panel');
-    delete dialog.dataset.expanded;
-    expand.setAttribute('aria-pressed', 'false');
-  };
-  dialog.addEventListener('close', () => { if (!dialog.open) resetArtifact(); });
-  expand.addEventListener('click', () => {
-    const expanded = !dialog.hasAttribute('data-expanded');
-    dialog.toggleAttribute('data-expanded', expanded);
-    if (!dialog.matches(':modal')) document.documentElement.dataset.artifactPanel = expanded ? 'wide' : 'normal';
-    expand.setAttribute('aria-pressed', String(expanded));
-  });
-  const renderArtifactVersion = () => {
-    if (!shown) return;
-    const record = [shown, ...(shown.versions ?? [])][Number(version.value)] ?? shown;
-    $('#artifact-text').textContent = plainText(record.text);
-    $('#artifact-cites').replaceChildren(...record.citations.map((c) => h('li', {}, c.heading ? `${c.title} — ${c.heading}` : c.title)));
-  };
-  version.addEventListener('change', renderArtifactVersion);
-  $('#artifact-save-version').addEventListener('click', async () => {
-    const a = shown;
-    const text = editor.value.trim();
-    if (!a || shownGeneration !== store.generation || !text || text === a.text) return;
-    const next = { ...a, text, citations: [], savedAt: Date.now(), versions: [{ text: a.text, citations: a.citations, savedAt: a.savedAt }, ...(a.versions ?? [])] };
-    const gen = store.generation;
-    try {
-      await store.putArtifact(next);
-      if (gen === store.generation && shown === a) showArtifact(next);
-      void renderHistory();
-    } catch { $('#toast').textContent = strings().storageFailed; }
-  });
+  /** The panel beside the chat (panel.ts, with the pages): this chat's context, tasks and saved answers, or one answer. */
+  const panelButton = $('#panel-open');
+  const besideChat = (run: (p: typeof import('./panel')) => void) =>
+    loadPages()
+      .then((p) => {
+        if (!p) throw new Error('chat: the pages did not load');
+        return p.besideChat(pagesHost, run);
+      })
+      .catch(() => void ($('#toast').textContent = strings().pageFailed));
+  panelButton.addEventListener('click', () => void besideChat((p) => p.togglePanel()));
   const showArtifact = (a: Artifact) => {
-    shown = a;
-    shownGeneration = store.generation;
-    $('#artifact-title-view').textContent = a.title;
-    const count = (a.versions?.length ?? 0) + 1;
-    version.replaceChildren(...Array.from({ length: count }, (_, i) => h('option', { value: String(i) }, String(count - i))));
-    version.value = '0';
-    editor.value = a.text;
-    renderArtifactVersion();
-    $('#artifact-task').hidden = true;
-    if (a.taskId) {
-      void store.tasks().then((tasks) => {
-        if (shown !== a || shownGeneration !== store.generation) return;
-        const origin = tasks.find((t) => t.id === a.taskId);
-        if (!origin) return;
-        const note = $('#artifact-task');
-        const link = h('a', { href: taskHref(origin.id), class: 'btn link' }, origin.title);
-        link.addEventListener('click', (event) => {
-          event.preventDefault();
-          dialog.close();
-          resetArtifact();
-          showSection('tasks', true, origin.id);
-        });
-        note.replaceChildren(link);
-        note.hidden = false;
-      }).catch(() => undefined);
-    }
-    $('#artifact-open').hidden = !live.has(a.threadId);
     closeDrawer();
-    if (!dialog.open) {
-      if (matchMedia('(min-width: 64rem)').matches) {
-        document.documentElement.dataset.artifactPanel = 'normal';
-        dialog.show();
-      } else dialog.showModal();
-    }
+    void besideChat((p) => p.showArtifact(a));
   };
-  $('#artifact-close').addEventListener('click', () => dialog.close());
-  $('#artifact-open').addEventListener('click', () => {
-    const id = shown?.threadId;
-    dialog.close();
-    if (id) void openThread(id);
-  });
-  $('#artifact-remove').addEventListener('click', async () => {
-    if (shown) await store.removeArtifact(shown.id).catch(() => undefined);
-    dialog.close();
-    void renderHistory();
-  });
   const saveAnswer = async (m: StoredMessage) => {
     if (!m.answer) return;
     const q = thread.messages[thread.messages.indexOf(m) - 1];
@@ -1614,8 +1546,6 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     epoch += 1; // nothing in flight may write into the other store
     forgetProfile();
     clearTimeout(retryTimer);
-    if (dialog.open) dialog.close();
-    resetArtifact();
     await store.switchTo(key, store.key === null);
     live.clear();
     const all = await listThreads();
@@ -1639,8 +1569,6 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     rebuild();
     showSection('chat');
     rememberUser(null);
-    if (dialog.open) dialog.close();
-    resetArtifact();
     await store.switchTo(null);
     live.clear();
     void renderHistory();

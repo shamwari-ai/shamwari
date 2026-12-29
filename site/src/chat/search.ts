@@ -47,7 +47,7 @@ export async function drawSearch(host: WorkHost, s: Strings & PageStrings, curre
   };
   const found =
     show('found-chats', chats.map((t) => ({ t, said: inChat(t, query) })).filter(({ t, said }) => said || has(query, t.title)).slice(0, MOST).map(({ t, said }) => chatRow(t, said || undefined))) +
-    show('found-projects', projects.filter((p) => has(query, p.name)).map((p) => rowOf('project', { label: p.name, description: chatCount(chats.filter((t) => t.projectId === p.id).length, s), href: `#projects/${encodeURIComponent(p.id)}` }))) +
+    show('found-projects', projects.filter((p) => has(query, p.name, p.purpose)).map((p) => rowOf('project', { label: p.name, description: chatCount(chats.filter((t) => t.projectId === p.id).length, s), href: `#projects/${encodeURIComponent(p.id)}` }))) +
     show('found-tasks', findTasks(tasksForProject(tasks), query).slice(0, MOST).map((t) => taskRow(t, projects))) +
     show('found-artifacts', artifacts.filter((a) => has(query, a.title, a.text)).slice(0, MOST).map((a) => artifactRow(a, projects, s))) +
     show('found-skills', skills.map((k) => ({ label: titleOf(k), description: about(k.skillMd), href: `#plugins/skill/${k.id}` })).filter((k) => has(query, k.label, k.description)).map((k) => rowOf('skill', k)));

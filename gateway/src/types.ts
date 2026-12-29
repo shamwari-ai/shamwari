@@ -38,6 +38,9 @@ export interface Env {
   /** Ground in Mongo through the Nyuchi API (ground-store.ts), called with the signed-in person's own session. */
   NYUCHI_API_URL?: string;
 
+  /** Service binding to `shamwari-live` (workers/live): weather and our other services. Optional: chat works without it. */
+  LIVE?: Fetcher;
+
   /** Service binding to the Servers API's edge Worker (servers-api.ts). The sink queue writes over it. */
   SERVERS_API?: Fetcher;
   /** "true" moves key verification and metering to the Servers API. Off by default. */
@@ -188,6 +191,9 @@ export interface AuthContext {
    */
   trainingConsent?: boolean;
 }
+
+/** The database's records all carry it, and it takes no other value. */
+export const STORE_SCHEMA_VERSION = 'v3.1';
 
 export type SinkMessage = {
   database: 'shamwari' | 'platform';
