@@ -39,3 +39,5 @@ question asked with it on would be treated as personal scope.
 | [`zimbabwe-law-and-tax/`](./zimbabwe-law-and-tax/SKILL.md)           | Cite Zimbabwean law, tax and policy from official sources    |
 | [`shona-ndebele-drafting/`](./shona-ndebele-drafting/SKILL.md)       | Draft and translate in Shona, Ndebele and Zimbabwean English |
 | [`shamwari-api-and-opencode/`](./shamwari-api-and-opencode/SKILL.md) | Point developers to the Nyuchi API; Factory and OpenCode     |
+| [`skill-and-plugin-builder/`](./skill-and-plugin-builder/SKILL.md)   | Help someone make a skill or plugin in the open formats      |
+| [`mcp-server-builder/`](./mcp-server-builder/SKILL.md)               | Help someone design, secure and test an MCP server           |

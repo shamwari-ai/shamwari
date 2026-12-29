@@ -6,6 +6,8 @@ import { PLATFORM_SKILLS, fitting, titleOf } from '../../src/chat/skills';
 const LAW = 'platform:zimbabwe-law-and-tax';
 const DRAFT = 'platform:shona-ndebele-drafting';
 const API = 'platform:shamwari-api-and-opencode';
+const BUILD = 'platform:skill-and-plugin-builder';
+const MCP = 'platform:mcp-server-builder';
 
 describe('how a word matches', () => {
   it('whole words, whatever their case, and any spacing in a phrase', () => {
@@ -35,6 +37,10 @@ describe('the skills Shamwari picks', () => {
     ['Nyora tsamba kumukuru wechikoro', [DRAFT]],
     ['Explain the labour act in Ndebele', [LAW, DRAFT]],
     ['How do I get an API key?', [API]],
+    ['Help me build a skill for marking essays', [BUILD]],
+    ['How do I create a plugin for teachers?', [BUILD]],
+    ['How do I make an MCP server?', [MCP]],
+    ['What skills do I need to be a nurse?', []],
     ['When should I plant maize if the rains come late?', []],
     ['What is the news on maize prices this week?', []],
     ['Where is the nearest market in Masvingo?', []],

@@ -176,7 +176,8 @@ let picks: Command[] = [];
 let filledFor = '';
 
 function makeSlash(host: CommandHost) {
-  const list = pickList('slash-list', { 'data-trigger': '/', hidden: '' });
+  // tabindex: with enough skills the list scrolls, and a scrolling box must be reachable from a keyboard.
+  const list = pickList('slash-list', { 'data-trigger': '/', hidden: '', tabindex: '0' });
   host.input.form!.prepend(list);
   list.addEventListener('mzizi-pick', (e) => void picks[picked(e)]?.run());
   return { list, control: controlPicks(list, host.input) };
