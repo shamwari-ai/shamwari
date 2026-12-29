@@ -83,6 +83,12 @@ async function draw(): Promise<void> {
   if (section === 'plugins') {
     skills ??= $('skill-list') && (await import('./skills-ui')).initSkills(document, host, words);
     await skills?.show(item);
+    // The official servers (plugin-catalog.ts): a fixed list of our own, written with textContent like every row.
+    const { OFFICIAL_PLUGINS, pluginPage } = await import('./plugin-catalog');
+    const outside = (row: HTMLAnchorElement) => (row.setAttribute('target', '_blank'), row.setAttribute('rel', 'noopener noreferrer'), row);
+    const state = (auth: string) => (auth === 'mukoko' ? s.pluginSignIn : s.pluginPublic);
+    fillRows('plugin-list', OFFICIAL_PLUGINS.map((p) => outside(rowOf('skill', { label: p.name, description: p.summary, note: state(p.auth), href: pluginPage(p) }))), s.pluginsEmpty);
+    fillRows('mcp-list', OFFICIAL_PLUGINS.map((p) => outside(rowOf('skill', { label: p.name, description: p.url, note: state(p.auth), href: pluginPage(p) }))), s.mcpEmpty);
     return;
   }
   if (section === 'search') return (await import('./search')).drawSearch(host, words(), () => turn === drawn);

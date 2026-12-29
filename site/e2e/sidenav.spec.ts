@@ -52,7 +52,7 @@ test('each section opens its own list, aria-current follows, and the other lists
   await expect(page.locator('main > [data-panel]:not([hidden])')).toHaveCount(0);
 });
 
-test('Plugins opens on Skills; Plugins and MCP say there is nothing; the scripts load only then and nothing is sent', async ({ page }) => {
+test('Plugins opens on Skills; Plugins and MCP list the official servers; the scripts load only then and nothing is sent', async ({ page }) => {
   const scripts: string[] = [];
   page.on('request', (r) => {
     if (r.url().endsWith('.js')) scripts.push(r.url());
@@ -69,19 +69,24 @@ test('Plugins opens on Skills; Plugins and MCP say there is nothing; the scripts
   await expect(tabs).toHaveText(['Skills', 'Plugins', 'MCP']);
   await expect(tabs.first()).toHaveAttribute('aria-current', 'page');
   for (const name of ['Zimbabwe law and tax', 'Shona and Ndebele drafting', 'Shamwari API and OpenCode']) await expect(listRow(page, 'skill-list', name)).toContainText('From Shamwari');
-  // Each tab is a page with an address. Plugins and MCP say honestly there is nothing, and opening them sends nothing.
+  // Each tab is a page with an address. Plugins and MCP list the official servers, and opening them sends nothing.
   const requests: string[] = [];
   page.on('request', (r) => requests.push(r.url()));
   await tabs.nth(1).click();
   await expect(page).toHaveURL(/#plugins\/plugins$/);
   await expect(tabs.nth(1)).toHaveAttribute('aria-current', 'page');
-  await expect(page.getByText('No plugins yet.')).toBeVisible();
-  await expect(page.locator('#plugins-page [data-page]:not([hidden])')).toContainText('A plugin or an MCP server would be run by someone else');
+  // The five official servers, as shared rows: a name, what it does, whether it needs sign-in. No switch: chat does not use them yet.
+  await expect(page.locator('#plugin-list [data-slot="settings-row-label"]')).toHaveText(['Kweli', 'Mukoko News', 'Mukoko Events', 'Mzizi', 'Shamwari Docs']);
+  await expect(listRow(page, 'plugin-list', 'Mukoko Events')).toContainText('Needs Mukoko sign-in.');
+  await expect(listRow(page, 'plugin-list', 'Kweli')).toHaveAttribute('href', 'https://kweli.mukoko.com');
+  await expect(listRow(page, 'plugin-list', 'Kweli')).toHaveAttribute('rel', 'noopener noreferrer');
+  await expect(page.locator('#plugins-page [role="switch"]')).toHaveCount(0);
+  await expect(page.locator('#plugins-page [data-page]:not([hidden])')).toContainText('Shamwari chat sends nothing to them today');
   await tabs.nth(2).click();
-  await expect(page.getByText('No MCP servers are connected.')).toBeVisible();
+  await expect(listRow(page, 'mcp-list', 'Shamwari Docs')).toContainText('https://docs.shamwari.ai/mcp');
   expect(requests).toEqual([]);
   await page.goBack();
-  await expect(page.getByText('No plugins yet.')).toBeVisible();
+  await expect(listRow(page, 'plugin-list', 'Kweli')).toBeVisible();
   await page.goBack();
   await expect(page.locator('#skill-list')).toBeVisible();
   await page.goBack();
