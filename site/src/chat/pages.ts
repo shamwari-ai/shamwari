@@ -267,7 +267,7 @@ export async function drawSaved(): Promise<void> {
   toggle.setAttribute('aria-checked', String(it.on));
   toggle.querySelector('.offline-state')!.textContent = it.on ? s.offlineModeOn : s.offlineModeOff;
   const state = find('#follow-state')!;
-  const said = !offered ? s.notKnown : !it.on ? '' : it.state === 'busy' ? s.followBusy : it.state === 'waiting' || !host.canAsk() ? s.followWaiting : it.onlyHere ? '' : s.followDone;
+  const said = !offered ? s.notKnown : !it.on ? '' : it.needsFamily ? s.followNeedsFamily : it.state === 'busy' ? s.followBusy : it.state === 'waiting' || !host.canAsk() ? s.followWaiting : it.onlyHere ? '' : s.followDone;
   if (state.textContent !== said) state.textContent = said;
   const here = find('#follow-here')!;
   here.hidden = !it.on || !it.onlyHere;

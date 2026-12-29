@@ -29,6 +29,9 @@ Saving is not consent (Rule 2). Every saved message is marked not trainable, and
 
 - The device's copy is the one the app works with. The chat never waits for the account, and works the same offline.
 - A message has the id its device gave it, so one that is sent twice is stored once.
+- A chat belongs to the family of the person who wrote it (`ownerEntityId`; an organisation later), and only that person can
+  read, change or delete it. The Servers API finds the family itself. Somebody with no family yet keeps their chats on the
+  device: the app says so, and tries again.
 - The account gives each message its number. A device says which number it last saw. If another device added something
   first, it reads that and then adds its own after it. Nothing is overwritten.
 - **Deleted is not the same as unknown.** Only `410 Gone` takes a chat off a device. A `404` means the account does not

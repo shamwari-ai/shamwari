@@ -43,6 +43,8 @@ export interface SyncStatus {
   inAccount: number;
   /** `waiting`: it will try again by itself. */
   state: 'idle' | 'busy' | 'waiting';
+  /** A chat belongs to a family (or an organisation), and this person has none yet: nothing is saved until they do. */
+  needsFamily: boolean;
 }
 
 interface Conversation {
@@ -204,6 +206,7 @@ export function createSync(host: SyncHost) {
   /** Whose chats the pass under way is about. */
   let person = '';
   let againMs = AGAIN_FIRST_MS;
+  let needsFamily = false;
   /** Chats the account would not take as they are: not offered again until the app is next opened. */
   const refused = new Set<string>();
 
@@ -438,8 +441,10 @@ export function createSync(host: SyncHost) {
 
     async function put(batch: Thread[], lines: string[], restore: boolean): Promise<void> {
       check();
-      const { status } = await call('POST', `/import${restore ? '?restore=1' : ''}`, `${['{"type":"Header","bci":"0.1.0"}', ...lines].join('\n')}\n`, 'application/x-ndjson');
+      const { status, body: said } = await call('POST', `/import${restore ? '?restore=1' : ''}`, `${['{"type":"Header","bci":"0.1.0"}', ...lines].join('\n')}\n`, 'application/x-ndjson');
       if (status === 404) throw new Off();
+      needsFamily = status === 409 && said.error === 'needs_entity';
+      if (needsFamily) throw new Later(AGAIN_MAX_MS);
       if (status >= 400) {
         if (batch.length === 1) refused.add(batch[0]!.id);
         else for (const t of batch) await put([t], asLines(t)?.lines ?? [], restore); // one of them is the trouble
@@ -542,7 +547,7 @@ export function createSync(host: SyncHost) {
   let soon: ReturnType<typeof setTimeout> | undefined;
   let lastAll = 0;
   return {
-    status: (): SyncStatus => ({ available, on: !!host.store.key && !!savedState(host.store.key).on, ...counts, state }),
+    status: (): SyncStatus => ({ available, on: !!host.store.key && !!savedState(host.store.key).on, ...counts, state, needsFamily }),
     /** The app was opened, came back to the front, or the connection returned. */
     look(now = false): Promise<void> {
       if (available === false || (!now && Date.now() - lastAll < 60_000)) return Promise.resolve();
@@ -598,6 +603,7 @@ export function createSync(host: SyncHost) {
     /** Another person: what was learned about the last one is not theirs. */
     forget(): void {
       available = null;
+      needsFamily = false;
       state = 'idle';
       counts = { onlyHere: 0, inAccount: 0 };
       lastAll = 0;

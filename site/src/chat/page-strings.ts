@@ -51,6 +51,7 @@ const en = {
   followShared: 'On a phone or computer you share, delete your messages when you sign out. They stay in your account.',
   followBusy: 'Saving…',
   followWaiting: 'Waiting for a connection. It carries on by itself.',
+  followNeedsFamily: 'Your Mukoko account is not in a family yet, so your chats stay on this device. They are saved once it is.',
   followDone: 'Everything is saved.',
   followHereOne: '1 chat is on this device only.',
   followHere: '{n} chats are on this device only.',

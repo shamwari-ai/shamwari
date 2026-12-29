@@ -425,7 +425,7 @@ const themes = [
       <div data-page="settings/privacy">
         <ProfileTabs label="t:settings" tabs={settingsTabs} current={privacy.href}>
           <SettingsGroup title="t:yourChats" description="t:savedHere" rows>
-            {mukoko && <div id="follow-row" hidden><SettingsRow label="t:followTitle" description="t:offlineModeOff" icon="smartphone" href="#settings/saved-chats" /></div>}
+            {mukoko && <div id="follow-row" hidden><SettingsRow label="t:followTitle" description="t:offlineModeOff" icon="message" href="#settings/saved-chats" /></div>}
             <SettingsRow label="t:saveChats" description="t:saveChatsLine" icon="download" href="#settings/save-chats" />
             <SettingsRow label="t:deleteHistory" description="t:deleteLine" icon="trash" tone="danger" href="#settings/delete-history" />
           </SettingsGroup>

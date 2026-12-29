@@ -194,6 +194,19 @@ describe('two phones, one account', () => {
     expect(server.texts(t.id)).toEqual(['one', 're one', 'two', 're two']);
   });
 
+  it('keeps chats on the device, and says so, while the person has no family for them to belong to', async () => {
+    await a.sync.turnOn();
+    const t = chat('one');
+    await a.put(t);
+    server.fault = (p) => (p === 'POST /import' ? Response.json({ error: 'needs_entity' }, { status: 409 }) : null);
+    await a.sync.look(true);
+    expect(a.sync.status()).toMatchObject({ needsFamily: true, state: 'waiting', onlyHere: 1 });
+    expect(await a.threads()).toHaveLength(1);
+    server.fault = null;
+    await a.sync.look(true);
+    expect(a.sync.status()).toMatchObject({ needsFamily: false, state: 'idle', inAccount: 1 });
+  });
+
   it('deletes everywhere, also when it was deleted with no connection', async () => {
     const { t } = await both('one');
     a.online = false;
