@@ -1,13 +1,11 @@
 import type { Store, Thread, Project } from './store';
-import type { Strings } from './strings';
-import type { PageStrings } from './page-strings';
 import { createTask, editTask, findTasks, groupOf, movesFor, moveTask, tasksForProject, type Task, type TaskGroup, type TaskStatus } from './task';
 import { h } from './render';
-import { fillRows, rowOf } from './work';
+import { fillRows, rowOf, type Words } from './rows';
 
 /**
  * The Tasks pages: what a person has to do, what is done, one task, and the form that writes one. Drawn from the rows and cards
- * every page uses (work.ts), and loaded with them. A task is kept on this device like a chat, through the same store, and nothing
+ * every page uses (rows.ts), and loaded with them. A task is kept on this device like a chat, through the same store, and nothing
  * here sends it anywhere. What may follow what is in task.ts.
  */
 export interface TasksHost {
@@ -17,7 +15,6 @@ export interface TasksHost {
   newId(): string;
   go(section: 'tasks' | 'projects', item?: string): void;
 }
-type Words = Strings & PageStrings;
 export interface TaskData {
   tasks: Task[];
   chats: Thread[];
