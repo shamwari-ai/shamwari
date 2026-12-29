@@ -10,7 +10,12 @@
   "observability": {
     "enabled": true,
     "head_sampling_rate": 1,
-    "logs": { "enabled": true, "head_sampling_rate": 1, "invocation_logs": true, "persist": true },
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1,
+      "invocation_logs": true,
+      "persist": true,
+    },
     "traces": { "enabled": true, "head_sampling_rate": 0.1, "persist": true },
   },
   // The Servers API owns the database. No key: `props` says who is calling, and only somebody who can
