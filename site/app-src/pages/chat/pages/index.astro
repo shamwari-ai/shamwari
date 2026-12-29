@@ -10,8 +10,13 @@
 // really do it.
 import ProfileCard from '@bundu/ui/app/ProfileCard.astro';
 import ProfileTabs from '@bundu/ui/app/ProfileTabs.astro';
+import ActionMenu from '@bundu/ui/app/ActionMenu.astro';
+import SearchField from '@bundu/ui/app/SearchField.astro';
 import SettingsGroup from '@bundu/ui/app/SettingsGroup.astro';
 import SettingsRow from '@bundu/ui/app/SettingsRow.astro';
+import TaskColumn from '@bundu/ui/app/TaskColumn.astro';
+import TaskItem from '@bundu/ui/app/TaskItem.astro';
+import { TASK_STATES } from '@bundu/ui/app/task-state';
 import Icon from '@bundu/ui/Icon.astro';
 import PageHead from '../../../components/PageHead.astro';
 import Translated from '../../../components/Translated.astro';
@@ -55,7 +60,13 @@ const taskTabs = [
 /** A page a row opened, whose title is the thing itself (its module writes it). */
 const inside = (words: string, href: string, description?: string) => ({ title: '…', description, backHref: href, backLabel: `t:${words}` });
 /** The rows src/chat/rows.ts copies: one for each kind of thing. */
-const rowIcons = { project: 'folder', chat: 'message', artifact: 'files', task: 'list-checks', skill: 'graduation-cap', file: 'paperclip', source: 'book-open' } as const;
+const rowIcons = { project: 'folder', chat: 'message', artifact: 'files', skill: 'graduation-cap', file: 'paperclip', source: 'book-open' } as const;
+/** Where a person can move a task. The one it is in keeps its tick. */
+const moves = [
+  { value: 'todo', icon: TASK_STATES.todo.icon },
+  { value: 'doing', icon: TASK_STATES.running.icon },
+  { value: 'done', icon: TASK_STATES.done.icon },
+].map((m) => ({ ...m, label: '-', current: true }));
 /** The panel beside the chat. A browser gets a tab when there is one (#494). */
 const panelTabs = [
   { label: 't:tabContext', href: '#panel/context' },
@@ -85,7 +96,7 @@ const themes = [
       <PageHead id="search-heading" title="t:search" line="t:searchLine" />
       <div data-page="search">
         <ProfileTabs tabs={[]}>
-          <label class="page-search"><Icon name="search" /><input type="search" id="search-all" autocomplete="off" placeholder="t:searchAll" aria-label="t:searchAll" /></label>
+          <SearchField id="search-all" label="t:searchAll" placeholder="t:searchAll" />
           <p id="search-status" class="note" role="status"></p>
           <SettingsGroup title="t:chats" rows><div id="found-chats" class="page-rows" data-of="chats" /></SettingsGroup>
           <SettingsGroup title="t:projects" rows><div id="found-projects" class="page-rows" data-of="projects" /></SettingsGroup>
@@ -102,7 +113,7 @@ const themes = [
       <PageHead id="projects-heading" title="t:projects" line="t:projectsLine"><a class="btn primary" href="#projects/edit/new">t:newProject</a></PageHead>
       <div data-page="projects">
         <ProfileTabs tabs={[]}>
-          <label class="page-search"><Icon name="search" /><input type="search" id="projects-search" placeholder="t:searchProjects" aria-label="t:searchProjects" /></label>
+          <SearchField id="projects-search" label="t:searchProjects" placeholder="t:searchProjects" />
           <SettingsGroup title="t:projects" hideTitle rows><div id="project-list" class="page-rows" data-of="projects" /></SettingsGroup>
         </ProfileTabs>
       </div>
@@ -154,7 +165,7 @@ const themes = [
       <PageHead id="tasks-heading" title="t:tasks" line="t:tasksLine"><a class="btn primary" href="#tasks/edit/new">t:newTask</a></PageHead>
       <div data-page="tasks">
         <ProfileTabs label="t:tasks" tabs={taskTabs} current="#tasks">
-          <label class="page-search"><Icon name="search" /><input type="search" id="tasks-search" placeholder="t:searchTasks" aria-label="t:searchTasks" /></label>
+          <SearchField id="tasks-search" label="t:searchTasks" placeholder="t:searchTasks" />
           <SettingsGroup title="t:tasksNeedYou" rows><div id="task-needs_you" class="page-rows" /></SettingsGroup>
           <SettingsGroup title="t:taskDoing" rows><div id="task-doing" class="page-rows" /></SettingsGroup>
           <SettingsGroup title="t:taskOpen" rows><div id="task-todo" class="page-rows" data-of="tasks" /></SettingsGroup>
@@ -164,15 +175,7 @@ const themes = [
       <div data-page="tasks/board/*">
         <ProfileTabs label="t:tasks" tabs={taskTabs} current="#tasks/board/all">
           <div class="page-stack"><label for="board-project">t:project</label><select id="board-project"></select></div>
-          <div id="task-board" class="board">
-            <SettingsGroup title="t:taskOpen" rows><div id="board-todo" class="page-rows" data-of="tasks" /></SettingsGroup>
-            <SettingsGroup title="t:taskDoing" rows><div id="board-doing" class="page-rows" data-of="tasks" /></SettingsGroup>
-            <SettingsGroup title="t:tasksNeedYou" rows><div id="board-needs_you" class="page-rows" data-of="tasks" /></SettingsGroup>
-            <SettingsGroup title="t:taskCompleted" rows>
-              <div id="board-done" class="page-rows" data-of="tasks" />
-              <a id="board-more" class="page-more" href="#tasks/done">t:boardMore</a>
-            </SettingsGroup>
-          </div>
+          <div id="task-board" data-slot="task-columns" />
         </ProfileTabs>
       </div>
       <div data-page="tasks/done">
@@ -222,7 +225,7 @@ const themes = [
       <PageHead id="artifacts-heading" title="t:artifacts" line="t:artifactsLine" />
       <div data-page="artifacts">
         <ProfileTabs tabs={[]}>
-          <label class="page-search"><Icon name="search" /><input type="search" id="artifact-search" placeholder="t:searchArtifacts" aria-label="t:searchArtifacts" /></label>
+          <SearchField id="artifact-search" label="t:searchArtifacts" placeholder="t:searchArtifacts" />
           <SettingsGroup title="t:artifacts" hideTitle rows><div id="artifact-list" class="page-rows" data-of="artifacts" /></SettingsGroup>
         </ProfileTabs>
       </div>
@@ -237,7 +240,7 @@ const themes = [
           <>
             <div data-page="plugins">
               <ProfileTabs label="t:navPlugins" tabs={pluginTabs} current="#plugins">
-                <label class="page-search"><Icon name="search" /><input type="search" id="plugins-search" placeholder="t:searchSkills" aria-label="t:searchSkills" /></label>
+                <SearchField id="plugins-search" label="t:searchSkills" placeholder="t:searchSkills" />
                 <SettingsGroup title="t:skillsTab" description="t:skillsHow" hideTitle rows><div id="skill-list" class="page-rows" /></SettingsGroup>
                 <div class="page-actions">
                   <a id="skill-new" class="btn primary" href="#plugins/edit/new">t:newSkill</a>
@@ -580,5 +583,10 @@ const themes = [
   {/* One project, chat, artifact, task or skill, copied for each (src/chat/rows.ts). */}
   <template id="work-rows">
     {Object.entries(rowIcons).map(([kind, icon]) => <div data-row={kind}><SettingsRow label="-" description="-" note="-" icon={icon} href="#" /></div>)}
+    {/* Tasks and the board (src/chat/task-item.ts, board-ui.ts). */}
+    <div data-row="task"><TaskItem title="-" state="todo" stateLabel="-" project="-" when="-" tick="-" href="#" /></div>
+    {Object.entries(TASK_STATES).map(([state, { icon }]) => <div data-row={`mark-${state}`}><span data-slot="task-mark"><Icon name={icon} /></span></div>)}
+    <div data-row="task-column"><TaskColumn title="-" id="-" count={0} /></div>
+    <div data-row="task-menu"><ActionMenu id="-" label="-" items={moves} /></div>
   </template>
 </Translated>

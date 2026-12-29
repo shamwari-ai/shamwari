@@ -5,7 +5,7 @@ import { ask, makeProject, openChat, openChats, openSection } from './helpers';
 // A person's own tasks: write one, find it, finish it. They are kept on this device like the chats (src/chat/tasks-ui.ts).
 
 const main = (page: Page) => page.locator('#tasks-page [data-page]:not([hidden])');
-const row = (page: Page, title: string) => main(page).locator('.page-tick', { hasText: title });
+const row = (page: Page, title: string) => main(page).locator('[data-task]', { hasText: title });
 const openTasks = async (page: Page) => {
   await page.evaluate(() => void (location.hash = '#tasks'));
   await expect(page.locator('#tasks-page [data-page="tasks"]')).toBeVisible();
@@ -53,7 +53,9 @@ test('search looks in titles, notes and finished tasks', async ({ page }) => {
   await expect(page.locator('#task-status')).toHaveText('Done');
   await openTasks(page);
   await expect(row(page, 'Fix the pump')).toHaveCount(0);
-  await page.locator('#tasks-search').fill('masvingo');
+  const field = page.getByRole('searchbox', { name: 'Search tasks' });
+  await expect(field, 'one outline: the shared box draws it, not the field inside').toHaveCSS('border-top-width', '0px');
+  await field.fill('masvingo');
   await expect(row(page, 'Fix the pump')).toBeVisible();
   await expect(row(page, 'Buy seed')).toHaveCount(0);
   await page.locator('#tasks-search').fill('zzz');

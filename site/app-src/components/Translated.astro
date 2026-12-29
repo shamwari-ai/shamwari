@@ -11,8 +11,7 @@ const say = (key: string): string => {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 };
 const html = (await Astro.slots.render('default'))
-  // A search field says what it searches in the field and to a screen reader, in the same words.
-  .replace(/ placeholder="t:(\w+)" aria-label="t:\1"/g, (_, key: string) => ` placeholder="${say(key)}" aria-label="${say(key)}" data-t-attr="placeholder:${key},aria-label:${key}"`)
+  .replace(/ placeholder="t:(\w+)"/g, (_, key: string) => ` placeholder="${say(key)}" data-t-attr="placeholder:${key}"`)
   .replace(/ aria-label="t:(\w+)"/g, (_, key: string) => ` aria-label="${say(key)}" data-t-attr="aria-label:${key}"`)
   .replace(/>\s*t:(\w+)\s*</g, (_, key: string) => `><span data-t="${key}">${say(key)}</span><`)
   .replace(/<a href="https:/g, '<a target="_blank" rel="noopener" href="https:');

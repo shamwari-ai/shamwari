@@ -22,7 +22,7 @@ export interface RowWords {
   open?: () => void;
 }
 /** One row: Mzizi's, copied. */
-export function rowOf(kind: 'project' | 'chat' | 'artifact' | 'task' | 'skill' | 'file' | 'source', w: RowWords): HTMLAnchorElement {
+export function rowOf(kind: 'project' | 'chat' | 'artifact' | 'skill' | 'file' | 'source', w: RowWords): HTMLAnchorElement {
   const from = $<HTMLTemplateElement>('work-rows').content.querySelector(`[data-row="${kind}"] > a`)!;
   const row = document.importNode(from, true) as HTMLAnchorElement;
   row.setAttribute('href', w.href);
