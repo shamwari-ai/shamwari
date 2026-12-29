@@ -12,11 +12,13 @@ const isTone = (tone: string | undefined): tone is ProjectTone => (PROJECT_TONES
 /** Turn the folder a row came with into the project's own icon. */
 export function dressIcon(svg: SVGElement, { icon, tone }: ProjectLook): SVGElement {
   if (isTone(tone)) svg.dataset.tone = tone;
-  if (projectIcon(icon)) {
+  // The set's own id, never the text that came in: only a name from the set can reach the address.
+  const known = projectIcon(icon);
+  if (known) {
     const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
-    use.setAttribute('href', `/chat/pages/project-icons.svg#${icon}`);
+    use.setAttribute('href', `/chat/pages/project-icons.svg#${known.id}`);
     svg.replaceChildren(use);
-    svg.dataset.icon = icon;
+    svg.dataset.icon = known.id;
   }
   return svg;
 }
