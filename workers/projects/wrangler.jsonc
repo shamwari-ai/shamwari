@@ -19,6 +19,10 @@
   "services": [
     { "binding": "GITHUB", "service": "shamwari-github-mcp" },
     // `props` is how that Worker knows this one may act on a person's own account. Nobody outside this Cloudflare account can set it.
-    { "binding": "GITHUB_LINK", "service": "shamwari-github-mcp", "props": { "github_link": true } },
+    {
+      "binding": "GITHUB_LINK",
+      "service": "shamwari-github-mcp",
+      "props": { "github_link": true },
+    },
   ],
 }
