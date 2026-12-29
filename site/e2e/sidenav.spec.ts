@@ -68,7 +68,7 @@ test('Plugins opens on Skills; Plugins and MCP list the official servers; the sc
   const tabs = page.getByRole('navigation', { name: 'Plugins' }).getByRole('link');
   await expect(tabs).toHaveText(['Skills', 'Plugins', 'MCP']);
   await expect(tabs.first()).toHaveAttribute('aria-current', 'page');
-  for (const name of ['Zimbabwe law and tax', 'Shona and Ndebele drafting', 'Shamwari API and OpenCode']) await expect(listRow(page, 'skill-list', name)).toContainText('From Shamwari');
+  for (const name of ['Zimbabwe law and tax', 'Shona and Ndebele drafting', 'Developers and OpenCode']) await expect(listRow(page, 'skill-list', name)).toContainText('From Shamwari');
   // Each tab is a page with an address. Plugins and MCP list the official servers, and opening them sends nothing.
   const requests: string[] = [];
   page.on('request', (r) => requests.push(r.url()));

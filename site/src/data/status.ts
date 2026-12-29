@@ -43,7 +43,7 @@ export const STATUS: StatusItem[] = [
   {
     state: 'building',
     title: 'Shamwari API',
-    body: 'An OpenAI-style API for Shamwari Cloud. Gateway and core development continue, including Rust migration. Public availability, key provisioning and service health are verified separately from code changes.',
+    body: 'The service behind our own web and phone apps. It is not offered to outside developers: they build with the Nyuchi API, and Shamwari\'s answers will join it later.',
     issues: [19],
   },
   {

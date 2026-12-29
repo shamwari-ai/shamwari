@@ -4,7 +4,7 @@ import StatusPill from './StatusPill.astro';
 import { STATUS } from '../data/status';
 
 // The hero's right-hand panel, in the way nyuchi.com lists what it runs:
-// the five products, each with its honest state. The state is read from the
+// the four products, each with its honest state. The state is read from the
 // one STATUS list that /project/ also renders, so the two cannot disagree.
 const stateOf = (title: string) => {
   const item = STATUS.find((s) => s.title === title);
@@ -16,7 +16,6 @@ const panel = [
   { name: 'CLI', title: 'Shamwari CLI', note: 'Shamwari in your terminal' },
   { name: 'Build', title: 'Shamwari Build', note: 'Coding workspace and repository workflows in development' },
   { name: 'MCP', title: 'Shamwari MCP server', note: 'Connect Shamwari to your own agents and tools' },
-  { name: 'API', title: 'Shamwari API', note: 'An OpenAI-style API, pay as you go' },
 ].map((p) => ({ ...p, state: stateOf(p.title) }));
 ---
 <Card class="w-full max-w-md lg:ml-auto">
@@ -26,10 +25,10 @@ const panel = [
       <path d="M9 21c0-6 3-10 7-10s7 4 7 10" fill="none" stroke="var(--primary-foreground)" stroke-width="2.4" stroke-linecap="round" />
       <circle cx="16" cy="21.5" r="1.8" fill="var(--primary-foreground)" />
     </svg>
-    <p class="eyebrow !mb-0">The five products</p>
+    <p class="eyebrow !mb-0">The four products</p>
   </div>
   <p class="pt-4 text-body-sm text-muted-foreground">
-    One companion, five ways in. Each is labelled with where it honestly stands.
+    One companion, four ways in. Each is labelled with where it honestly stands.
   </p>
   <ul class="divide-y divide-border">
     {panel.map((row) => (
