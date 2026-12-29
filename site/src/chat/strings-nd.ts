@@ -204,6 +204,7 @@ export const nd: Strings = {
     unauthorized: 'I-key yakho ayamukelwanga. Hlola, loba ungene futhi.',
     payment_required: 'Uhlelo lwakho seluphelile. Engeza imali ukuze uqhubeke ubuza.',
     forbidden_scope: 'Le key ayivunyelwe ukubuza umbuzo onje.',
+    setting_up: 'Silokhu silungisa i-akhawunti yakho. Umbuzo wakho ugciniwe; zama njalo ngemva komzuzu.',
     rate_limited: 'Ufinyelele umkhawulo wakho okwamanje. Zama futhi kamuva.',
     unavailable: 'UShamwari unenkinga khathesi. Umbuzo wakho awulahlekanga; zama futhi emumva kwesikhatshana.',
     busy: 'UShamwari usaphendula lo mbuzo. Linda isikhatshana.',

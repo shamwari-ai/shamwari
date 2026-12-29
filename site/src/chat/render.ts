@@ -369,7 +369,7 @@ export function updateUser(el: HTMLElement, m: StoredMessage, s: Strings, queue?
   // A status, not an alert: waiting to send is the app working as designed.
   // Say the real reason: a brief outage is not "no connection", and the person
   // should hear that the question is kept and will be tried again.
-  const why = m.hint === 'unavailable' ? s.errors.unavailable : m.hint === 'busy' ? s.errors.busy : s.offlineQueued;
+  const why = m.hint === 'unavailable' ? s.errors.unavailable : m.hint === 'busy' || m.hint === 'setting_up' ? s.errors[m.hint] : s.offlineQueued;
   const extra = h('div', { class: 'queue-extra' }, h('p', { class: 'note', role: 'status' }, why), renderWhy(m.why?.reasons, m.why?.requestId, s));
   if (queue) {
     const now = h('button', { type: 'button', class: 'btn' }, s.sendNow);

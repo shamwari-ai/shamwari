@@ -206,6 +206,7 @@ export const en = {
     unauthorized: 'Your key was not accepted. Check it, or sign in again.',
     payment_required: 'Your plan has run out. Add credit to keep asking.',
     forbidden_scope: 'This key is not allowed to ask that kind of question.',
+    setting_up: 'We are still setting up your account. Your question is kept; try again in a minute.',
     rate_limited: 'You have reached your limit for now. Try again later.',
     unavailable: 'Shamwari is having trouble right now. Your question was not lost; try again in a moment.',
     busy: 'Shamwari is still answering this question. Please wait a moment.',

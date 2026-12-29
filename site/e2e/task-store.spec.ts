@@ -3,9 +3,12 @@ import ts from 'typescript';
 import { expect, test } from '@playwright/test';
 
 // Exercise the real store module in Chromium, without a test-only API in the app.
-const source = ts.transpileModule(readFileSync(new URL('../src/chat/store.ts', import.meta.url), 'utf8'), {
-  compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
-}).outputText;
+const built = (file: string) =>
+  ts.transpileModule(readFileSync(new URL(`../src/chat/${file}.ts`, import.meta.url), 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+// The page is given one file, so the module it needs goes inside it.
+const source = built('store').replace("'./merge'", `'data:text/javascript;base64,${Buffer.from(built('merge')).toString('base64')}'`);
 
 test('v4 task-store migration, account adoption and durable writes are isolated', async ({ page }) => {
   await page.route('**/task-store-test', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Store test</title>' }));

@@ -70,6 +70,22 @@ test('signed in by the session cookie, it asks with the token as Bearer and gets
   expect(await seen(page)).toEqual([`Bearer ${VALID}`.replace('Bearer ', '')]);
 });
 
+test('a brand new person whose account is not ready yet is told so, and the question is kept and goes when it is', async ({ page }) => {
+  let ready = false;
+  await page.route(`${MOCK}/v1/chat/completions`, (route) => {
+    if (ready || route.request().method() === 'OPTIONS') return route.fallback();
+    return route.fulfill({ status: 403, headers: { 'Access-Control-Allow-Origin': '*' }, json: { error: 'not_provisioned', reason: 'no_person_id' } });
+  });
+  await open(page);
+  await ask(page, 'Is everyone equal under the law?');
+  await expect(page.getByText('We are still setting up your account.')).toBeVisible();
+  await expect(page.getByText('This key is not allowed')).toHaveCount(0);
+  ready = true;
+  await page.getByRole('button', { name: 'Send now' }).click();
+  await expect(page.locator('.cite').first()).toBeVisible();
+  await expect(page.getByText('We are still setting up your account.')).toHaveCount(0);
+});
+
 test('the token is never persisted anywhere the page can read', async ({ page }) => {
   await open(page);
   await ask(page, 'Is everyone equal under the law?');

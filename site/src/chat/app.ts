@@ -27,6 +27,7 @@ import type { Language, AskErrorKind, Scope } from './types';
 import { setBusy } from './busy';
 import { changeSaved, savedState } from './saved-state';
 import type { Sync } from './sync';
+import { answered, join, remember, writes } from './merge';
 import { showMenuBeside } from './place-menu';
 import { applyTheme } from './theme';
 import type { AuthMode } from './auth-mode';
@@ -42,7 +43,7 @@ const RETRY_MAX_MS = 5 * 60_000;
 /** Unanswered tries, while the browser reports online, before it stops retrying quietly. */
 const MAX_SILENT_ATTEMPTS = 3;
 /** Failures that say nothing about the question itself, so it waits and is sent again by itself. */
-const TRANSIENT: AskErrorKind[] = ['offline', 'unavailable', 'busy'];
+const TRANSIENT: AskErrorKind[] = ['offline', 'unavailable', 'busy', 'setting_up'];
 
 /** How many earlier messages travel with a question. Fewer on Data Saver. */
 const CONTEXT = 6;
@@ -155,14 +156,25 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
    */
   const save = async (th: Thread) => {
     th.updatedAt = Date.now();
+    const had = th.messages.length;
     try {
-      if (th.messages.length) await store.put(th);
+      if (had) await store.put(th); // what another tab added to this chat joins it here (chat/merge.ts)
       else await store.remove(th.id);
       if (!store.durable) $('#toast').textContent = strings().storageFailed;
     } catch {
       $('#toast').textContent = strings().storageFailed;
     }
+    if (th.messages.length > had) catchUp(th);
     if (store.key && savedState(store.key).on) void sync()?.then((k) => k?.soon());
+  };
+
+  /** Another tab added to the chat on screen: draw it again, but not under an answer that is still arriving. */
+  let behind = false;
+  const catchUp = (th?: Thread) => {
+    if (th === thread) behind = true;
+    if (!behind || thread.messages.some((m) => inflight.has(m.id))) return;
+    behind = false;
+    rebuild();
   };
 
   /**
@@ -187,6 +199,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   /** Every stored thread, newest first; distinguish a failed read from an empty history. */
   const listThreads = async (): Promise<Thread[]> => {
     const gen = store.generation;
+    const before = writes;
     let failed = false;
     const stored = await store.list().catch(() => {
       failed = true;
@@ -196,10 +209,19 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     // store it began on, and must reach neither the screen nor the in-memory threads of whoever is there now.
     if (gen !== store.generation) return [];
     historyReadFailed = failed;
+    const current = before === writes;
     return stored.map((t) => {
       const known = live.get(t.id);
-      if (known) return known;
+      if (known) {
+        if (current) {
+          const noted = remember(known, t);
+          if (join(known, t)) catchUp(known);
+          noted();
+        }
+        return known;
+      }
       live.set(t.id, t);
+      remember(t)();
       if (recover(t)) void save(t); // only a thread seen for the first time can hold an interrupted send
       return t;
     });
@@ -226,6 +248,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     sendNow: () => void deliver(thread, m),
     discard: async () => {
       for (const a of m.attachments ?? []) void store.removeFile(a.id).catch(() => undefined);
+      await listThreads(); // what another tab added first, or a chat left empty here would be removed with it
       thread.messages = thread.messages.filter((x) => x !== m);
       nodes.get(m.id)?.remove();
       nodes.delete(m.id);
@@ -982,6 +1005,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       // note instead of dropping it to the page.
       const held = [nodes.get(m.id), nodes.get(`${m.id}:error`)].some((n) => n?.contains(document.activeElement));
       await save(th);
+      if (answered(th, m)) return; // in another tab
       if (shown()) {
         const follow = nearLatest() || held;
         mount(m);
@@ -1046,6 +1070,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       // Delete history ran while this was in flight: the thread it belongs to is
       // gone, and writing it back would bring the deleted conversation back.
       if (startedIn !== epoch) return;
+      if (answered(th, m)) return catchUp(th); // in another tab, while this one waited
 
       if (stopper.signal.aborted && !res.ok) {
         // The person stopped it and nothing came back: the question stays here, not sent again by itself (it is not queued),
@@ -1120,7 +1145,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
           // Not an error: the answer did not arrive, so the question waits and
           // is sent again by itself. Nothing is lost and the person is told so.
           m.status = 'queued';
-          m.hint = res.error.kind as 'offline' | 'unavailable' | 'busy';
+          m.hint = res.error.kind as 'offline' | 'unavailable' | 'busy' | 'setting_up';
           // Say what the gateway said is wrong while it waits, not only that it is waiting.
           if (res.error.reasons?.length) m.why = { reasons: res.error.reasons, requestId: res.error.requestId ?? null };
           else delete m.why;
@@ -1146,6 +1171,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       inflight.delete(m.id);
       stoppers.delete(m.id);
       syncBusy();
+      catchUp();
     }
   }
 
