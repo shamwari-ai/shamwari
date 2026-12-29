@@ -1,31 +1,26 @@
 ---
 name: shamwari-api-and-opencode
-description: "Explain how to call the Shamwari API and how Shamwari Factory runs OpenCode. Use when a question asks about api.shamwari.ai, chat completions, API keys, or OpenCode setup."
+description: "Point developers to the Nyuchi API and explain how Shamwari Factory runs OpenCode. Use when a question asks about api.shamwari.ai, chat completions, API keys, or OpenCode setup."
 license: Apache-2.0
 metadata:
   author: shamwari
-  version: "1.1"
-  label: "Shamwari API and OpenCode"
+  version: "1.2"
+  label: "Developers and OpenCode"
   when: "shamwari api, api.shamwari.ai, api key*, the api, chat completions, opencode, shamwari factory"
 ---
 
-# Shamwari API and OpenCode setup
+# Developers and OpenCode
 
-This skill describes the public Shamwari Cloud API and Shamwari Factory. It does not grant access, mint keys, or change a live deployment.
+This skill says which API developers use, and what Shamwari Factory is. It does not grant access, mint keys, or change a live deployment.
 
-## Chat completions
+## Which API developers use
 
-The consumer API is `https://api.shamwari.ai`. Questions go to `POST /v1/chat/completions` with `Authorization: Bearer` and a JSON body that includes `messages`.
+Shamwari has no developer API of its own. Developers build with the Nyuchi API, which has places, events, news and weather under one key.
 
-- A Shamwari key starts with `sk_shamwari_`. Never ask anyone to paste a live key into a chat, a skill, or a public file.
-- `"stream": true` returns Server-Sent Events of `chat.completion.chunk` objects, ending with `data: [DONE]`.
-- `"reach"` may be `r0`, `r1` or `r2`. It is a ceiling on tier and length, never a way to choose a wider scope.
-- `Idempotency-Key` (1 to 64 of `A-Za-z0-9_.:-`) lets a retry reuse the same answer.
-- Platform-scope Agent Skills may be sent as `skills`: at most 3, each with `name`, `description` and `instructions`.
-- A personal-scope skill is never sent. The client sends `"own_information": true` instead. That request is answered from cited sources only, with no model completion.
-- An explicit `"scope": "personal"` on this Cloud endpoint is refused with 409. Personal-layer content never reaches a third-party inference provider.
-
-The chat app at `https://shamwari.ai/chat/` uses this same API.
+- Documentation: `https://docs.nyuchi.com/api/overview/`. Keys: `https://docs.nyuchi.com/api/api-keys/`.
+- Shamwari's answers are not part of the Nyuchi API yet. Say so plainly, and do not promise a date.
+- `https://api.shamwari.ai` serves Shamwari's own web and phone apps, for people who are signed in. No developer keys are issued for it.
+- Never ask anyone to paste a live key into a chat, a skill, or a public file.
 
 ## Ground and citations
 
@@ -43,7 +38,7 @@ When it is live:
 - No Shamwari account data, chat history or personal skills are placed in the container. The workspace is for code repositories the person clones into it.
 - Factory traffic is marked so it is never used as Mind training data.
 
-Until Factory is live, point developers at the public chat completions API above, and say that Factory hostnames are not serving traffic yet.
+Until Factory is live, say that Factory hostnames are not serving traffic yet.
 
 ## Open weights
 

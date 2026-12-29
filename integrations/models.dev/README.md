@@ -1,5 +1,9 @@
 # Shamwari on models.dev
 
+> **Do not submit this.** On 2026-12-29 the owner chose one public API, the Nyuchi API.
+> Shamwari issues no developer keys, so a catalog entry would offer something nobody can use.
+> Kept in case Shamwari's answers join the Nyuchi API.
+
 A ready-to-submit [models.dev](https://github.com/anomalyco/models.dev) entry
 for Shamwari. models.dev is the catalog OpenCode reads its providers and models
 from, so a merged entry is how Shamwari appears in OpenCode's `/connect` and

@@ -1,50 +1,31 @@
 ---
-title: Use Shamwari from OpenCode and other OpenAI-compatible clients
-nav: OpenCode and API clients
+title: Build with Shamwari
+nav: For developers
 summary: >-
-  The gateway speaks the OpenAI Chat Completions shape at
-  https://api.shamwari.ai/v1. What works today, the OpenCode configuration,
-  and what is not live yet.
+  Shamwari has no developer API of its own. Developers build with one API, the
+  Nyuchi API. Shamwari's answers are not part of it yet.
 order: 9
 ---
 
 import Note from "../../components/Note.astro";
 
-Shamwari Cloud implements an OpenAI-shaped API for chat and model discovery.
-Client compatibility, service readiness, key issuance and usage metering must
-be verified against the intended deployment rather than inferred from the
-existence of routes.
+Developers build with one API across our services: the **Nyuchi API**. It has
+places, events, news, weather and more, under one key.
 
-<Note label="Release evidence">
-  The general-purpose workspace and repository-scoped coding workflows are under development. Full
-  OpenCode interoperability, tool execution and end-to-end repository build/test/pull-request
-  creation are not yet verified as released capabilities. Contact
-  [hello@shamwari.ai](mailto:hello@shamwari.ai) for access and current conditions.
+- [Read the Nyuchi API documentation](https://docs.nyuchi.com/api/overview/)
+- [Get a key](https://docs.nyuchi.com/api/api-keys/)
+
+<Note label="Not there yet">
+  You cannot get Shamwari's answers through the Nyuchi API today. We will say so here when you can.
 </Note>
 
-## API contract
+## What `api.shamwari.ai` is for
 
-|                |                                                           |
-| -------------- | --------------------------------------------------------- |
-| Base URL       | `https://api.shamwari.ai/v1`                              |
-| Chat           | `POST /v1/chat/completions`                               |
-| Model list     | `GET /v1/models`                                          |
-| Authentication | Bearer API key issued through the approved provision path |
+It serves Shamwari's own web and phone apps, for people who are signed in. We do
+not issue developer keys for it, and OpenCode and other outside clients cannot
+use it.
 
-Once issued an API key, a non-mutating discovery request checks the model
-contract without assuming a model ID:
+## Connect an AI assistant
 
-```bash
-curl --fail https://api.shamwari.ai/v1/models \
-  -H "Authorization: Bearer $SHAMWARI_API_KEY"
-```
-
-Discover available model IDs from the model list instead of hardcoding a
-provider or model version. See [Routing](/routing/) and [Scopes](/scopes/).
-Personal content cannot be handled by third-party inference providers.
-
-## OpenCode
-
-Use the custom provider configuration only after verifying the target
-deployment and its supported capabilities. Do not assume model streaming,
-tools, or repository access are available simply because a client connects.
+Shamwari's documentation can be read by an AI assistant at
+`https://docs.shamwari.ai/mcp`, with no key.
