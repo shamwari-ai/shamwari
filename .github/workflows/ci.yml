@@ -33,6 +33,7 @@ jobs:
       gateway: ${{ steps.f.outputs.gateway }}
       core: ${{ steps.f.outputs.core }}
       core_worker: ${{ steps.f.outputs.core_worker }}
+      plugins_worker: ${{ steps.f.outputs.plugins_worker }}
       docs_site: ${{ steps.f.outputs.docs_site }}
       site: ${{ steps.f.outputs.site }}
       app: ${{ steps.f.outputs.app }}
@@ -70,6 +71,7 @@ jobs:
             # production workflows (core/test_deploy_workflow.py).
             echo "core=$(hit '^(core/|gateway/|scripts/|db/|\.github/workflows/(deploy|smoke-production)\.yml)')"
             echo "core_worker=$(hit '^workers/core/')"
+            echo "plugins_worker=$(hit '^workers/plugins/')"
             echo "docs_site=$(hit '^docs-site/')"
             echo "site=$(hit '^(site/|docs/|skills/)')"
             echo "app=$(hit '^(site/|skills/)')"
@@ -131,6 +133,32 @@ jobs:
       - name: Unit tests
         run: npm test
         working-directory: workers/core
+
+  plugins-worker:
+    name: Plugins Worker (types, tests)
+    needs: changes
+    if: needs.changes.outputs.plugins_worker == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: workers/plugins/package-lock.json
+
+      - run: npm ci
+        working-directory: workers/plugins
+
+      - name: Type check
+        run: npm run typecheck
+        working-directory: workers/plugins
+
+      # The fixed list of servers and tools, where a sign-in may go, and what a server may send back.
+      - name: Unit tests
+        run: npm test
+        working-directory: workers/plugins
 
   core:
     name: Core (imports, syntax)
