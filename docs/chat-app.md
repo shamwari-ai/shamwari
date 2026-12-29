@@ -114,15 +114,18 @@ Where the chat departs from the library, and why:
 - **One icon scale.** 16 px beside a note (`--icon-note`), 20 px beside words (`--icon`), 24 px alone in a bar
   (`--icon-bar`): the sizes in Mzizi's icon guide, which `@bundu/ui` does not ship as tokens yet. An icon never takes the
   size of the text beside it. `e2e/type-scale.spec.ts` reads every screen and fails on any other text or icon size.
-- **Profile and Settings are pages, and each thing they list has its own page.** They are two panels of the chat page
-  (`#profile`, `#settings`), and the page inside is the rest of the address: `#profile/details`, `#settings/privacy`,
-  `#settings/theme` and so on, so Back, a reload and a link all work and an answer in progress carries on. They are
+- **Everything but the chat is a page made of the same parts.** Search, Projects, Tasks, Artifacts, Plugins, Profile and
+  Settings are panels of the chat page (`#search`, `#projects`, `#settings`), and the page inside is the rest of the
+  address: `#projects/<id>`, `#plugins/skill/<id>`, `#settings/privacy` and so on, so Back, a reload and a link all work and an answer in progress carries on. They are
   Mzizi's own profile card, tabs, groups and rows (`@bundu/ui/app/*`), the ones every Mukoko app shows. The markup is one
   built piece, `/chat/pages/` (`app-src/pages/chat/pages/index.astro`), and `src/chat/pages.ts` fetches it, its look and
   its words (`page-strings.ts`) when a page is first opened, or once the chat is idle; the service worker keeps it for
   offline use. None of it is in the first load, and `check.mjs` gives it a budget of its own (12 KB gzipped). If it cannot
   be loaded the page says so and offers Try again. A row is added only when Shamwari can really do the thing: there are no
-  alerts, interests or places here because nothing is behind them yet.
+  alerts, interests or places here because nothing is behind them yet. `src/chat/work.ts` fills the lists by copying Mzizi's
+  own row, never by drawing one, and `e2e/sidenav.spec.ts` compares every page's title and cards with those of Settings.
+- **One search.** `#search` (`src/chat/search.ts`) looks in chats and everything said in them, projects, saved answers and
+  skills, on this device only. It replaced the side menu's field, which knew only the names of chats.
   - Profile: You (your details, what is on this device), Usage (`docs/usage-limits.md`, asked for again each time it is shown;
     the message for a used-up limit links to it), Apps (the other Mukoko apps).
   - Settings, General: theme, language, offline mode, install, version and updates, the API, sign out. Privacy: save a copy
@@ -346,7 +349,7 @@ behaviour; the geometry tests moved with it. Screenshots (light and dark; 390, 1
   chat, Search chats, then the sections (Chat, Projects, Factory, Artifacts, Plugins); the history under muted, collapsible labels
   (Pinned, Recents) and, inside Recents, Today / Yesterday / Previous 7 days / Older; one line per chat, the title cut with an
   ellipsis and the time muted at the right (the hour today, the weekday this week, else the day and month); the open chat has a
-  soft fill. Search opens a field and narrows the lists by title; Escape closes it. The account row is pinned at the bottom and opens
+  soft fill. Search opens a page of its own (since 2026-12-29). The account row is pinned at the bottom and opens
   the Settings page. There is no version line, Install
   pill or big button in the drawer itself.
 - **Page:** one centred column (46rem). The top bar is thin and shows the chat's title (it is the page's `h1`; with no messages it
@@ -425,7 +428,7 @@ and Save answer are text buttons. Refusal and error boxes stay: they are notices
 ## Skills: Agent Skills from SKILL.md, with a builder (2026-11-17)
 
 Owner's request (2026-11-17), answering the audit in #291 ("Skills as SKILL.md: FAIL, the tab exists with no loader"). The drawer's
-**Plugins** row opens again, on a **Skills** tab first (Plugins and MCP still say there is nothing behind them). It is on by default;
+**Plugins** row opens again, on a **Skills** tab first (Plugins and MCP list the official first-party servers). It is on by default;
 a build with `PUBLIC_CHAT_SKILLS=false` leaves it out and Plugins goes back to a "Coming soon" row (`chat/features.ts`, held by
 `check.mjs` and `test/app/features.test.ts`).
 

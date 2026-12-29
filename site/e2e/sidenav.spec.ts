@@ -52,7 +52,7 @@ test('each section opens its own list, aria-current follows, and the other lists
   await expect(page.locator('main > [data-panel]:not([hidden])')).toHaveCount(0);
 });
 
-test('Plugins opens on Skills; Plugins and MCP say there is nothing; the scripts load only then and nothing is sent', async ({ page }) => {
+test('Plugins opens on Skills; Plugins and MCP list the official servers; the scripts load only then and nothing is sent', async ({ page }) => {
   const scripts: string[] = [];
   page.on('request', (r) => {
     if (r.url().endsWith('.js')) scripts.push(r.url());
@@ -69,19 +69,24 @@ test('Plugins opens on Skills; Plugins and MCP say there is nothing; the scripts
   await expect(tabs).toHaveText(['Skills', 'Plugins', 'MCP']);
   await expect(tabs.first()).toHaveAttribute('aria-current', 'page');
   for (const name of ['Zimbabwe law and tax', 'Shona and Ndebele drafting', 'Shamwari API and OpenCode']) await expect(listRow(page, 'skill-list', name)).toContainText('From Shamwari');
-  // Each tab is a page with an address. Plugins and MCP say honestly there is nothing, and opening them sends nothing.
+  // Each tab is a page with an address. Plugins and MCP list the official servers, and opening them sends nothing.
   const requests: string[] = [];
   page.on('request', (r) => requests.push(r.url()));
   await tabs.nth(1).click();
   await expect(page).toHaveURL(/#plugins\/plugins$/);
   await expect(tabs.nth(1)).toHaveAttribute('aria-current', 'page');
-  await expect(page.getByText('No plugins yet.')).toBeVisible();
-  await expect(page.locator('#plugins-page [data-page]:not([hidden])')).toContainText('A plugin or an MCP server would be run by someone else');
+  // The five official servers, as shared rows: a name, what it does, whether it needs sign-in. No switch: chat does not use them yet.
+  await expect(page.locator('#plugin-list [data-slot="settings-row-label"]')).toHaveText(['Kweli', 'Mukoko News', 'Mukoko Events', 'Mzizi', 'Shamwari Docs']);
+  await expect(listRow(page, 'plugin-list', 'Mukoko Events')).toContainText('Needs Mukoko sign-in.');
+  await expect(listRow(page, 'plugin-list', 'Kweli')).toHaveAttribute('href', 'https://kweli.mukoko.com');
+  await expect(listRow(page, 'plugin-list', 'Kweli')).toHaveAttribute('rel', 'noopener noreferrer');
+  await expect(page.locator('#plugins-page [role="switch"]')).toHaveCount(0);
+  await expect(page.locator('#plugins-page [data-page]:not([hidden])')).toContainText('Shamwari chat sends nothing to them today');
   await tabs.nth(2).click();
-  await expect(page.getByText('No MCP servers are connected.')).toBeVisible();
+  await expect(listRow(page, 'mcp-list', 'Shamwari Docs')).toContainText('https://docs.shamwari.ai/mcp');
   expect(requests).toEqual([]);
   await page.goBack();
-  await expect(page.getByText('No plugins yet.')).toBeVisible();
+  await expect(listRow(page, 'plugin-list', 'Kweli')).toBeVisible();
   await page.goBack();
   await expect(page.locator('#skill-list')).toBeVisible();
   await page.goBack();
@@ -95,15 +100,15 @@ test('Projects, Tasks, Artifacts and Plugins are made of the same shared parts a
   const look = async (name: string) => {
     await page.evaluate((h) => void (location.hash = h), name);
     const panel = page.locator(`#${name}-page`);
-    await expect(panel.locator('[data-page]:not([hidden]) [data-slot="mzizi-settings-group"]:not([hidden]) [data-slot="settings-group-card"]').first()).toBeVisible();
+    await expect(panel.locator('[data-page]:not([hidden]) [data-slot="settings-group-card"]').first()).toBeAttached();
     return panel.evaluate((el) => {
       const css = (q: string) => getComputedStyle(el.querySelector(q)!);
-      const card = css('[data-page]:not([hidden]) [data-slot="mzizi-settings-group"]:not([hidden]) [data-slot="settings-group-card"]');
-      return { family: css('h1').fontFamily, corner: card.borderRadius, edge: card.borderTopColor, fill: card.backgroundColor };
+      const card = css('[data-page]:not([hidden]) [data-slot="settings-group-card"]');
+      return { family: css('h1').fontFamily, size: css('h1').fontSize, corner: card.borderRadius, edge: card.borderTopColor, fill: card.backgroundColor };
     });
   };
   const standard = await look('settings');
-  for (const name of ['projects', 'tasks', 'artifacts', 'plugins', 'profile']) expect(await look(name), name).toEqual(standard);
+  for (const name of ['search', 'projects', 'tasks', 'artifacts', 'plugins', 'profile']) expect(await look(name), name).toEqual(standard);
 });
 
 test('a project page starts a chat filed in it, and a link to a project that is gone says so', async ({ page }) => {
@@ -157,7 +162,6 @@ test('mobile drawer reveals 85% behind the page, with the same toggle, footer ac
   expect((await opener.boundingBox())!.y).toBeLessThan(100);
   expect((await opener.boundingBox())!.x + (await opener.boundingBox())!.width).toBeLessThanOrEqual(320);
   await expect(drawer.locator('#side-search svg')).toHaveAttribute('data-icon', 'search');
-  await expect(drawer.locator('#side-filter-wrap')).toBeHidden();
   await expect(drawer.locator('.side-foot #open-settings .avatar')).toBeVisible();
   await expect(drawer.locator('.side-foot #side-new')).toBeVisible();
   await expect(drawer).toHaveCSS('opacity', '1');

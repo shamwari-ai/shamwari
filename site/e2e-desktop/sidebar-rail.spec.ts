@@ -12,7 +12,7 @@ test('the panel button collapses the sidebar to an icon rail, names kept, and it
   await page.locator('#side-toggle').click();
   await expect.poll(async () => Math.round((await side.boundingBox())!.width)).toBe(80);
   // Still on screen, still named: the labels are drawn away, not removed.
-  for (const name of ['New chat', 'Search chats', 'Chat', 'Projects', 'Artifacts', 'Settings']) {
+  for (const name of ['New chat', 'Search', 'Chat', 'Projects', 'Artifacts', 'Settings']) {
     const b = page.locator('#chat-sidebar').getByRole('button', { name, exact: true });
     await expect(b, name).toBeVisible();
     const box = (await b.boundingBox())!;

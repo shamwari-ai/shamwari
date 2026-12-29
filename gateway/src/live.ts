@@ -1,5 +1,5 @@
 import type { Env, GroundChunk, Message } from './types';
-import { withTimeout } from './timeout';
+import { fromModule } from './modules';
 
 /**
  * Live facts from our own services (weather first), through the private Worker `shamwari-live` (workers/live).
@@ -42,38 +42,36 @@ export async function askLive(env: Env, messages: Message[]): Promise<LiveFacts>
   const question = asked.at(-1);
   if (!question?.trim() || question.length > LIVE_MAX_QUESTION) return none;
   const previous = asked.at(-2);
-  try {
-    const read = async () => {
-      const res = await env.LIVE!.fetch('https://shamwari-live/v1/live', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question, ...(previous && previous.length <= LIVE_MAX_QUESTION ? { previous } : {}) }),
-        signal: AbortSignal.timeout(LIVE_TIMEOUT_MS),
-      });
-      if (!res.ok) throw new Error(`http_${res.status}`);
-      return (await res.json()) as { items?: Record<string, unknown>[]; notes?: unknown[] };
-    };
-    const got = await withTimeout(read(), LIVE_TIMEOUT_MS, 'live');
-    const items = Array.isArray(got.items) ? got.items : [];
-    return {
-      chunks: items
-        .filter((i) => isText(i?.title) && isText(i.content) && isText(i.authority))
-        .slice(0, LIVE_MAX_ITEMS)
-        .map((i) => ({
-          content: (i.content as string).slice(0, LIVE_MAX_CHARS),
-          heading: null,
-          title: i.title as string,
-          authority: i.authority as string,
-          resource_type: 'live data',
-          source_url: webLink(i.url),
-          effective_from: null,
-          scope: 'platform',
-        })),
-      notes: (Array.isArray(got.notes) ? got.notes : []).filter(isText).slice(0, LIVE_MAX_ITEMS),
-    };
-  } catch (e) {
+  const read = async () => {
+    const res = await env.LIVE!.fetch('https://shamwari-live/v1/live', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question, ...(previous && previous.length <= LIVE_MAX_QUESTION ? { previous } : {}) }),
+      signal: AbortSignal.timeout(LIVE_TIMEOUT_MS),
+    });
+    if (!res.ok) throw new Error(`http_${res.status}`);
+    return (await res.json()) as { items?: Record<string, unknown>[]; notes?: unknown[] };
+  };
+  const got = await fromModule('live', read, LIVE_TIMEOUT_MS);
+  if (!got) {
     downUntil = Date.now() + LIVE_COOLDOWN_MS;
-    console.warn('live services unavailable', e instanceof Error ? e.message : 'error');
     return none;
   }
+  const items = Array.isArray(got.items) ? got.items : [];
+  return {
+    chunks: items
+      .filter((i) => isText(i?.title) && isText(i.content) && isText(i.authority))
+      .slice(0, LIVE_MAX_ITEMS)
+      .map((i) => ({
+        content: (i.content as string).slice(0, LIVE_MAX_CHARS),
+        heading: null,
+        title: i.title as string,
+        authority: i.authority as string,
+        resource_type: 'live data',
+        source_url: webLink(i.url),
+        effective_from: null,
+        scope: 'platform',
+      })),
+    notes: (Array.isArray(got.notes) ? got.notes : []).filter(isText).slice(0, LIVE_MAX_ITEMS),
+  };
 }

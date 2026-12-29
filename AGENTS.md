@@ -37,6 +37,7 @@ Each rule has tests. Read them before touching the files they cover.
 | `gateway/`                            | the edge API: scope gate, routing, Ground retrieval, sink   | TypeScript, Cloudflare Workers   |
 | `workers/live/`                       | live facts (weather) from our own services, private Worker  | TypeScript, Cloudflare Workers   |
 | `core/`                               | authoritative scope checks, Ground, auth, sink writes       | Python 3.11, FastAPI             |
+| `workers/core/`                       | Core on Cloudflare: checks each record again, saves it      | TypeScript, Cloudflare Workers   |
 | `site/`                               | shamwari.ai landing page and the chat app at `/chat/`       | Astro                            |
 | `mobile/`                             | the mobile app                                              | Expo / React Native              |
 | `factory/`                            | Shamwari Factory: OpenCode per person in a Container (#330) | TypeScript, Workers + Containers |
@@ -59,7 +60,7 @@ npm ci
 npm run typecheck          # tsc --noEmit
 npm test                   # vitest run
 
-# workers/live/
+# workers/live/, and the same in workers/core/
 npm ci && npm run typecheck && npm test
 
 # core/  (Python 3.11 in CI)
