@@ -460,7 +460,7 @@ test('Devices opens the one Security page of the Mukoko account, and this device
   const devices = page.locator('[data-page="settings/devices"]');
   await expect(devices.getByRole('link', { name: 'Where you are signed in' })).toHaveAttribute('href', 'https://identity.mukoko.com/security');
   await expect(devices).toContainText('up to five hours');
-  await devices.getByRole('link', { name: 'Sign out' }).click();
+  await devices.getByRole('link', { name: 'Sign out', exact: true }).click();
   await page.locator('#signout-confirm').click();
   await expect(page.locator('#auth')).toBeVisible();
 });
