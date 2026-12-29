@@ -1,3 +1,4 @@
+import { projectRow } from './project-icon';
 import { h, plainText, sizeLabel } from './render';
 import { allSkills, titleOf } from './skills';
 import type { Artifact, AttachmentMeta, Store, Thread } from './store';
@@ -81,7 +82,7 @@ async function draw(): Promise<void> {
   const { projects, tasks, artifacts, skills, chats, failed } = await readEach({ projects: host.store.projects(), tasks: host.store.tasks(), artifacts: host.store.artifacts(), skills: allSkills(host.store), chats: host.chats() });
   if (turn !== drawn || gen !== host.store.generation) return; // drawn again, or somebody else's, meanwhile
   const project = projects.find((p) => p.id === t.projectId);
-  fillRows('chat-in-project', [project ? rowOf('project', { label: project.name, href: `#projects/${encodeURIComponent(project.id)}` }) : h('p', { class: 'page-empty' }, `${s.notInProject}. ${s.notInProjectLine}`)], '');
+  fillRows('chat-in-project', [project ? projectRow(project) : h('p', { class: 'page-empty' }, `${s.notInProject}. ${s.notInProjectLine}`)], '');
   const picked = t.skills ?? [];
   const used = t.messages.flatMap((m) => m.skills ?? []);
   const files = t.messages.flatMap((m) => m.attachments ?? []);

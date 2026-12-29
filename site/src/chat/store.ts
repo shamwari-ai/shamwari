@@ -179,6 +179,9 @@ export interface Project {
   name: string;
   /** What it is for, in the person's words. */
   purpose?: string;
+  /** The names of its icon and colour, never a drawing or a colour value (project-icon.ts). */
+  icon?: string;
+  tone?: string;
   pinned?: boolean;
   updatedAt: number;
 }
