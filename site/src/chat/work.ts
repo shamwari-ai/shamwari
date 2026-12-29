@@ -6,7 +6,7 @@ import type { PageStrings } from './page-strings';
 import { bindTasks, drawTasks, type TasksHost } from './tasks-ui';
 
 /**
- * What a person has made, on the pages that list it: Projects, Tasks, Artifacts and Plugins. The pages themselves are markup
+ * What a person has made, on the pages that list it: Search, Projects, Tasks, Artifacts and Plugins. The pages themselves are markup
  * (app-src/pages/chat/pages), made of the same Mzizi parts as Profile and Settings. Every row here is a copy of Mzizi's own row
  * from the `work-rows` template there, so nothing on these pages has a look of its own. Loaded with pages.ts, not the first load.
  */
@@ -24,7 +24,7 @@ export interface WorkHost extends SkillsHost, Omit<TasksHost, 'store' | 'go'> {
   showArtifact(a: Artifact): void;
 }
 type Words = Strings & PageStrings;
-export const WORK = ['projects', 'tasks', 'artifacts', 'plugins'] as const;
+export const WORK = ['search', 'projects', 'tasks', 'artifacts', 'plugins'] as const;
 export type WorkSection = (typeof WORK)[number];
 export const isWork = (name: string): name is WorkSection => (WORK as readonly string[]).includes(name);
 
@@ -35,8 +35,8 @@ let drawn = 0;
 let now: { section: WorkSection; item: string } | null = null;
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const wordsIn = (field: HTMLInputElement) => field.value.trim().toLocaleLowerCase();
-const has = (query: string, ...texts: (string | undefined)[]) => !query || texts.join(' ').toLocaleLowerCase().includes(query);
+export const wordsIn = (field: HTMLInputElement) => field.value.trim().toLocaleLowerCase();
+export const has = (query: string, ...texts: (string | undefined)[]) => !query || texts.join(' ').toLocaleLowerCase().includes(query);
 
 export interface RowWords {
   label: string;
@@ -69,14 +69,14 @@ export function rowOf(kind: 'project' | 'chat' | 'artifact' | 'task' | 'skill', 
 export const fillRows = (id: string, rows: HTMLElement[], empty: string): void =>
   $(id).replaceChildren(...(rows.length ? rows : [h('p', { class: 'page-empty' }, empty)]));
 
-const chatRow = (t: Thread) => rowOf('chat', { label: t.title || '…', description: host.whenOf(t.updatedAt), href: '#chat', open: () => host.openChat(t.id) });
-const artifactRow = (a: Artifact, projects: Project[], s: Words) => {
+export const chatRow = (t: Thread, about = host.whenOf(t.updatedAt)) => rowOf('chat', { label: t.title || '…', description: about, href: '#chat', open: () => host.openChat(t.id) });
+export const artifactRow = (a: Artifact, projects: Project[], s: Words) => {
   const count = (a.versions?.length ?? 0) + 1;
   const project = projects.find((p) => p.id === a.projectId)?.name;
   const about = [host.whenOf(a.savedAt), project, count > 1 && s.versions.replace('{n}', String(count))].filter(Boolean).join(' · ');
   return rowOf('artifact', { label: a.title || '…', description: about, href: '#artifacts', open: () => host.showArtifact(a) });
 };
-const chatCount = (n: number, s: Words) => (n === 1 ? s.oneChat : s.manyChats.replace('{n}', String(n)));
+export const chatCount = (n: number, s: Words) => (n === 1 ? s.oneChat : s.manyChats.replace('{n}', String(n)));
 const titleOf = (page: string) => document.querySelector<HTMLElement>(`[data-page="${page}"] [data-slot="profile-section"] > h2`)!;
 
 async function draw(): Promise<void> {
@@ -89,6 +89,7 @@ async function draw(): Promise<void> {
     await skills?.show(item);
     return;
   }
+  if (section === 'search') return (await import('./search')).drawSearch(host, words(), () => turn === drawn);
   const gen = host.store.generation;
   const [chats, projects, artifacts, tasks] = await Promise.all([host.chats(), host.store.projects(), host.store.artifacts(), section === 'tasks' ? host.store.tasks() : []]);
   if (turn !== drawn || gen !== host.store.generation) return; // drawn again, or somebody else's, meanwhile
@@ -109,7 +110,7 @@ async function draw(): Promise<void> {
     titleOf('projects/*').textContent = project?.name ?? s.projectGone;
     $('project-chats').closest<HTMLElement>('.page-groups')!.hidden = !project;
     if (!project) return;
-    fillRows('project-chats', chats.filter((t) => t.projectId === item).map(chatRow), s.projectEmpty);
+    fillRows('project-chats', chats.filter((t) => t.projectId === item).map((t) => chatRow(t)), s.projectEmpty);
     fillRows('project-artifacts', answers.filter((a) => a.projectId === item).map(answerRow), s.projectNoArtifacts);
     const pin = $('project-pin');
     pin.setAttribute('aria-pressed', String(!!project.pinned));
@@ -130,7 +131,7 @@ export function bindWork(theHost: WorkHost, theWords: () => Words): void {
   words = theWords;
   const current = async () => (await host.store.projects()).find((p) => p.id === now?.item);
   bindTasks(host, words, refreshWork);
-  for (const id of ['projects-search', 'artifact-search']) $(id).addEventListener('input', () => void refreshWork());
+  for (const id of ['search-all', 'projects-search', 'artifact-search']) $(id).addEventListener('input', () => void refreshWork());
   $<HTMLFormElement>('project-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const field = $<HTMLInputElement>('project-name');

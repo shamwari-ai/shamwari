@@ -524,10 +524,10 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   };
 
   // ---- the drawer's sections: Chat, Projects, Artifacts, Plugins ------------------------------------------
-  type Section = 'chat' | 'projects' | 'tasks' | 'artifacts' | 'plugins' | 'profile' | 'settings';
+  type Section = 'chat' | 'search' | 'projects' | 'tasks' | 'artifacts' | 'plugins' | 'profile' | 'settings';
   /** `item` is one page inside a section: a project's or a task's id, `privacy` in Settings. */
   const showSection = (name: Section, updateHistory = true, item?: string) => {
-    if (updateHistory && (name !== 'chat' || /^#(?:projects|artifacts|plugins|tasks|profile|settings)(?:\/|$)/.test(location.hash))) {
+    if (updateHistory && (name !== 'chat' || /^#(?:search|projects|artifacts|plugins|tasks|profile|settings)(?:\/|$)/.test(location.hash))) {
       const url = new URL(location.href);
       url.hash = name === 'chat' ? '' : item ? `${name}/${item}` : name;
       if (url.href !== location.href) history.pushState(null, '', url);
@@ -717,30 +717,6 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       .map(([name, list]) => h('li', { class: 'side-date-group' }, h('h2', { class: 'side-date' }, name), h('ul', { class: 'side-list' }, ...list.map(threadButton))));
   };
 
-  // Search: a row that opens a field; typing narrows the chat lists to titles that contain the words.
-  let filterText = '';
-  const filterWrap = $('#side-filter-wrap');
-  const filterBox = $<HTMLInputElement>('#side-filter');
-  const searchRow = $('#side-search');
-  searchRow.addEventListener('click', () => {
-    const open = filterWrap.hidden;
-    filterWrap.hidden = !open;
-    searchRow.setAttribute('aria-expanded', String(open));
-    if (open) filterBox.focus();
-    else {
-      filterBox.value = '';
-      filterText = '';
-      void renderHistory();
-    }
-  });
-  filterBox.addEventListener('input', () => {
-    filterText = filterBox.value.trim().toLowerCase();
-    void renderHistory();
-  });
-  filterBox.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') searchRow.click();
-  });
-
   const saveProject = async (p: Project) => {
     p.updatedAt = Date.now();
     try {
@@ -755,8 +731,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   const renderHistory = async () => {
     const s = strings();
     const gen = store.generation;
-    const everyChat = (await listThreads()).filter((t) => t.messages.length);
-    const all = filterText ? everyChat.filter((t) => (t.title || '').toLowerCase().includes(filterText)) : everyChat;
+    const all = (await listThreads()).filter((t) => t.messages.length);
     projectsNow = await store.projects().catch(() => [] as Project[]);
     if (gen !== store.generation) return; // a switch happened while this was reading: the next render is the right one
 
@@ -764,7 +739,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     const pinnedProjects = projectsNow.filter((p) => p.pinned);
     const pinnedChats = all.filter((t) => t.pinned);
     $('#pinned-list').replaceChildren(
-      ...pinnedProjects.map((p) => projectItem(p, everyChat)),
+      ...pinnedProjects.map((p) => projectItem(p, all)),
       ...pinnedChats.map(threadButton),
     );
     $('#side-pinned').hidden = pinnedProjects.length + pinnedChats.length === 0;
@@ -778,7 +753,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     $('#history-unavailable').hidden = !unavailable;
     $('#history-unavailable').textContent = s.historyUnavailable;
     $('#chats-empty').hidden = !none || unavailable;
-    $('#chats-empty').textContent = filterText && none ? s.noMatches : s.chatsEmpty;
+    $('#chats-empty').textContent = s.chatsEmpty;
 
     refreshPages();
     syncChatTools();
@@ -1560,7 +1535,6 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     document.querySelector<HTMLButtonElement>('#new-chat button')?.click();
   });
   $('#new-chat').addEventListener('click', () => {
-    if (filterText) searchRow.click(); // a new chat starts with the whole list, not a search for the last one
     showSection('chat'); // a new chat is a chat: the drawer's next opening shows the chats again
     attach.clear();
     if (thread.messages.length) {
@@ -1854,9 +1828,11 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     // must not hold up showing and writing questions. Until it answers, the
     // sign-in panel stays down so a signed-in person never sees it flash.
     // In offline mode no request is made, not even the silent renewal: the hint of a past sign-in opens the chat.
+    setBusy('startup', true); // a release does not reload the page while the sign-in is being renewed
     startup = (offlineMode && auth.signedIn() ? Promise.resolve(true) : auth.refresh()).then(async () => {
       await bindUser().catch(() => undefined);
       startup = null;
+      setBusy('startup', false);
       // Signed in (a session, or the hint of one while offline): the chat. Otherwise the session has ended: straight to sign-in.
       if (auth.signedIn()) {
         setView('app');

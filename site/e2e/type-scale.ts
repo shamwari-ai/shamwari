@@ -29,3 +29,11 @@ export const iconsOnScreen = (page: Page) =>
     }
     return found;
   });
+
+/** Words drawn in monospace that are not code or a key to press. */
+export const monospaceOnScreen = (page: Page) =>
+  page.evaluate(() =>
+    [...document.body.querySelectorAll<HTMLElement>('*:not(code, pre, kbd, code *, pre *, script, style, svg, svg *)')]
+      .filter((el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim()) && el.checkVisibility({ visibilityProperty: true }) && /mono/i.test(getComputedStyle(el).fontFamily))
+      .map((el) => el.textContent!.trim().slice(0, 40)),
+  );

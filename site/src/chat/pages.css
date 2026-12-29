@@ -24,6 +24,8 @@
 .page-tick > label { display: flex; align-items: center; justify-content: center; flex: none; min-inline-size: var(--ctl); min-block-size: var(--ctl); margin-inline-start: var(--gap-floor); cursor: pointer; }
 .page-tick > a { flex: 1; min-inline-size: 0; }
 .page-empty { padding: var(--inset-floor); color: var(--quiet); }
+#search-status { padding-inline: var(--inset-floor); }
+#search-status:empty { display: none; }
 .page-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 /* The top of a page: its name, a line about it, and the one thing to do there. */
 .page-head {
@@ -35,7 +37,7 @@
   padding: var(--gap-floor) var(--inset-floor);
 }
 .page-head > div { flex: 1 1 12rem; min-width: 0; }
-.page-head h1 { font-family: var(--serif); font-size: var(--fs-h2); font-weight: 700; line-height: 1.25; }
+.page-head h1 { font-family: var(--serif); font-size: var(--page-title); font-weight: 700; line-height: 1.25; }
 .page-head p { margin-block-start: var(--gap-floor); color: var(--quiet); }
 /* Inside one project, task or skill, that thing's own name is the heading a person sees. */
 [data-inside] .page-head { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
