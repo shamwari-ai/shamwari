@@ -9,7 +9,7 @@ The gateway works out who is calling and passes each `/v1/mcp` request here over
   time, not the chat's. When this Worker is down, the gateway answers `/v1/mcp` with a 503 and everything else
   carries on (`gateway/src/modules.ts`).
 - **It is released alone.** Adding a server or a tool does not release the chat.
-- **It holds nothing.** No key, no storage, no public address and no `fetch` handler.
+- **It holds nothing.** No key, no storage, and no public address. Its `fetch` answers 404 to everything: it is there only because Cloudflare refuses a Worker with no handler.
 
 ## What comes in, and what the gateway keeps
 

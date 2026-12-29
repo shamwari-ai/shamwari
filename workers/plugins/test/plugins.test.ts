@@ -266,6 +266,8 @@ describe('who may call', () => {
     const { default: Plugins, ALLOWED_CALLER } = await import('../src/index');
     const make = (props: unknown) => new (Plugins as unknown as new (ctx: unknown, env: Env) => InstanceType<typeof Plugins>)({ props }, makeEnv());
     expect((await make({ caller: ALLOWED_CALLER }).list(AUTH)).status).toBe(200);
+    // Without a handler Cloudflare refuses the deploy; with one, HTTP still gives nothing, whoever calls.
+    expect((await make({ caller: ALLOWED_CALLER }).fetch()).status).toBe(404);
     expect((await make({ caller: 'some-other-worker' }).list(AUTH)).status).toBe(403);
     expect((await make(undefined).call(PERSON, { server: 'kweli', id: 1, method: 'tools/list' })).status).toBe(403);
   });
