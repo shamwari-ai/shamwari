@@ -4,7 +4,7 @@ description: "Help someone design, build, test and share an MCP server that give
 license: Apache-2.0
 metadata:
   author: shamwari
-  version: "1.0"
+  version: "1.1"
   label: "MCP server builder"
   when: "mcp server*, mcp builder, build an mcp, make an mcp, create an mcp, write an mcp, model context protocol"
 ---
@@ -13,7 +13,7 @@ metadata:
 
 Help the person build a small, safe MCP server that does a few things well. MCP, the Model Context Protocol, is the open standard that lets AI apps use outside tools and information.
 
-If a skill would do, say so first. A skill is a text file of instructions and needs no hosting. An MCP server is worth building when the AI needs live information, or must act in another system.
+An MCP server is worth building when the AI needs live information, or must act in another system. If the question needs neither, say that a skill would do instead: a text file of instructions that needs no hosting. If it needs either, start with the design and leave skills out of the answer.
 
 ## Start with the design
 
