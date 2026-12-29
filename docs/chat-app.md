@@ -513,7 +513,7 @@ a build with `PUBLIC_CHAT_SKILLS=false` leaves it out and Plugins goes back to a
   the form, a field the spec does not allow is named and left out on save). Two skills cannot share a name.
 - **Three sources.** _Personal_: written in Lite (scope `personal`). _Platform_: published by Shamwari (scope `platform`, read-only;
   `PLATFORM_SKILLS` in `chat/skills.ts` is loaded from the canonical `SKILL.md` files under `skills/`). _Plugin_: imported from a SKILL.md file
-  (another tool's, or the person's own), with the scope chosen at import, `personal` unless the person picks the other option.
+  (another tool's, or the person's own), with the scope chosen when it is saved (a skill written here too, since 2026-12-29), `personal` unless the person picks the other option.
 - **Storage.** On the device: IndexedDB `skills` (database version 4), per person like the chats. Each skill is one self-contained
   record, `{ id, source, scope, skillMd, createdAt, updatedAt }`, where `skillMd` is the whole SKILL.md text and the source of truth,
   so it can move to the person's Bundu Cell (proposed, `siafuDB/cell`, owned by another team) without being reshaped. Deleting chat
@@ -539,8 +539,8 @@ a build with `PUBLIC_CHAT_SKILLS=false` leaves it out and Plugins goes back to a
 - **Languages.** What the chat says is in `strings.ts`, `strings-sn.ts` and `strings-nd.ts`; what only a page says is in `page-strings.ts`, out of the first load (a test checks this). The builder's words are English in the Shona
   and Ndebele files (the fallback those files already use for Plugins, Skills and MCP) except Cancel, Delete and Name, which reuse words the
   files already have. A native speaker should write the rest.
-- **Published platform skills** (#435): `skills/zimbabwe-law-and-tax`, `skills/shona-ndebele-drafting` and
-  `skills/shamwari-api-and-opencode`. They appear in the Skills tab as "From Shamwari", can be picked and exported, and cannot
+- **Published platform skills** (#435): `skills/zimbabwe-law-and-tax`, `skills/shona-ndebele-drafting`,
+  `skills/shamwari-api-and-opencode`, `skills/skill-and-plugin-builder` and `skills/mcp-server-builder`. They appear in the Skills tab as "From Shamwari", can be picked and exported, and cannot
   be edited or deleted there. Tests: `site/test/app/platform-skills.test.ts`, `gateway/test/platform-skills.test.ts`.
 - **Not built yet:** sync to the profile; skill resources beyond `SKILL.md`
   (`scripts/`, `references/`, `assets/` are not read, and a skill's `allowed-tools` grants nothing: Lite runs no tools).

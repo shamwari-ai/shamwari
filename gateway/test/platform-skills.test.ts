@@ -36,9 +36,8 @@ describe('published platform skills stay inside the gateway limits', () => {
     })
     .sort((a, b) => a.folder.localeCompare(b.folder));
 
-  it('there is at least one starter skill, and at most as many as a chat may turn on', () => {
+  it('there is at least one published skill', () => {
     expect(entries.length).toBeGreaterThan(0);
-    expect(entries.length).toBeLessThanOrEqual(SKILLS_MAX);
   });
 
   it('each SKILL.md is accepted by parseSkills and does not trip the personal rules', () => {
@@ -50,7 +49,11 @@ describe('published platform skills stay inside the gateway limits', () => {
       expect([...skill.instructions].length).toBeLessThanOrEqual(SKILL_BODY_MAX);
       return skill;
     });
-    expect(parseSkills(skills)).toEqual(skills);
+    // A question carries at most SKILLS_MAX of them (site/src/chat/app.ts cuts the list), so each is checked in such a group.
+    for (let i = 0; i < skills.length; i += SKILLS_MAX) {
+      const group = skills.slice(i, i + SKILLS_MAX);
+      expect(parseSkills(group)).toEqual(group);
+    }
     expect(skillsNeedOwnInformation(skills)).toBe(false);
     for (const skill of skills) expect(skillsNeedOwnInformation([skill]), skill.name).toBe(false);
   });

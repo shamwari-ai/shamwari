@@ -17,6 +17,8 @@ import type { ChatRequest } from './types';
 import zimbabweLawAndTax from '../../../skills/zimbabwe-law-and-tax/SKILL.md?raw';
 import shonaNdebeleDrafting from '../../../skills/shona-ndebele-drafting/SKILL.md?raw';
 import shamwariApiAndOpencode from '../../../skills/shamwari-api-and-opencode/SKILL.md?raw';
+import skillAndPluginBuilder from '../../../skills/skill-and-plugin-builder/SKILL.md?raw';
+import mcpServerBuilder from '../../../skills/mcp-server-builder/SKILL.md?raw';
 
 /**
  * Skills Shamwari publishes: the same self-contained record as the person's own, read-only, never stored per person.
@@ -38,6 +40,8 @@ export const PLATFORM_SKILLS: readonly SkillRecord[] = [
   published('platform:zimbabwe-law-and-tax', zimbabweLawAndTax),
   published('platform:shona-ndebele-drafting', shonaNdebeleDrafting),
   published('platform:shamwari-api-and-opencode', shamwariApiAndOpencode),
+  published('platform:skill-and-plugin-builder', skillAndPluginBuilder),
+  published('platform:mcp-server-builder', mcpServerBuilder),
 ];
 
 /** A skill as people read it: Shamwari's have a title, a person's own keep the name they gave it. */

@@ -227,7 +227,7 @@ export interface SkillRecord {
   /** Written in Lite by the person, published by Shamwari, or imported from a SKILL.md file. */
   source: 'personal' | 'platform' | 'plugin';
   /**
-   * Personal skills are `personal`; platform skills `platform`; an imported one is chosen at import (default `personal`).
+   * Platform skills are `platform`; one the person writes or imports is what they chose when saving it (default `personal`).
    * A personal-scope skill never leaves the device, and a question asked with one on is personal scope (Rule 1).
    */
   scope: 'personal' | 'platform';
