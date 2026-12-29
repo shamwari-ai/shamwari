@@ -19,7 +19,7 @@ import SettingsRow from '@bundu/ui/app/SettingsRow.astro';
 import StateMessage from '@bundu/ui/app/StateMessage.astro';
 import TaskColumn from '@bundu/ui/app/TaskColumn.astro';
 import TaskItem from '@bundu/ui/app/TaskItem.astro';
-import { TASK_STATES, type TaskState } from '@bundu/ui/app/task-state';
+import { TASK_STATES } from '@bundu/ui/app/task-state';
 import Icon from '@bundu/ui/Icon.astro';
 import Translated from '../../../components/Translated.astro';
 import { authModeOf } from '../../../../src/chat/auth-mode';
@@ -63,6 +63,12 @@ const taskTabs = [
 const inside = (words: string, href: string, description?: string) => ({ title: '…', description, backHref: href, backLabel: `t:${words}` });
 /** The rows src/chat/rows.ts copies: one for each kind of thing. */
 const rowIcons = { project: 'folder', chat: 'message', artifact: 'files', skill: 'graduation-cap', file: 'paperclip', source: 'book-open' } as const;
+/** Where a person can move a task. The one it is in keeps its tick. */
+const moves = [
+  { value: 'todo', icon: TASK_STATES.todo.icon },
+  { value: 'doing', icon: TASK_STATES.running.icon },
+  { value: 'done', icon: TASK_STATES.done.icon },
+].map((m) => ({ ...m, label: '-', current: true }));
 /** The panel beside the chat. A browser gets a tab when there is one (#494). */
 const panelTabs = [
   { label: 't:tabContext', href: '#panel/context' },
@@ -171,15 +177,7 @@ const themes = [
       <div data-page="tasks/board/*">
         <ProfileTabs label="t:tasks" tabs={taskTabs} current="#tasks/board/all">
           <div class="page-stack"><label for="board-project">t:project</label><select id="board-project"></select></div>
-          <div id="task-board" data-slot="task-columns">
-            <div id="board-todo"><TaskColumn id="board-todo-name" title="t:taskOpen" count={0} /></div>
-            <div id="board-doing"><TaskColumn id="board-doing-name" title="t:taskDoing" count={0} /></div>
-            <div id="board-needs_you"><TaskColumn id="board-needs_you-name" title="t:tasksNeedYou" count={0} /></div>
-            <div id="board-done">
-              <TaskColumn id="board-done-name" title="t:taskCompleted" count={0} />
-              <a id="board-more" class="page-more" href="#tasks/done">t:boardMore</a>
-            </div>
-          </div>
+          <div id="task-board" data-slot="task-columns" />
         </ProfileTabs>
       </div>
       <div data-page="tasks/done">
@@ -590,13 +588,11 @@ const themes = [
       a card on the board, a list with nothing in it, and a part that could not be opened. */}
   <template id="work-rows">
     {Object.entries(rowIcons).map(([kind, icon]) => <div data-row={kind}><SettingsRow label="-" description="-" note="-" icon={icon} href="#" /></div>)}
-    <div data-row="task"><TaskItem title="-" state="todo" stateLabel={null} project="-" when="-" tick="-" href="#" /></div>
-    {(Object.keys(TASK_STATES) as TaskState[]).map((state) => <div data-row={state}><TaskItem title="-" state={state} stateLabel="-" project="-" when="-" href="#" /></div>)}
-    <div data-row="move">
-      <div data-slot="task-control">
-        <ActionMenu id="move" label="-" items={[{ label: 't:taskOpen', value: 'todo' }, { label: 't:taskDoing', value: 'doing' }, { label: 't:taskCompleted', value: 'done' }]} />
-      </div>
-    </div>
+    {/* Tasks and the board (src/chat/task-item.ts, board-ui.ts). */}
+    <div data-row="task"><TaskItem title="-" state="todo" stateLabel="-" project="-" when="-" tick="-" href="#" /></div>
+    {Object.entries(TASK_STATES).map(([state, { icon }]) => <div data-row={`mark-${state}`}><span data-slot="task-mark"><Icon name={icon} /></span></div>)}
+    <div data-row="task-column"><TaskColumn title="-" id="-" count={0} /></div>
+    <div data-row="task-menu"><ActionMenu id="-" label="-" items={moves} /></div>
     <div data-row="empty"><EmptyState title="-" icon="folder" level={3} /></div>
     <div data-row="part-failed"><StateMessage kind="error" title="" message="t:partFailed"><button type="button" class="btn">t:retry</button></StateMessage></div>
   </template>

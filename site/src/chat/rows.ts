@@ -1,6 +1,7 @@
 import { h } from './render';
 import type { PageStrings } from './page-strings';
 import type { Strings } from './strings';
+import { partOf } from './task-item';
 
 /**
  * What every list of things a person has made is built from: Mzizi's own row, copied from the `work-rows` template
@@ -21,13 +22,10 @@ export interface RowWords {
   /** What a tap does, when the thing has no address of its own (a chat, a saved answer). */
   open?: () => void;
 }
-/** One of Mzizi's parts, copied from the template. */
-export const copyOf = <T extends HTMLElement>(name: string): T =>
-  document.importNode($<HTMLTemplateElement>('work-rows').content.querySelector(`[data-row="${name}"] > *`)!, true) as T;
 type RowKind = 'project' | 'chat' | 'artifact' | 'skill' | 'file' | 'source';
 /** One row: Mzizi's, copied. */
 export function rowOf(kind: RowKind, w: RowWords): HTMLAnchorElement {
-  const row = copyOf<HTMLAnchorElement>(kind);
+  const row = partOf(kind) as HTMLAnchorElement;
   row.setAttribute('href', w.href);
   for (const part of ['label', 'description', 'note'] as const) {
     const el = row.querySelector(`[data-slot="settings-row-${part}"]`)!;
@@ -46,10 +44,10 @@ export function rowOf(kind: RowKind, w: RowWords): HTMLAnchorElement {
 /** Fill a card with rows, or with the line that says why it is empty. A page whose only list is empty says so with a picture: `icon`. */
 export const fillRows = (id: string, rows: HTMLElement[], empty: string, icon?: IconName): void =>
   $(id).replaceChildren(...(rows.length ? rows : [icon ? nothingYet(empty, icon) : h('p', { class: 'page-empty' }, empty)]));
-type IconName = RowKind | 'done';
+type IconName = RowKind | 'mark-done';
 function nothingYet(text: string, icon: IconName): HTMLElement {
-  const el = copyOf('empty');
-  el.querySelector('svg')!.replaceWith(copyOf(icon).querySelector('svg')!);
+  const el = partOf('empty');
+  el.querySelector('svg')!.replaceWith(partOf(icon).querySelector('svg')!);
   el.querySelector('[data-slot="empty-state-title"]')!.textContent = text;
   return el;
 }
@@ -65,7 +63,7 @@ export async function readEach<T extends Record<string, Promise<unknown[]>>>(rea
 }
 
 const failure = (again: () => Promise<void>): HTMLElement => {
-  const box = copyOf('part-failed');
+  const box = partOf('part-failed');
   box.classList.add('part-failed');
   const button = box.querySelector('button')!;
   button.addEventListener('click', async () => {

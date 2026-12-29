@@ -1,9 +1,9 @@
 import type { Store, Thread, Project } from './store';
 import { createTask, editTask, findTasks, groupOf, movesFor, moveTask, tasksForProject, type Task, type TaskGroup, type TaskStatus } from './task';
 import { bindBoard, drawBoard, leaveBoard } from './board-ui';
-import type { TaskState } from '@bundu/ui/app/task-state';
 import { h } from './render';
-import { copyOf, fillRows, type Words } from './rows';
+import { fillRows, type Words } from './rows';
+import { taskItem } from './task-item';
 
 /**
  * The Tasks pages: what a person has to do, what is done, one task, and the form that writes one. Drawn from the rows and cards
@@ -55,48 +55,28 @@ async function keep(task: Task): Promise<Task> {
   return task;
 }
 
-/** Mzizi's name for where a task stands. */
-const stateOf: Record<TaskStatus, TaskState> = { open: 'todo', doing: 'running', draft: 'todo', queued: 'queued', running: 'running', needs_input: 'needs-input', ready_for_review: 'review', completed: 'done', failed: 'failed', stopped: 'stopped' };
-/** Mzizi's task, copied and filled. `tick`: with a box in place of its picture. What is not given is not drawn. */
-export function taskItem(task: Task, tick: boolean, about: { state?: string | false; project?: string | false; when?: string }): HTMLElement {
-  const state = stateOf[task.status];
-  const el = copyOf(tick ? 'task' : state);
-  el.dataset.state = state;
-  el.dataset.task = task.id;
-  el.querySelector('a')!.setAttribute('href', `#tasks/${encodeURIComponent(task.id)}`);
-  el.querySelector('[data-slot="task-title"]')!.textContent = task.title;
-  for (const part of ['state', 'project', 'when'] as const) {
-    const line = el.querySelector(`[data-slot="task-${part}"]`);
-    if (about[part]) line!.textContent = `${about[part]} `;
-    else line?.remove();
-  }
-  if (!Object.values(about).some(Boolean)) el.querySelector('[data-slot="task-about"]')!.remove();
-  return el;
-}
-
 /** One task: a box to tick where a person may finish it, and the way to its page. */
 export function taskRow(task: Task, projects: Project[], opts: { project?: boolean } = { project: true }): HTMLElement {
   const s = words();
   const mine = movesFor(task).length > 0;
-  const row = taskItem(task, mine, {
+  const row = taskItem(task, 'row', {
+    title: task.title,
     // `open`, `doing` and `completed` are the names of the lists they stand in.
     state: !mine && statusWord(task.status, s),
-    project: opts.project && projects.find((p) => p.id === task.projectId)?.name,
+    project: opts.project ? projects.find((p) => p.id === task.projectId)?.name : undefined,
     when: host.whenOf(task.completedAt ?? task.updatedAt),
+    tick: mine && s.taskTick.replace('{title}', task.title),
   });
-  if (!mine) return row;
-  const box = row.querySelector('input')!;
-  box.checked = groupOf(task) === 'done';
-  box.setAttribute('aria-label', s.taskTick.replace('{title}', task.title));
-  box.addEventListener('change', async () => {
-    const near = ((row.nextElementSibling ?? row.previousElementSibling) as HTMLElement | null)?.dataset.task;
+  const box = row.querySelector('input');
+  box?.addEventListener('change', async () => {
+    const near = (row.nextElementSibling ?? row.previousElementSibling)?.querySelector('a')?.getAttribute('href');
     const page = row.closest('[data-panel], #side-panel');
     box.disabled = true;
     const saved = await change(task.id, (t) => moveTask(t, box.checked ? 'done' : 'todo', Date.now()));
     if (saved && host.store.durable) host.say(box.checked ? s.taskNowDone : s.taskNowOpen);
     await redraw();
     // The row has gone to the other list: carry on from the one beside it, not from the top of the page.
-    const next = near && page?.querySelector<HTMLElement>(`[data-page]:not([hidden]) [data-task="${CSS.escape(near)}"] input`);
+    const next = near && page?.querySelector<HTMLElement>(`[data-page]:not([hidden]) [data-task]:has(a[href="${near}"]) input`);
     (next || page?.querySelector<HTMLElement>('h1, #panel-title'))?.focus({ preventScroll: true });
   });
   return row;
@@ -118,10 +98,10 @@ function drawLists({ tasks, projects }: TaskData): void {
   const groups = (['needs_you', 'doing', 'todo', 'done'] as const).map((g) => [g, g === 'done' && !query ? [] : of(g)] as const);
   const none = groups.every(([, list]) => !list.length);
   for (const [g, list] of groups) {
-    fillRows(`task-${g}`, list.map((t) => taskRow(t, projects)), query ? s.noMatch : all.length ? s.tasksAllDone : s.tasksEmpty, all.length ? undefined : 'done');
+    fillRows(`task-${g}`, list.map((t) => taskRow(t, projects)), query ? s.noMatch : all.length ? s.tasksAllDone : s.tasksEmpty, all.length ? undefined : 'mark-done');
     groupOn(`task-${g}`, list.length > 0 || (none && g === 'todo'));
   }
-  fillRows('task-finished', all.filter((t) => groupOf(t) === 'done').map((t) => taskRow(t, projects)), s.tasksNoneDone, 'done');
+  fillRows('task-finished', all.filter((t) => groupOf(t) === 'done').map((t) => taskRow(t, projects)), s.tasksNoneDone, 'mark-done');
 }
 
 function drawForm(item: string, { tasks, chats, projects }: TaskData): void {

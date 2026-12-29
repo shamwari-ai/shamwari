@@ -123,8 +123,9 @@ Where the chat departs from the library, and why:
   offline use. None of it is in the first load, and `check.mjs` gives it a budget of its own (14 KB gzipped). If it cannot
   be loaded the page says so and offers Try again. A row is added only when Shamwari can really do the thing: there are no
   alerts, interests or places here because nothing is behind them yet. Each list is filled by copying Mzizi's own
-  row or task (`src/chat/rows.ts`), never by drawing one. The page headings, search boxes, empty and error states, the board's
-  columns and cards and the menu on a card are Mzizi's too (`mzizi-page.css`, `mzizi-workspace.css`), and `e2e/sidenav.spec.ts` compares every page's title and cards with those of Settings.
+  row (`src/chat/rows.ts`; a task, a board column and the menu that moves a card are `TaskItem`, `TaskColumn` and `ActionMenu`, copied by
+  `src/chat/task-item.ts`), never by drawing one. The page headings, search boxes, empty and error states are Mzizi's too
+  (`mzizi-page.css`, `mzizi-workspace.css`), and `e2e/sidenav.spec.ts` compares every page's title and cards with those of Settings.
 - **An update is seen, and applied, from any page.** The card "A new Shamwari is ready" stands outside the chat's dock, because
   every other page hides the dock. "Check for updates" in Settings is a request, so the new version then applies by itself; a
   draft holds it back and is named as the reason, and a download that fails says so (`main.ts`, `update-reload.ts`).
@@ -408,7 +409,7 @@ notes and finished tasks. `src/chat/task.ts` holds what may follow what, `src/ch
 - **On this device**, in the same per-account store as the chats. Nothing is sent. Delete everything removes tasks too; deleting a
   project keeps its tasks.
 - **The board** (`src/chat/board-ui.ts`). `#tasks/board/all` shows the same tasks side by side by where they stand, and
-  `#tasks/board/<project id>` those of one project. A menu on each card moves it, so it works by touch, keyboard and screen reader;
+  `#tasks/board/<project id>` those of one project. A menu on each card moves it and its box finishes it, so it works by touch, keyboard and screen reader;
   dragging is an extra for a mouse. The board keeps no order or state of its own. "Needs you" shows only when something is in it,
   because none of a person's own tasks ever is. Done shows the latest ten and links to the rest.
 - **A project's icon and colour** (`src/chat/project-icon.ts`). The form offers the 40 subjects and five colours every Mukoko app

@@ -43,6 +43,8 @@
   --raised: #d6d5d1;
   --popover: var(--card);
   --surface-muted: #faf9f5;
+  --status-success-text: #004d40;
+  --status-warning-text: #5d4037;
   --font-family-serif: "Noto Serif", ui-serif, Georgia, serif;
   --radius-unit: 7px;
   --mineral-cobalt-light: #0047ab;
@@ -99,6 +101,8 @@
     --overlay: #23221f;
     --raised: #2e2c29;
     --surface-muted: #050504;
+    --status-success-text: #64ffda;
+    --status-warning-text: #ffd740;
   }
 }
 :root[data-theme='dark'] {
@@ -129,6 +133,8 @@
   --overlay: #23221f;
   --raised: #2e2c29;
   --surface-muted: #050504;
+  --status-success-text: #64ffda;
+  --status-warning-text: #ffd740;
 }
 :root[data-theme='light'] {
   color-scheme: light;

@@ -1,7 +1,7 @@
 import look from '@bundu/ui/styles/pattern/mzizi-profile.css?inline';
+import workLook from '@bundu/ui/styles/pattern/mzizi-workspace.css?inline';
 import { cleanName, profileInitials } from '@bundu/ui/app/identity';
 import pageLook from '@bundu/ui/styles/pattern/mzizi-page.css?inline';
-import workspaceLook from '@bundu/ui/styles/pattern/mzizi-workspace.css?inline';
 import ownLook from './pages.css?inline';
 import { appState, onAppState } from './app-state';
 import { chatText, saveText } from './chat-text';
@@ -83,7 +83,7 @@ async function fill(): Promise<void> {
   const parts = box.querySelectorAll<HTMLElement>('[data-into]');
   if (!parts.length) throw new Error('chat: the pages did not load');
 
-  for (const css of [look, pageLook, workspaceLook, ownLook]) {
+  for (const css of [look, pageLook, workLook, ownLook]) {
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(css);
     document.adoptedStyleSheets.push(sheet);

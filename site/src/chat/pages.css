@@ -36,9 +36,9 @@
 .page-pick > input:focus-visible { outline: var(--focus-ring); }
 .page-pick > :not(input) { position: relative; pointer-events: none; }
 #project-preview { align-self: stretch; border: var(--hairline); border-radius: var(--box); }
-/* On the board: the column a card is dragged over, and a card a mouse can take hold of. */
-[data-slot='task-columns'] [data-over] { border-radius: var(--box); outline: var(--focus-ring); }
-[data-slot='mzizi-task-item'][draggable='true'] { cursor: grab; }
+/* On the board: the column a card is dragged over, and a card that a mouse can drag. */
+[data-group][data-over] { border-radius: var(--box); outline: var(--focus-ring); }
+[data-task][draggable='true'] { cursor: grab; }
 .page-more { display: block; padding: var(--inset-floor); }
 .page-empty { padding: var(--inset-floor); color: var(--quiet); }
 /* What Mzizi draws with an edge of its own stands inside a card here, which has one. */
@@ -62,18 +62,16 @@
 .page-groups { display: flex; flex-direction: column; gap: var(--fs-h4); margin-block-start: var(--gap-floor); }
 .page-groups > .btn { align-self: flex-start; }
 .page-actions { display: flex; flex-wrap: wrap; gap: var(--space-control-gap); }
-/* Mzizi's search box has the edge; the field in it takes none of the look the app gives a field of its own. */
-input[data-slot='search-field-input']:not([type='checkbox']) { padding: 0; border: 0; border-radius: 0; background: none; outline: none; }
 .page-stack > :is(input, select, textarea) { inline-size: 100%; }
 [data-panel] h1:focus { outline: none; }
 /* Mzizi's profile parts draw icons at 17 and 21px; here they take the app's one icon scale (chat.css). The photo's stand-in fills
    its circle, so it is left alone. */
 :is(main > [data-panel], #side-panel) svg[data-slot='icon']:not([data-slot='profile-photo'] > svg) { inline-size: var(--icon); block-size: var(--icon); }
 
-/* A board needs the whole width. */
+/* A board takes the whole width of a wide screen. */
 @media (min-width: 64rem) {
-  main#main > [data-panel]:not([hidden]):has([data-page]:not([hidden]) [data-slot='task-columns']) { max-inline-size: none; }
-  [data-slot='mzizi-profile-page-layout']:has([data-page]:not([hidden]) [data-slot='task-columns']) :is([data-slot='profile-section'], [data-slot='profile-tab-list'], [data-slot='page-header']) { max-inline-size: none; }
+  main#main > [data-panel]:not([hidden]):has([data-page]:not([hidden]) #task-board) { max-inline-size: none; }
+  [data-slot='mzizi-profile-page-layout']:has([data-page]:not([hidden]) #task-board) :is([data-slot='profile-section'], [data-slot='profile-tab-list'], [data-slot='page-header']) { max-inline-size: none; }
 }
 
 /* The panel beside the chat is Mzizi's side panel, held in a dialog: on a phone the page behind a sheet must not be reachable, on

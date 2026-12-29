@@ -53,7 +53,9 @@ test('search looks in titles, notes and finished tasks', async ({ page }) => {
   await expect(page.locator('#task-status')).toHaveText('Done');
   await openTasks(page);
   await expect(row(page, 'Fix the pump')).toHaveCount(0);
-  await page.locator('#tasks-search').fill('masvingo');
+  const field = page.getByRole('searchbox', { name: 'Search tasks' });
+  await expect(field, 'one outline: the shared box draws it, not the field inside').toHaveCSS('border-top-width', '0px');
+  await field.fill('masvingo');
   await expect(row(page, 'Fix the pump')).toBeVisible();
   await expect(row(page, 'Buy seed')).toHaveCount(0);
   await page.locator('#tasks-search').fill('zzz');
