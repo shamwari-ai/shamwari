@@ -104,6 +104,17 @@ describe('what a person is told', () => {
     });
   });
 
+  it.each(['__proto__', 'constructor'])('a folder called %s is only a name', async (root) => {
+    answer({ [`${root}/plugin.json`]: '{"name":"x"}', [`${root}/commands/go.md`]: 'x' });
+    try {
+      expect((await pluginOf({ repository: 'o/r' })).also.commands).toBe(1);
+      expect(({} as Record<string, unknown>).commands).toBeUndefined();
+      expect((Object as unknown as Record<string, unknown>).commands).toBeUndefined();
+    } finally {
+      for (const o of [Object.prototype, Object]) delete (o as unknown as Record<string, unknown>).commands;
+    }
+  });
+
   it('leaves out a skill that is too long or hides characters, and says which', async () => {
     answer({
       'skills/hidden/SKILL.md': skill('hidden', 'Nice.\u{E0041}\u202E'),

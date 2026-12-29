@@ -38,7 +38,7 @@ const octal = (b: Uint8Array, at: number, length: number): number => {
 
 /** `<length> <key>=<value>\n`, over and over. */
 function pax(b: Uint8Array): Record<string, string> {
-  const out: Record<string, string> = {};
+  const out: Record<string, string> = Object.create(null);
   let at = 0;
   while (at < b.length) {
     const space = b.indexOf(32, at);

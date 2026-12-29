@@ -50,7 +50,8 @@ export async function fetchReading(repository: string): Promise<Reading> {
     // A private repository answers as a missing one does. A moved one is not followed: the new name is for the person to give.
     if (res.status === 404 || (res.status >= 300 && res.status < 400)) throw new Unread('not_found');
     if (!res.ok || !res.body) throw new Unread('unavailable');
-    const out: Reading = { commit: '', files: {}, leftOut: {}, others: {} };
+    // Keyed by a stranger's paths: with no prototype, a folder called `__proto__` or `constructor` is only a name.
+    const out: Reading = { commit: '', files: Object.create(null), leftOut: Object.create(null), others: Object.create(null) };
     let kept = 0;
     let paths = 0;
     const leave = (path: string, why: LeftOut) => {
