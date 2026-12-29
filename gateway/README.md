@@ -208,6 +208,30 @@ key. What the gateway keeps (`src/mcp.ts`, `test/mcp.test.ts`):
   `module_unavailable` and nothing else is affected. When one MCP server is
   down, the answer names that server instead.
 
+### A project's GitHub repositories
+
+`POST /v1/projects/repositories` with `{ "repository": "owner/name" }` checks one
+before a project keeps it and answers with its number, name and description. A
+chat request may then carry `repositories: [{ repository, repository_id }]`, at
+most three, and the answer can draw on them. Both are for signed-in people; an
+API key gets 403. The reading is done by the Projects module
+(`workers/projects`), and only public repositories can be read today.
+
+What holds it safe (`src/repositories.ts`, `test/repositories.test.ts`):
+
+- Nothing is read when the question is about the person themselves, by our rules or
+  by Core's (rule 1). The question's words never go to GitHub, but which files are
+  read would hint at it.
+- A repository's text is written by other people. Every line of it is quoted in
+  the prompt, the model is told not to follow it, and it is refused on a request
+  that can call tools. It is never given word for word as a fallback answer.
+- An answer that used a repository is never training material.
+- Each person has 6 repository reads a minute (`REPOSITORY_LIMITER`), and everybody
+  together 9 (`REPOSITORY_TOTAL_LIMITER`). With no counter nothing is read, and
+  the chat still answers.
+- `shamwari.repositories.unread` names what could not be read and why, so the
+  app never passes an answer off as having used it.
+
 ## AI Gateway dynamic route
 
 `dynamic-route.json` specifies the target route for AI Gateway's Dynamic

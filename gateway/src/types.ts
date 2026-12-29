@@ -102,7 +102,24 @@ export interface Env {
    * The plugins module (src/mcp.ts, workers/plugins): a service binding with typed calls. Optional: without it,
    * `/v1/mcp` answers 503 and everything else carries on.
    */
+<<<<<<< ours
   PLUGINS?: unknown;
+=======
+  KWELI_MCP?: Fetcher;
+  NEWS_MCP?: Fetcher;
+  EVENTS_MCP?: Fetcher;
+  MZIZI_MCP?: Fetcher;
+  /**
+   * Counts each caller's MCP calls (wrangler.jsonc `ratelimits`). Optional: local dev and tests fall back to a KV
+   * count, which is not accurate under a burst.
+   */
+  MCP_LIMITER?: RateLimit;
+  /** Each person's reads of GitHub repositories (repositories.ts). Without it nothing is read. */
+  REPOSITORY_LIMITER?: RateLimit;
+  REPOSITORY_TOTAL_LIMITER?: RateLimit;
+  /** Service binding to `shamwari-projects` (workers/projects). Optional: chat works without it. */
+  PROJECTS?: Fetcher;
+>>>>>>> theirs
 }
 
 export type Tier = 'economy' | 'standard' | 'premium';
