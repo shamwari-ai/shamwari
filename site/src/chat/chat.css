@@ -1268,6 +1268,8 @@ summary > .cite-title {
 
 /* ---- the prompt box ------------------------------------------------------------------------------------------ */
 
+/* The update card's own place, above the prompt box on the chat and above the bottom bar on every other page. */
+.app-note { flex: none; padding-inline: var(--page-inset); }
 .dock {
   position: relative;
   flex: none;
@@ -1825,7 +1827,7 @@ summary > .cite-title {
    stand in normal flow so they never cover the message composer or the thread. */
 [data-slot='app-shell']:has([data-slot='mzizi-bottom-nav']) [data-slot='app-main'] { padding-bottom: 0; }
 /* The two cards the app shows about itself, a new version and "keep it on your phone": the mark, a serif title, one plain
-   line, two buttons. Both sit in the dock, above the question box, and never over what is being read. */
+   line, two buttons. Both stand in the flow, above the question box, and never over what is being read. */
 #update-note,
 #install-note {
   position: relative;

@@ -172,12 +172,12 @@ const showSkills = skillsEnabled(import.meta.env.PUBLIC_CHAT_SKILLS);
         <template id="glyphs">{(['copy', 'share-up', 'bookmark', 'check', 'list-ordered', 'search', 'shield', 'sparkles', 'book', 'sparkle', 'chevron-right', 'alert-circle', 'clock', 'smartphone', 'loader', 'eye'] as const).map((n) => <Icon name={n} class="gl" />)}</template>
       </div>
 
+      {/* "A new version is available" (main.ts, update-reload.ts): kept until the person answers. It stands outside the dock, which
+          Settings and the other pages hide: an update that is ready has to be seen from wherever they are. */}
+      <div class="app-note"><UpdatePrompt /></div>
+
       {/* The prompt box, docked at the bottom. */}
       <div class="dock">
-        {/* "A new version is available": Mzizi's toast (a card at the bottom, centred on a phone, at the right from 40rem),
-            kept until the person answers. While the page is in view the update waits for them; in the background it
-            applies by itself (main.ts, update-reload.ts). */}
-        <UpdatePrompt />
         {/* "Keep Shamwari close": offered from the second visit, once, until it is answered (install-card.ts). It wears the
             update card's look. An iPhone has no install button for a page to press, so there it gives the three taps. */}
         <div id="install-note" data-slot="mzizi-update-prompt" data-look="shell" data-state="closed" role="group" aria-labelledby="install-note-title">

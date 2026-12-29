@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { isBusy, resetBusy, setBusy, whenIdle } from '../../src/chat/busy';
-import { RELOAD_GUARD_MS, RELOAD_KEY, UPDATE_CHECK_EVERY_MS, checkForUpdate, reloadOnTakeover, startUpdateChecks } from '../../src/chat/update-reload';
+import { RELOAD_GUARD_MS, RELOAD_KEY, UPDATE_CHECK_EVERY_MS, checkForUpdate, reloadOnTakeover, settled, startUpdateChecks } from '../../src/chat/update-reload';
 
 const store = (initial: Record<string, string> = {}) => {
   const m = new Map(Object.entries(initial));
@@ -231,5 +231,26 @@ describe('in view, the update waits for the person; in the background it applies
     const handler = reloadOnTakeover(true, { reload, now: () => 1_000_000, storage: store(), whenIdle, setTimeout: () => undefined, visible: () => false, onHidden: () => undefined });
     handler();
     expect(reload).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('how an installation ended', () => {
+  const worker = (state: string) => Object.assign(new EventTarget(), { state });
+
+  it('says so when the browser threw the new worker away, and when it took over', async () => {
+    for (const [end, said] of [['redundant', 'failed'], ['activated', 'active']] as const) {
+      const w = worker('installing');
+      const done = settled(w as never);
+      w.state = 'installed';
+      w.dispatchEvent(new Event('statechange'));
+      w.state = end;
+      w.dispatchEvent(new Event('statechange'));
+      expect(await done).toBe(said);
+    }
+  });
+
+  it('answers at once for one that already ended, or is no longer listed because it is in charge', async () => {
+    expect(await settled(worker('redundant') as never)).toBe('failed');
+    expect(await settled(null)).toBe('active');
   });
 });
