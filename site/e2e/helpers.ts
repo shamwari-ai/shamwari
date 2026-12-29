@@ -88,6 +88,9 @@ export async function openSection(page: Page, name: 'Chat' | 'Projects' | 'Artif
   }
 }
 
+/** The person has touched the app: from here a new release asks, where an app that is only just opening moves to it by itself. */
+export const begin = (page: Page) => page.keyboard.press('Shift');
+
 /** Open the drawer that lists the chats kept on this device. */
 export async function openChats(page: Page) {
   const open = await page.locator('#chat-sidebar').evaluate((el) => el.matches(':popover-open'));

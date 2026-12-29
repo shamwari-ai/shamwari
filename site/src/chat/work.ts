@@ -7,7 +7,7 @@ import { bindProjects, drawProjects, type ProjectsHost } from './projects-ui';
 import { bindTasks, drawTasks, type TasksHost } from './tasks-ui';
 
 /**
- * What a person has made, on the pages that list it: Projects, Tasks, Artifacts and Plugins. The pages themselves are markup
+ * What a person has made, on the pages that list it: Search, Projects, Tasks, Artifacts and Plugins. The pages themselves are markup
  * (app-src/pages/chat/pages), made of the same Mzizi parts as Profile and Settings. Every row here is a copy of Mzizi's own row
  * from the `work-rows` template there, so nothing on these pages has a look of its own. Loaded with pages.ts, not the first load.
  */
@@ -21,7 +21,7 @@ export interface WorkHost extends SkillsHost, Omit<TasksHost & ProjectsHost, 'st
   showArtifact(a: Artifact): void;
 }
 type Words = Strings & PageStrings;
-export const WORK = ['projects', 'tasks', 'artifacts', 'plugins'] as const;
+export const WORK = ['search', 'projects', 'tasks', 'artifacts', 'plugins'] as const;
 export type WorkSection = (typeof WORK)[number];
 export const isWork = (name: string): name is WorkSection => (WORK as readonly string[]).includes(name);
 
@@ -32,8 +32,8 @@ let drawn = 0;
 let now: { section: WorkSection; item: string } | null = null;
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const wordsIn = (field: HTMLInputElement) => field.value.trim().toLocaleLowerCase();
-const has = (query: string, ...texts: (string | undefined)[]) => !query || texts.join(' ').toLocaleLowerCase().includes(query);
+export const wordsIn = (field: HTMLInputElement) => field.value.trim().toLocaleLowerCase();
+export const has = (query: string, ...texts: (string | undefined)[]) => !query || texts.join(' ').toLocaleLowerCase().includes(query);
 
 export interface RowWords {
   label: string;
@@ -66,13 +66,14 @@ export function rowOf(kind: 'project' | 'chat' | 'artifact' | 'task' | 'skill', 
 export const fillRows = (id: string, rows: HTMLElement[], empty: string): void =>
   $(id).replaceChildren(...(rows.length ? rows : [h('p', { class: 'page-empty' }, empty)]));
 
-const chatRow = (t: Thread) => rowOf('chat', { label: t.title || '…', description: host.whenOf(t.updatedAt), href: '#chat', open: () => host.openChat(t.id) });
-const artifactRow = (a: Artifact, projects: Project[], s: Words) => {
+export const chatRow = (t: Thread, about = host.whenOf(t.updatedAt)) => rowOf('chat', { label: t.title || '…', description: about, href: '#chat', open: () => host.openChat(t.id) });
+export const artifactRow = (a: Artifact, projects: Project[], s: Words) => {
   const count = (a.versions?.length ?? 0) + 1;
   const project = projects.find((p) => p.id === a.projectId)?.name;
   const about = [host.whenOf(a.savedAt), project, count > 1 && s.versions.replace('{n}', String(count))].filter(Boolean).join(' · ');
   return rowOf('artifact', { label: a.title || '…', description: about, href: '#artifacts', open: () => host.showArtifact(a) });
 };
+export const chatCount = (n: number, s: Words) => (n === 1 ? s.oneChat : s.manyChats.replace('{n}', String(n)));
 
 async function draw(): Promise<void> {
   if (!now) return;
@@ -84,6 +85,7 @@ async function draw(): Promise<void> {
     await skills?.show(item);
     return;
   }
+  if (section === 'search') return (await import('./search')).drawSearch(host, words(), () => turn === drawn);
   const gen = host.store.generation;
   const [chats, projects, artifacts, tasks] = await Promise.all([host.chats(), host.store.projects(), host.store.artifacts(), section === 'artifacts' ? [] : host.store.tasks()]);
   if (turn !== drawn || gen !== host.store.generation) return; // drawn again, or somebody else's, meanwhile
@@ -109,7 +111,7 @@ export function bindWork(theHost: WorkHost, theWords: () => Words): void {
   words = theWords;
   bindTasks(host, words, refreshWork);
   bindProjects(host, words, refreshWork);
-  $('artifact-search').addEventListener('input', () => void refreshWork());
+  for (const id of ['search-all', 'artifact-search']) $(id).addEventListener('input', () => void refreshWork());
 }
 
 /** Draw a page of one section. `item` is what follows the section in the address: a project's id, `edit/new`. */

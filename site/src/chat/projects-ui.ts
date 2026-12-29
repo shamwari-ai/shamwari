@@ -3,7 +3,7 @@ import type { Strings } from './strings';
 import type { PageStrings } from './page-strings';
 import { groupOf, type Task } from './task';
 import { taskRow, tasksOf, type TaskData } from './tasks-ui';
-import { fillRows, rowOf } from './work';
+import { chatCount, fillRows, has, rowOf, wordsIn } from './work';
 
 /**
  * The Projects pages: every project, one project with what is in it, and the form that makes or changes one. Drawn from the rows and
@@ -39,16 +39,16 @@ function drawList({ tasks, chats, projects }: TaskData): void {
   const s = words();
   const search = $<HTMLInputElement>('projects-search');
   search.parentElement!.hidden = projects.length < 2;
-  const query = projects.length < 2 ? '' : search.value.trim().toLocaleLowerCase();
+  const query = projects.length < 2 ? '' : wordsIn(search);
   const about = (p: Project) => {
     const inside = chats.filter((t) => t.projectId === p.id).length;
     const left = tasksOf(tasks, { projectId: p.id }).filter((t) => groupOf(t) !== 'done').length;
-    return [inside === 1 ? s.oneChat : s.manyChats.replace('{n}', String(inside)), left && s.tasksLeft.replace('{n}', String(left))].filter(Boolean).join(' · ');
+    return [chatCount(inside, s), left && s.tasksLeft.replace('{n}', String(left))].filter(Boolean).join(' · ');
   };
   fillRows(
     'project-list',
     projects
-      .filter((p) => !query || `${p.name} ${p.purpose ?? ''}`.toLocaleLowerCase().includes(query))
+      .filter((p) => has(query, p.name, p.purpose))
       .map((p) => rowOf('project', { label: p.name, description: about(p), note: p.pinned ? s.pinned : '', href: addressOf(p.id) })),
     query ? s.noMatch : s.projectsEmpty,
   );
@@ -87,7 +87,7 @@ function drawOne(item: string, { tasks, chats, projects }: TaskData, extras: Ext
   fillRows('project-done', done.map(row), '');
   $('project-done').closest<HTMLElement>('[data-slot="mzizi-settings-group"]')!.hidden = !done.length;
   $<HTMLAnchorElement>('project-task-new').href = `#tasks/edit/new/project/${encodeURIComponent(item)}`;
-  fillRows('project-chats', chats.filter((t) => t.projectId === item).map(extras.chatRow), s.projectEmpty);
+  fillRows('project-chats', chats.filter((t) => t.projectId === item).map((t) => extras.chatRow(t)), s.projectEmpty);
   fillRows('project-artifacts', extras.answers(item), s.projectNoArtifacts);
   $<HTMLAnchorElement>('project-edit').href = `#projects/edit/${encodeURIComponent(item)}`;
   const pin = $('project-pin');

@@ -1,6 +1,7 @@
 /**
  * Updates are forced: the service worker of a new release takes over the moment it is installed (sw.js calls
- * skipWaiting and claims every page), and the page then reloads ONCE to run the new files. Three guards:
+ * skipWaiting and claims every page), and the page then reloads ONCE to run the new files. An app
+ * that was opened a moment ago and not touched yet just moves to the new release; later than that it asks. Three guards:
  *
  *  - the first install claiming a page that had no worker is not an update, and does not reload;
  *  - never mid-send or mid-draft: the reload waits for `whenIdle` (chat/busy.ts). Messages live in IndexedDB, so
@@ -27,6 +28,8 @@ export interface ReloadDeps {
    */
   visible?: () => boolean;
   onHidden?: (fn: () => void) => void;
+  /** The app was opened a moment ago and the person has not touched it yet: a new release applies at once, with nothing to press. */
+  opening?: () => boolean;
 }
 
 /** Returns the handler for the service worker container's `controllerchange`. */
@@ -48,7 +51,6 @@ export function reloadOnTakeover(hadController: boolean, deps: ReloadDeps): () =
       /* storage blocked: the once-per-page flag below still holds */
     }
     scheduled = true;
-    deps.onReady?.();
     const wait = Math.min(RELOAD_GUARD_MS, RELOAD_GUARD_MS - (deps.now() - last)); // a clock set back never waits longer than the guard
     const go = () =>
       deps.whenIdle(() => {
@@ -63,6 +65,8 @@ export function reloadOnTakeover(hadController: boolean, deps: ReloadDeps): () =
       if (wait > 0) deps.setTimeout(go, wait);
       else go();
     };
+    if (wait <= 0 && deps.opening?.()) return start();
+    deps.onReady?.();
     if (deps.visible?.() && deps.onHidden) deps.onHidden(start);
     else start();
   };

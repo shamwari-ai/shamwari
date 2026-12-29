@@ -22,7 +22,7 @@ export interface CommandHost {
   setSkillsOn(ids: string[]): Promise<void>;
   offlineMode(): boolean;
   /** Open a section of the session list (opening the slide-over on a phone). */
-  openSection(name: 'chat' | 'projects' | 'tasks' | 'artifacts' | 'plugins' | 'profile' | 'settings', page?: string): void;
+  openSection(name: 'chat' | 'search' | 'projects' | 'tasks' | 'artifacts' | 'plugins' | 'profile' | 'settings', page?: string): void;
   toggleOfflineMode(): void;
   signedIn(): boolean;
   setLanguage(lang: Language): void;
@@ -84,12 +84,8 @@ export function commandsFor(host: CommandHost): Command[] {
   const out: Command[] = [
     { label: s.newChat, run: press('#new-chat button') },
     {
-      label: s.searchChats,
-      run: () => {
-        host.openSection('chat');
-        if (el('#side-search')?.getAttribute('aria-expanded') !== 'true') el('#side-search')?.click();
-        el('#side-filter')?.focus();
-      },
+      label: s.search,
+      run: () => host.openSection('search'),
     },
     ...(el('[data-section="plugins"]') ? [{ label: s.navPlugins, hint: s.skillsTab, run: () => host.openSection('plugins') }] : []),
     { label: s.projects, run: () => host.openSection('projects') },
