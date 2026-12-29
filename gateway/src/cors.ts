@@ -45,7 +45,7 @@ const ALLOW_HEADERS = 'authorization, content-type, idempotency-key, x-shamwari-
 const EXPOSE_HEADERS = 'Retry-After, Idempotent-Replayed';
 
 /** The chat endpoint, Open Responses (the same chat path in another wire shape), and what the project page asks about repositories. */
-const POST_PATHS = new Set(['/v1/chat/completions', '/v1/responses', '/v1/projects/repositories', ...GITHUB_PATHS]);
+const POST_PATHS = new Set(['/v1/chat/completions', '/v1/responses', '/v1/projects/repositories', '/v1/plugins/read', ...GITHUB_PATHS]);
 /** What the signed-in person has used (the usage page), the models they may choose (the picker), and what their profile lacks. */
 const GET_PATHS = new Set(['/v1/usage', '/v1/models', '/v1/profile/missing']);
 export const CORS_PATHS = new Set([...POST_PATHS, ...GET_PATHS]);

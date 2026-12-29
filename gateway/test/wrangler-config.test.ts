@@ -76,6 +76,10 @@ describe('wrangler.jsonc production vars', () => {
     expect(JSON.stringify(config)).not.toMatch(/d1_databases|"d1"/i);
   });
 
+  it("reads other people's plugins through their own Worker, naming itself", () => {
+    expect(config.services).toContainEqual({ binding: 'PLUGINS_EXTERNAL', service: 'shamwari-plugins-external', props: { caller: 'shamwari-gateway' } });
+  });
+
   it('reads repositories through the Projects module', () => {
     expect(config.services).toContainEqual({ binding: 'PROJECTS', service: 'shamwari-projects' });
   });

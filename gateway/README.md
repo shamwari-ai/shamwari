@@ -231,6 +231,28 @@ The same question also gets what the plugin's server says about it, as sources t
 called from `ground()` under the gate that our own sites and live services use). The plugins Worker makes the one
 read-only search; the gateway waits 1.5 s at most and goes on without it when there is no answer.
 
+### Plugins a person adds from GitHub
+
+`POST /v1/plugins/read` with `{ "repository": "owner/name" }`, and `"path"` when the repository holds several plugins,
+shows what is in a plugin before a person adds it: its skills word for word, what was left out, and what Shamwari does
+not use. A chat request may then carry `added_skills: [{ repository, commit, path, name }]`. They count with `skills`,
+at most three together. Both are for signed-in people; an API key gets 403. The reading is done by
+`workers/plugins-external`, over the `PLUGINS_EXTERNAL` binding.
+
+What holds it safe (`src/added-skills.ts`, `test/added-skills.test.ts`):
+
+- A request says where a skill is, never what it says. The text comes from what the Worker kept of that commit, so it
+  is the text the person was shown, and it is public.
+- Nothing is loaded for a question about the person themselves, by our rules or by Core's (rule 1).
+- The text is a stranger's. Every line is quoted, after all our own instructions, with a note on what it may not do,
+  and it is refused on a request that can call tools or that names a private repository.
+- An answer written with one is never training material, is not stored as a conversation, and AI Gateway is told to
+  keep no copy of it. A request with an `Idempotency-Key` still has its answer kept for ten minutes, for that person only,
+  so that a retry gets the same one.
+- An answer names the skills it was written with (`shamwari.added_skills.used`) and those it was not, and why (`unread`,
+  with `gone`, `unavailable` or `own_information`). A summary and a compact answer take none.
+- When the Worker fails or takes over 1.5 seconds, the question is answered without the skill.
+
 ### A project's GitHub repositories
 
 `POST /v1/projects/repositories` with `{ "repository": "owner/name" }` checks one

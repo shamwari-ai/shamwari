@@ -43,6 +43,7 @@ import { drain } from './sink';
 import { detectLanguage } from './lang';
 import { probe, healthDoc } from './probe';
 import { preflight, withCors } from './cors';
+import { loadAddedSkills, notUsed, parseAddedSkills, readPlugin, reportOf, withAddedSkills, type AddedSkills } from './added-skills';
 import { askPluginSkills } from './plugin-skills';
 import { parseSkills, SKILLS_MAX, skillsNeedOwnInformation, withSkills } from './skills';
 import type { AppliedSkill } from './skills';
@@ -212,6 +213,8 @@ interface ChatBody {
   own_information?: unknown;
   /** Platform-scope Agent Skills turned on for this conversation (src/skills.ts). */
   skills?: unknown;
+  /** Skills of plugins the person added from GitHub: where each one is, never its text (src/added-skills.ts). For signed-in people. */
+  added_skills?: unknown;
   /** `true` asks for an SSE token stream. Omitted or `false` is the JSON body this endpoint has always returned. */
   stream?: unknown;
   /**
@@ -417,8 +420,8 @@ async function groundContext(req: Request, env: Env, ctx: ExecutionContext): Pro
   });
 }
 
-/** The part of an answer that says which chosen repositories it was written without. */
-type Unread = (g: GroundResult) => { repositories?: { unread: RepositoryContext['unread'] } };
+/** The part of an answer that says which chosen repositories and added skills it was written without. */
+type Unread = (g: GroundResult) => { repositories?: { unread: RepositoryContext['unread'] }; added_skills?: ReturnType<typeof reportOf> };
 
 /**
  * The extractive rung: the cited passage from Ground, with no generation.
@@ -570,6 +573,11 @@ const worker = {
       if (!authed.ok) return authFailure(authed);
       return req.method === 'GET' ? handleMcpList(req, env, authed.auth) : handleMcpCall(req, env, authed.auth);
     }
+    // What is in a plugin somebody else wrote, before a person adds it (src/added-skills.ts).
+    if (url.pathname === '/v1/plugins/read' && req.method === 'POST') {
+      const authed = await authenticate(req, env);
+      return authed.ok ? readPlugin(req, env, authed.auth) : authFailure(authed);
+    }
     // Checks a GitHub repository before a project keeps it (src/repositories.ts).
     if (url.pathname === '/v1/projects/repositories' && req.method === 'POST') {
       const authed = await authenticate(req, env);
@@ -665,6 +673,16 @@ const worker = {
     // A repository's text is written by other people. It must never sit in a prompt that can call tools.
     if (repositories.length && agentic) return json({ error: 'repositories_not_with_tools' }, 400);
 
+    const addedSkills = parseAddedSkills(body.added_skills, skills.length);
+    if (!addedSkills) {
+      return json({ error: 'invalid_added_skills', max: SKILLS_MAX, hint: 'added_skills is a list of {repository, commit, path, name}, and counts with skills' }, 400);
+    }
+    if (addedSkills.length && !mayChoose(auth)) return json({ error: 'sign_in_required' }, 403);
+    // Nor may a skill somebody else wrote. It must not share a prompt with a private repository either: it could ask for the
+    // repository's text to be put in a link. A summary is made without skills, and a compact answer could not say what was left out.
+    const never = agentic ? 'tools' : repositories.some((r) => r.private) ? 'private_repository' : summarise ? 'summary' : format === 'compact' ? 'compact' : null;
+    if (addedSkills.length && never) return json({ error: 'added_skills_not_allowed', with: never }, 400);
+
     let inferOpts: InferOptions | undefined;
     if (agentic) {
       const parsed = parseTools(body.tools, body.tool_choice);
@@ -718,10 +736,14 @@ const worker = {
             repositories.length ? (question, checked) => repositoryContext(env, auth, repositories, question, checked) : undefined,
           );
       // Never silent about a repository that was not read: the answer is then without it.
-      const unread: Unread = ({ repositories: read }) =>
-        repositories.length && !summarise
+      // Nor about an added skill. Until they are loaded, which a personal question never does, none is used.
+      let added: AddedSkills = { skills: [], unread: notUsed(addedSkills, body.mode === 'extractive' ? 'unavailable' : 'own_information') };
+      const unread: Unread = ({ repositories: read }) => ({
+        ...(addedSkills.length ? { added_skills: reportOf(added) } : {}),
+        ...(repositories.length && !summarise
           ? { repositories: { unread: read?.unread ?? repositories.map((r) => ({ repository: r.repository, why: body.mode === 'extractive' ? 'unavailable' : 'own_information' })) } }
-          : {};
+          : {}),
+      });
       const rung = { auth, decision, g, language, requestId, started, reach, unread };
       if (body.mode === 'extractive') {
         // "Ground could not be asked" is not "Ground has nothing": only the
@@ -774,14 +796,19 @@ const worker = {
       const keptSystem = agentic ? callerSystemMessages(messages) : [];
       // A built-in plugin's skill for a question that fits one (plugin-skills.ts). Only here, after the personal
       // branch above has returned, so a personal question is never sent to it. The factory path keeps its own prompt.
-      const guided = agentic || summarise ? skills : [...skills, ...(await askPluginSkills(env, messages))];
+      const [fitting, loaded] = await Promise.all([
+        agentic || summarise ? [] : askPluginSkills(env, messages),
+        loadAddedSkills(env, addedSkills),
+      ]);
+      const guided = [...skills, ...fitting];
+      added = loaded;
       const shortMessages = [
         // Skills sit beside the constant prompt, never in place of it. Only reached when the
         // request is not personal scope (the branch above returned the cited passage).
         // The factory path keeps OpenCode's system prompt rather than Ground's.
         ...(keptSystem.length
           ? keptSystem
-          : [{ role: 'system' as const, content: withSkills(g.systemPrompt, guided) }]),
+          : [{ role: 'system' as const, content: withAddedSkills(withSkills(g.systemPrompt, guided), added.skills) }]),
         // A factory thread is an agent's work, and its tool results answer calls made earlier in it.
         ...(agentic ? nonSystemMessages(messages) : withoutPersonalTurns(nonSystemMessages(messages))),
       ];
@@ -790,7 +817,7 @@ const worker = {
         const whole = boundMessages(withoutPersonalTurns(nonSystemMessages(sent)), longWindow(chosen?.contextTokens));
         if (whole.ok) {
           const history: Message[] = summarise ? [...whole.messages, { role: 'user', content: SUMMARY_REQUEST }] : whole.messages;
-          inferMessages = longPrompt(withSkills(BASE, guided), history, g.sources);
+          inferMessages = longPrompt(withAddedSkills(withSkills(BASE, guided), added.skills), history, g.sources);
           inferOpts = {
             ...inferOpts,
             affinity: await chatAffinity(auth.ownerEntityId, history),
@@ -799,8 +826,8 @@ const worker = {
           };
         }
       }
-      // A repository's text may be private, so AI Gateway is told to keep nothing of the answer.
-      if (repositories.length) inferOpts = { ...inferOpts, skipCache: true };
+      // A repository's text may be private and an added skill is a stranger's, so AI Gateway is told to keep nothing of the answer.
+      if (repositories.length || addedSkills.length) inferOpts = { ...inferOpts, skipCache: true };
       // A summary is not an answer on a small screen, so the reach's length limit is not for it.
       const maxOutput = summarise ? undefined : limits?.max_output_tokens;
       const inferMeta = {
@@ -854,6 +881,7 @@ const worker = {
         }
         console.error('inference unavailable, answering from Ground', String(e));
         // Written without any of them, so all of them are named.
+        added = { skills: [], unread: notUsed(addedSkills, 'unavailable') };
         const none = repositories.map((r) => ({ repository: r.repository, why: 'unavailable' as NotRead }));
         return asWanted(extractiveResponse(ctx, env, { ...rung, g: { ...g, chunks: vetted, repositories: { chunks: [], unread: none } }, degraded: true }));
       }
@@ -927,9 +955,10 @@ const worker = {
               // conversation is not consent to train on it. Core refuses a
               // trainable row that does not carry trainingConsent: true.
               trainingConsent: auth.trainingConsent === true,
-              // Nor is an answer drawn from a repository: its text is somebody else's, under their own licence.
+              // Nor is an answer drawn from a repository, or shaped by an added skill: the text is somebody else's, under their own licence.
               trainingEligible:
                 !repositories.length &&
+                !addedSkills.length &&
                 conversationTrainable(
                   decision.scope,
                   served.licenseClass,
@@ -993,8 +1022,9 @@ const worker = {
         // answer text is stored and nothing from it can become training material.
         // What remains is the usage event, which already carries the request id,
         // scope, model, token counts, path and time, and never any text.
-        // Nor is an answer kept that was written with a repository chosen, whoever asked: it may quote a private one.
-        if (isPwa(req) || isFactory(req) || summarise || repositories.length) {
+        // Nor is an answer kept that was written with a repository or an added skill chosen, whoever asked: it may quote a
+        // private repository, or a stranger's text.
+        if (isPwa(req) || isFactory(req) || summarise || repositories.length || addedSkills.length) {
           for (let i = sink.length - 1; i >= 0; i--) if (sink[i]?.collection === 'conversations') sink.splice(i, 1);
         }
 
@@ -1155,6 +1185,7 @@ const worker = {
       ...(wantStream ? { stream: true } : {}),
       ...(summarise ? { summarise: true } : {}),
       ...(repositories.length ? { repositories } : {}),
+      ...(addedSkills.length ? { added_skills: addedSkills } : {}),
       ...(agentic && body.tools !== undefined ? { tools: body.tools } : {}),
       ...(agentic && body.tool_choice !== undefined ? { tool_choice: body.tool_choice } : {}),
     });

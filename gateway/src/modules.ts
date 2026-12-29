@@ -8,7 +8,7 @@ import { withTimeout } from './timeout';
  * that call, decided here first: never forward the caller's own headers for a module to trust. The rule 1
  * check (scope.ts) also comes before the call, not inside the module.
  */
-export type ModuleName = 'live' | 'plugins' | 'projects' | 'artifacts' | 'tasks' | 'chats' | 'sources';
+export type ModuleName = 'live' | 'plugins' | 'plugins_external' | 'projects' | 'artifacts' | 'tasks' | 'chats' | 'sources';
 
 export const MODULE_TIMEOUT_MS = 5_000;
 const RETRY_AFTER_S = 5;
