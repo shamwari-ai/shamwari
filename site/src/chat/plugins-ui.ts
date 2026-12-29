@@ -24,7 +24,7 @@ export async function drawPlugins(item: string, host: SkillsHost, words: () => W
       const slot = (name: string) => row.querySelector<HTMLElement>(`[data-slot="plugin-${name}"]`)!;
       slot('name').textContent = p.name;
       slot('summary').textContent = p[about];
-      slot('note').textContent = p.auth === 'mukoko' ? s.pluginSignIn : s.pluginPublic;
+      slot('note').textContent = s.pluginIncluded;
       for (const [name, value] of [['href', pluginPage(p)], ['target', '_blank'], ['rel', 'noopener noreferrer']] as const) slot('text').setAttribute(name, value);
       return row;
     });

@@ -52,7 +52,7 @@ export interface McpServer {
 export const MCP_SERVERS: readonly McpServer[] = [
   {
     id: 'kweli',
-    name: 'Kweli',
+    name: 'Mukoko Kweli',
     summary: 'Businesses, places and verification on the Mukoko trust ladder.',
     url: 'https://kweli.mukoko.com/mcp',
     auth: 'public',
@@ -112,7 +112,7 @@ export const MCP_SERVERS: readonly McpServer[] = [
   {
     id: 'events',
     name: 'Mukoko Events',
-    summary: 'Events discovery. Needs Mukoko sign-in.',
+    summary: 'Events discovery.',
     url: 'https://events.mukoko.com/mcp',
     auth: 'mukoko',
     binding: 'EVENTS_MCP',
@@ -130,7 +130,7 @@ export const MCP_SERVERS: readonly McpServer[] = [
   {
     id: 'mzizi',
     name: 'Mzizi',
-    summary: 'Design-system search. Free lookups need no account; Fundi needs sign-in.',
+    summary: 'Design-system search.',
     url: 'https://mcp.mzizi.dev/mcp',
     auth: 'public',
     binding: 'MZIZI_MCP',
