@@ -29,7 +29,7 @@ import { LANGUAGES } from '../../../../src/chat/strings';
 
 export const partial = true;
 
-// With a developer key there is no Mukoko account, so there is no person, no plan and no list of devices to show.
+// With a developer key there is no Mukoko account, so there is no person, no plan and no devices to show.
 const mukoko = authModeOf(import.meta.env.PUBLIC_CHAT_AUTH) === 'mukoko';
 
 const profileTabs = [
@@ -581,12 +581,12 @@ const themes = [
         mukoko && (
           <div data-page="settings/devices">
             <ProfileTabs label="t:settings" tabs={settingsTabs} current="#settings/devices">
-              <SettingsGroup title="t:devices" description="t:devicesHelp" rows>
-                <div id="devices" />
-                <div class="page-stack page-pad" id="devices-note" hidden>
-                  <p role="status"></p>
-                  <button type="button" id="devices-retry" class="btn">t:retry</button>
-                </div>
+              {/* The account's own page has the list, for every Mukoko app. Signing out here stays in the app, so it works without it. */}
+              <SettingsGroup title="t:account" description="t:devicesHelp" rows>
+                <SettingsRow label="t:devices" description="t:devicesLine" icon="shield-check" href="https://identity.mukoko.com/security" />
+              </SettingsGroup>
+              <SettingsGroup title="t:thisDevice" rows>
+                <SettingsRow label="t:signOut" icon="log-out" tone="danger" href="#settings/sign-out" />
               </SettingsGroup>
             </ProfileTabs>
           </div>
@@ -650,9 +650,6 @@ const themes = [
     </div>
     </div>
   </div>
-  {/* One signed-in device, copied for each. */}
-  <template id="device-phone"><SettingsRow label="-" description="-" icon="smartphone"><button type="button" class="btn">t:signOut</button></SettingsRow></template>
-  <template id="device-desktop"><SettingsRow label="-" description="-" icon="monitor"><button type="button" class="btn">t:signOut</button></SettingsRow></template>
   <template id="repository-row"><SettingsRow label="-" description="-" icon="code"><button type="button" class="btn">t:removeAttachment</button></SettingsRow></template>
   {/* What src/chat/rows.ts copies: a row for each kind of thing, a task in each state and one with a box to tick, the menu that moves
       a card on the board, a list with nothing in it, and a part that could not be opened. */}

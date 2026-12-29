@@ -452,38 +452,17 @@ test('after a sign-out the name is gone from the page', async ({ page }) => {
   expect(await page.content()).not.toContain('Tendai');
 });
 
-test('the devices page lists where the person is signed in, signs another one out, and says so', async ({ page }) => {
-  const at = new Date().toISOString();
-  await steer(page, {
-    session: true,
-    tokens: [tokenFor('user-A')],
-    devices: [
-      { id: 'session_1', browser: 'Safari', os: 'iPhone', form: 'phone', current: true, lastActiveAt: at },
-      { id: 'session_2', browser: 'Chrome', os: 'Windows', form: 'desktop', current: false, lastActiveAt: at },
-    ],
-  });
+test('Devices opens the one Security page of the Mukoko account, and this device signs out without it', async ({ page }) => {
+  await steer(page, { session: true, tokens: [tokenFor('user-A')] });
   await open(page);
   await openAccount(page);
   await page.locator('#settings-page [data-page="settings"]').getByRole('link', { name: 'Devices' }).click();
-  const list = page.locator('#devices');
-  await expect(list).toContainText('Safari on iPhone');
-  await expect(list).toContainText('This device');
-  await expect(list.getByRole('button'), 'this device leaves through Sign out').toHaveCount(1);
-  await list.getByRole('button', { name: 'Sign out Chrome on Windows' }).click();
-  await expect(list).not.toContainText('Chrome on Windows');
-  await expect(page.locator('#devices-note')).toContainText('up to five hours');
-});
-
-test('when the device list cannot be loaded the page says so, and Try again loads it', async ({ page }) => {
-  await steer(page, { session: true, tokens: [tokenFor('user-A')], devicesStatus: 503 });
-  await open(page);
-  await openAccount(page);
-  await page.locator('#settings-page [data-page="settings"]').getByRole('link', { name: 'Devices' }).click();
-  await expect(page.locator('#devices-note')).toContainText('could not be loaded');
-  await steer(page, { session: true, devices: [{ id: 'session_1', browser: 'Firefox', os: 'Android', form: 'phone', current: true, lastActiveAt: new Date().toISOString() }] });
-  await page.locator('#devices-retry').click();
-  await expect(page.locator('#devices')).toContainText('Firefox on Android');
-  await expect(page.locator('#devices-note')).toBeHidden();
+  const devices = page.locator('[data-page="settings/devices"]');
+  await expect(devices.getByRole('link', { name: 'Where you are signed in' })).toHaveAttribute('href', 'https://identity.mukoko.com/security');
+  await expect(devices).toContainText('up to five hours');
+  await devices.getByRole('link', { name: 'Sign out', exact: true }).click();
+  await page.locator('#signout-confirm').click();
+  await expect(page.locator('#auth')).toBeVisible();
 });
 
 test.describe('the usage page (docs/usage-limits.md)', () => {
@@ -522,20 +501,15 @@ test.describe('the usage page (docs/usage-limits.md)', () => {
   });
 
   test('Usage and Devices keep to the one text scale and icon scale (e2e/type-scale.spec.ts holds every other screen to it)', async ({ page }) => {
-    const lastActiveAt = new Date().toISOString();
     await steer(page, {
       session: true,
       tokens: [tokenFor('user-A')],
-      devices: [
-        { id: 'session_1', browser: 'Safari', os: 'iPhone', form: 'phone', current: true, lastActiveAt },
-        { id: 'session_2', browser: 'Chrome', os: 'Windows', form: 'desktop', current: false, lastActiveAt },
-      ],
     });
     await page.route(`${MOCK}/v1/usage`, (route) =>
       route.request().method() === 'OPTIONS' ? route.fulfill({ status: 204, headers: cors }) : route.fulfill({ json: report, headers: cors }),
     );
     await open(page);
-    for (const [at, ready] of [['profile/usage', 'glm-5.3'], ['settings/devices', 'Chrome on Windows']] as const) {
+    for (const [at, ready] of [['profile/usage', 'glm-5.3'], ['settings/devices', 'Where you are signed in']] as const) {
       await page.evaluate((hash) => void (location.hash = hash), at);
       await expect(page.locator(`[data-page="${at}"]`)).toContainText(ready);
       const { '17px': _main, '15px': _note, ...other } = await sizesOnScreen(page);

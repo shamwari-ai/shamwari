@@ -159,7 +159,8 @@ Where the chat departs from the library, and why:
     the message for a used-up limit links to it), Apps (the other Mukoko apps).
   - Settings, General: theme, language, offline mode, install, version and updates, the API, sign out. Privacy: save a copy
     of every chat as one text file, delete history, what Shamwari keeps, the disclaimer. Devices (Mukoko sign-in only):
-    where the account is signed in, and a way to sign the others out (`/auth/devices`, `docs/chat-signin.md`).
+    a link to the account's one Security page (`https://identity.mukoko.com/security`: every device, password, passkeys), and
+    sign out of this one.
   - Delete history and Sign out ask on their own page, so no browser dialog opens. Signing out keeps the messages unless
     the person ticks the box. The top bar shows an Offline mode badge only while it is on, and it opens that page.
 
