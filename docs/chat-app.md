@@ -120,7 +120,8 @@ Where the chat departs from the library, and why:
   Mzizi's own profile card, tabs, groups and rows (`@bundu/ui/app/*`), the ones every Mukoko app shows. The markup is one
   built piece, `/chat/pages/` (`app-src/pages/chat/pages/index.astro`), and `src/chat/pages.ts` fetches it, its look and
   its words (`page-strings.ts`) when a page is first opened, or once the chat is idle; the service worker keeps it for
-  offline use. None of it is in the first load, and `check.mjs` gives it a budget of its own (14 KB gzipped). If it cannot
+  offline use. None of it is in the first load, and `check.mjs` gives it a budget of its own (14 KB gzipped): the markup names each text
+  and `pages.ts` writes it, so the words are not sent twice. If it cannot
   be loaded the page says so and offers Try again. A row is added only when Shamwari can really do the thing: there are no
   alerts, interests or places here because nothing is behind them yet. Each list is filled by copying Mzizi's own
   row (`src/chat/rows.ts`; a task, a board column and the menu that moves a card are `TaskItem`, `TaskColumn` and `ActionMenu`, copied by
@@ -230,7 +231,8 @@ use `plainText()`, so the clipboard and a WhatsApp message get plain words. Refs
 
 ## Data decisions
 
-- **History is local only; the server keeps a service record, not content.**
+- **History is local only; the server keeps a service record, not content.** (Chats that follow the account are
+  built and off for everyone: `docs/saved-chats.md`.)
   Conversations are kept in IndexedDB on the device and the app never syncs them
   anywhere. "New chat" starts an empty thread; "Delete history" wipes the
   database. Owner decision (2026-10-31): for the `pwa` channel the gateway keeps

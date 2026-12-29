@@ -131,6 +131,7 @@ export const nd: Strings = {
   removeArtifact: 'Susa',
   addTask: 'Add a task',
   deleteChat: 'Cima ingxoxo',
+  deleteSavedChatConfirm: 'Delete this chat from your account and all your devices?',
   deleteChatConfirm: 'Cima le ngxoxo kule ndlela?',
   deleteProject: 'Cima iphrojekthi',
   deleteProjectConfirm: 'Cima le phrojekthi? Ingxoxo zayo ziyasala.',

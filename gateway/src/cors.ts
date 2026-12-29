@@ -11,7 +11,8 @@
  *  - Only the chat endpoints (`/v1/chat/completions` and `/v1/responses`, which
  *    runs the same chat path), `/v1/projects/repositories` and
  *    `/v1/projects/github/*`, which the project page calls, `/v1/usage`, which the usage page reads, and
- *    `/v1/models`, which the model picker reads, are touched: they alone answer a preflight and carry
+ *    `/v1/models`, which the model picker reads, and `/v1/conversations`, where the app saves chats, are touched:
+ *    they alone answer a preflight and carry
  *    CORS headers on their responses. The ground, SMS and USSD endpoints and
  *    /health are exactly as before, so a page cannot read their responses.
  *  - No credentials: callers send a Bearer key in a header, not a cookie, so
@@ -21,6 +22,7 @@
  *    refused with 409 exactly as before (CLAUDE.md rule 1).
  */
 import { GITHUB_PATHS } from './repositories';
+import { isSavedChatsPath } from './saved-chats';
 import type { Env } from './types';
 
 // The app origin only. The marketing site (www) makes no API calls, so it is not listed.
@@ -69,7 +71,13 @@ export function corsOrigin(req: Request, env: Pick<Env, 'CORS_ORIGINS'>): string
   return allowedOrigins(env).includes(origin) ? origin : null;
 }
 
-const onChatPath = (req: Request): boolean => CORS_PATHS.has(new URL(req.url).pathname);
+const pathOf = (req: Request): string => new URL(req.url).pathname;
+const onChatPath = (req: Request): boolean => CORS_PATHS.has(pathOf(req)) || isSavedChatsPath(pathOf(req));
+
+function methodsFor(path: string): string {
+  if (isSavedChatsPath(path)) return 'GET, POST, PATCH, DELETE, OPTIONS';
+  return GET_PATHS.has(path) ? 'GET, OPTIONS' : 'POST, OPTIONS';
+}
 
 /** Answer a browser preflight for the chat endpoint; null means "not a preflight we handle". */
 export function preflight(req: Request, env: Pick<Env, 'CORS_ORIGINS'>): Response | null {
@@ -85,7 +93,7 @@ export function preflight(req: Request, env: Pick<Env, 'CORS_ORIGINS'>): Respons
     status: 204,
     headers: {
       'Access-Control-Allow-Origin': origin,
-      'Access-Control-Allow-Methods': GET_PATHS.has(new URL(req.url).pathname) ? 'GET, OPTIONS' : 'POST, OPTIONS',
+      'Access-Control-Allow-Methods': methodsFor(pathOf(req)),
       'Access-Control-Allow-Headers': ALLOW_HEADERS,
       'Access-Control-Max-Age': '600',
       Vary: 'Origin',

@@ -1,0 +1,23 @@
+{
+  "name": "shamwari-chats",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Saved chats that follow a person's Mukoko account",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261217.1",
+    "@types/node": "26.6.12",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2",
+    "wrangler": "4.176.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
