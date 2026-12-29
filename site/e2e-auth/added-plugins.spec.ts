@@ -168,7 +168,7 @@ test('it never goes beside a private repository, and a chat it has helped in get
   await page.getByRole('button', { name: 'New chat in this project' }).click();
   await pickSkill(page, 'plan-a-bed');
   await ask(page, 'How is a bed laid out?');
-  await expect(answers).toHaveCount(1);
+  await expect(answers).toContainText('Done.'); // the waiting bubble is there before the question is sent
   expect(sent[0]).toHaveProperty('added_skills');
 
   await page.goto(project);
