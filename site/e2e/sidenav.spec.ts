@@ -76,10 +76,17 @@ test('Plugins opens on Skills; Plugins and MCP list the official servers; the sc
   await expect(page).toHaveURL(/#plugins\/plugins$/);
   await expect(tabs.nth(1)).toHaveAttribute('aria-current', 'page');
   // The five official servers, as shared rows: a name, what it does, whether it needs sign-in. No switch: chat does not use them yet.
-  await expect(page.locator('#plugin-list [data-slot="settings-row-label"]')).toHaveText(['Kweli', 'Mukoko News', 'Mukoko Events', 'Mzizi', 'Shamwari Docs']);
+  await expect(page.locator('#plugin-list [data-slot="plugin-name"]')).toHaveText(['Kweli', 'Mukoko News', 'Mukoko Events', 'Mzizi', 'Shamwari Docs']);
   await expect(listRow(page, 'plugin-list', 'Mukoko Events')).toContainText('Needs Mukoko sign-in.');
   await expect(listRow(page, 'plugin-list', 'Kweli')).toHaveAttribute('href', 'https://kweli.mukoko.com');
   await expect(listRow(page, 'plugin-list', 'Kweli')).toHaveAttribute('rel', 'noopener noreferrer');
+  // A tap anywhere on the row opens it, also on its picture.
+  expect(await page.locator('[data-plugin="kweli"]:visible').evaluate((row) => {
+    const box = row.getBoundingClientRect();
+    return [24, box.width - 20].map((x) => document.elementFromPoint(box.x + x, box.y + box.height / 2)?.closest('a')?.href);
+  })).toEqual(['https://kweli.mukoko.com/', 'https://kweli.mukoko.com/']);
+  // Mzizi's row can show a state and a button. Neither is drawn until chat really calls a plugin.
+  await expect(page.locator('#plugin-list :is([data-state], [data-slot="plugin-state"], [data-slot="plugin-action"])')).toHaveCount(0);
   await expect(page.locator('#plugins-page [role="switch"]')).toHaveCount(0);
   await expect(page.locator('#plugins-page [data-page]:not([hidden])')).toContainText('Shamwari chat sends nothing to them today');
   await tabs.nth(2).click();

@@ -18,6 +18,7 @@ import SettingsGroup from '@bundu/ui/app/SettingsGroup.astro';
 import SettingsRow from '@bundu/ui/app/SettingsRow.astro';
 import StateMessage from '@bundu/ui/app/StateMessage.astro';
 import TaskColumn from '@bundu/ui/app/TaskColumn.astro';
+import PluginItem from '@bundu/ui/app/PluginItem.astro';
 import TaskItem from '@bundu/ui/app/TaskItem.astro';
 import { TASK_STATES } from '@bundu/ui/app/task-state';
 import Icon from '@bundu/ui/Icon.astro';
@@ -606,6 +607,7 @@ const themes = [
     {Object.entries(TASK_STATES).map(([state, { icon }]) => <div data-row={`mark-${state}`}><span data-slot="task-mark"><Icon name={icon} /></span></div>)}
     <div data-row="task-column"><TaskColumn title="-" id="-" count={0} /></div>
     <div data-row="task-menu"><ActionMenu id="-" label="-" items={moves} /></div>
+    <div data-row="plugin"><PluginItem name="-" summary="-" note="-" href="#"><Icon slot="control" name="external" /></PluginItem></div>
     <div data-row="empty"><EmptyState title="-" icon="folder" level={3} look="plain" /></div>
     <div data-row="part-failed"><StateMessage kind="error" look="plain" title="" message="t:partFailed"><button type="button" class="btn">t:retry</button></StateMessage></div>
   </template>

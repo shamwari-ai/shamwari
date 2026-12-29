@@ -1,5 +1,6 @@
 import type { initSkills, SkillsHost } from './skills-ui';
-import { fillRows, rowOf, type Words } from './rows';
+import { fillRows, type Words } from './rows';
+import { partOf } from './task-item';
 
 /**
  * Plugins: what a person can add to Shamwari. Skills are kept on this device (skills-ui.ts); the official servers are a fixed list
@@ -15,9 +16,18 @@ export async function drawPlugins(item: string, host: SkillsHost, words: () => W
   }
   const { OFFICIAL_PLUGINS, pluginPage } = await import('./plugin-catalog');
   const s = words();
-  const outside = (row: HTMLAnchorElement) => (row.setAttribute('target', '_blank'), row.setAttribute('rel', 'noopener noreferrer'), row);
   const list = (about: 'summary' | 'url') =>
-    OFFICIAL_PLUGINS.map((p) => outside(rowOf('skill', { label: p.name, description: p[about], note: p.auth === 'mukoko' ? s.pluginSignIn : s.pluginPublic, href: pluginPage(p) })));
+    OFFICIAL_PLUGINS.map((p) => {
+      // Mzizi's own row for a plugin. It shows no state and no button: chat does not call these servers yet.
+      const row = partOf('plugin');
+      row.dataset.plugin = p.id;
+      const slot = (name: string) => row.querySelector<HTMLElement>(`[data-slot="plugin-${name}"]`)!;
+      slot('name').textContent = p.name;
+      slot('summary').textContent = p[about];
+      slot('note').textContent = p.auth === 'mukoko' ? s.pluginSignIn : s.pluginPublic;
+      for (const [name, value] of [['href', pluginPage(p)], ['target', '_blank'], ['rel', 'noopener noreferrer']] as const) slot('text').setAttribute(name, value);
+      return row;
+    });
   fillRows('plugin-list', list('summary'), s.pluginsEmpty);
   fillRows('mcp-list', list('url'), s.mcpEmpty);
 }
