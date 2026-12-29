@@ -80,6 +80,19 @@ for (const [table, section] of [['projects', 'projects'], ['tasks', 'tasks'], ['
   });
 }
 
+test('a board whose tasks cannot be read says so in place of its columns, and opens on Try again', async ({ page }) => {
+  await openChat(page);
+  await go(page, 'tasks');
+  await broken(page, 'tasks');
+  await go(page, 'tasks/board/all');
+  const board = page.locator('#tasks-page');
+  await expect(board.getByRole('button', again)).toHaveCount(1);
+  await expect(board.locator('#board-todo')).toBeHidden();
+  await mend(page);
+  await board.getByRole('button', again).click();
+  await expect(board.locator('#board-todo')).toContainText('Nothing here.');
+});
+
 test('a page about one thing that cannot be read says so in place of itself, and opens on Try again', async ({ page }) => {
   await openChat(page);
   await makeProject(page, 'Harvest');

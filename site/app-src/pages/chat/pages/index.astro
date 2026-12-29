@@ -49,6 +49,7 @@ const pluginTabs = [
 ];
 const taskTabs = [
   { label: 't:tasksOpen', href: '#tasks' },
+  { label: 't:board', href: '#tasks/board/all' },
   { label: 't:taskCompleted', href: '#tasks/done' },
 ];
 /** A page a row opened, whose title is the thing itself (its module writes it). */
@@ -122,7 +123,10 @@ const themes = [
         <ProfileTabs tabs={[]} section={inside('projects', '#projects', '…')}>
           <div class="page-groups">
             <SettingsGroup title="t:tasks" rows><div id="project-tasks" class="page-rows" data-of="tasks" /></SettingsGroup>
-            <a id="project-task-new" class="btn primary" href="#tasks/edit/new">t:newTask</a>
+            <div class="page-actions">
+              <a id="project-task-new" class="btn primary" href="#tasks/edit/new">t:newTask</a>
+              <a id="project-board" class="btn" href="#tasks/board/all">t:board</a>
+            </div>
             <SettingsGroup title="t:taskCompleted" rows><div id="project-done" class="page-rows" /></SettingsGroup>
             <SettingsGroup title="t:chats" rows><div id="project-chats" class="page-rows" data-of="chats" /></SettingsGroup>
             <button type="button" id="project-chat-new" class="btn">t:newChatHere</button>
@@ -148,6 +152,20 @@ const themes = [
           <SettingsGroup title="t:taskDoing" rows><div id="task-doing" class="page-rows" /></SettingsGroup>
           <SettingsGroup title="t:taskOpen" rows><div id="task-todo" class="page-rows" data-of="tasks" /></SettingsGroup>
           <SettingsGroup title="t:taskCompleted" rows><div id="task-done" class="page-rows" /></SettingsGroup>
+        </ProfileTabs>
+      </div>
+      <div data-page="tasks/board/*">
+        <ProfileTabs label="t:tasks" tabs={taskTabs} current="#tasks/board/all">
+          <div class="page-stack"><label for="board-project">t:project</label><select id="board-project"></select></div>
+          <div id="task-board" class="board">
+            <SettingsGroup title="t:taskOpen" rows><div id="board-todo" class="page-rows" data-of="tasks" /></SettingsGroup>
+            <SettingsGroup title="t:taskDoing" rows><div id="board-doing" class="page-rows" data-of="tasks" /></SettingsGroup>
+            <SettingsGroup title="t:tasksNeedYou" rows><div id="board-needs_you" class="page-rows" data-of="tasks" /></SettingsGroup>
+            <SettingsGroup title="t:taskCompleted" rows>
+              <div id="board-done" class="page-rows" data-of="tasks" />
+              <a id="board-more" class="page-more" href="#tasks/done">t:boardMore</a>
+            </SettingsGroup>
+          </div>
         </ProfileTabs>
       </div>
       <div data-page="tasks/done">

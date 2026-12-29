@@ -1,5 +1,6 @@
 import type { Store, Thread, Project } from './store';
 import { createTask, editTask, findTasks, groupOf, movesFor, moveTask, tasksForProject, type Task, type TaskGroup, type TaskStatus } from './task';
+import { bindBoard, drawBoard, leaveBoard } from './board-ui';
 import { h } from './render';
 import { fillRows, rowOf, type Words } from './rows';
 
@@ -151,12 +152,15 @@ function drawOne(item: string, { tasks, chats, projects }: TaskData, extras: { c
   $<HTMLAnchorElement>('task-edit').href = `#tasks/edit/${encodeURIComponent(task.id)}`;
 }
 
-/** Draw the page at an address: `''`, `done`, `edit/new`, `edit/<id>` or `<id>`. */
+/** Draw the page at an address: `''`, `board/all`, `board/<project>`, `done`, `edit/new`, `edit/<id>` or `<id>`. */
 export function drawTasks(item: string, data: TaskData, extras: Parameters<typeof drawOne>[2]): void {
   open = item;
   const form = item.startsWith('edit/');
   if (!form) filledFor = '';
+  const board = item.startsWith('board/');
+  if (!board) leaveBoard();
   if (form) drawForm(item, data);
+  else if (board) drawBoard(item.slice('board/'.length), data);
   else if (item && item !== 'done') drawOne(item, data, extras);
   else drawLists(data);
 }
@@ -166,6 +170,7 @@ export function bindTasks(theHost: TasksHost, theWords: () => Words, theRedraw: 
   host = theHost;
   words = theWords;
   redraw = theRedraw;
+  bindBoard({ say: (text) => host.say(text), redraw, move: async (id, to) => !!(await change(id, (t) => moveTask(t, to, Date.now()))) }, words);
   $('tasks-search').addEventListener('input', () => void redraw());
   const move = async (to: (t: Task) => TaskGroup) => {
     if (await change(open, (t) => moveTask(t, to(t), Date.now()))) await redraw();
