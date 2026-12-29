@@ -18,12 +18,9 @@ import type { Env, SinkMessage } from './types';
  *  - Permanent (400, 409, 413, 422: a poison or conflicting document): retrying cannot
  *    help, and sending the whole batch of up to 100 to the DLQ would park 99 good
  *    documents with it. The batch is split in half until the bad document is alone;
- *    the good ones are stored and acknowledged, and the bad one is acknowledged too,
- *    after logging its identifiers. There is no queue binding to park it elsewhere, so
- *    it is dropped and the log line is the record.
- *  - If EVERY document in a batch of more than one is refused, that is a fault (an
- *    API mismatch), not poison. Nothing is dropped: it throws, so the batch is
- *    retried and then reaches the DLQ as it always did.
+ *    the good ones are stored and acknowledged. The bad one is logged by its identifiers
+ *    and handed back by itself, so after its retries it is in the DLQ, where it can be
+ *    mended and sent again. A refused record is never dropped: the refusal may be our fault.
  */
 
 /** Statuses that mean "this document is wrong", not "the service is down". */
@@ -71,16 +68,12 @@ async function drainDatabase(database: string, entries: Entry[], env: Env): Prom
   const parked: Parked[] = env.SERVERS_API ? entries.filter(lacksConsent).map(noConsent) : [];
   const allowed = parked.length > 0 ? entries.filter((e) => !lacksConsent(e)) : entries;
   await send(database, allowed, env, parked);
-  if (parked.length === 0) return;
-  if (parked.length === entries.length && entries.length > 1) {
-    throw new Error(`sink ${parked[0]!.status}: every document in the batch was refused`);
-  }
   for (const p of parked) {
     // Identifiers only: never the document, a message body or the response text.
     console.error(
       `sink parked a document: status=${p.status} error=${p.error} collection=${safe(p.entry.collection)} requestId=${safe(p.entry.doc.requestId)}`,
     );
-    p.entry.msg.ack();
+    p.entry.msg.retry();
   }
 }
 
