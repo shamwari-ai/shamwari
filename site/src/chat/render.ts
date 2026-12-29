@@ -259,7 +259,7 @@ export function renderAnswer(
     { class: 'msg bot', 'data-slot': 'mzizi-chat-message', 'data-from': 'assistant', 'data-id': m.id, 'aria-label': s.shamwari },
     h('p', { 'data-slot': 'message-name' }, s.shamwari),
     renderSteps(a, s),
-    markdown ? markdown.renderMarkdown(a.text, { code: s.codeBlock, table: s.tableBox }) : h('p', { class: 'text', 'data-slot': 'message-text' }, words),
+    markdown ? markdown.renderMarkdown(a.text, { code: s.codeBlock, table: s.tableBox }, a.addedSkills) : h('p', { class: 'text', 'data-slot': 'message-text' }, words),
     a.degraded ? h('p', { class: 'note' }, s.closestSource) : null,
     a.repositoriesUnread ? h('p', { class: 'note' }, s.repositoriesUnread.replace('{names}', a.repositoriesUnread.join(', '))) : null,
     a.citations.length

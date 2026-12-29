@@ -233,6 +233,8 @@ export interface SkillRecord {
    */
   scope: 'personal' | 'platform';
   skillMd: string;
+  /** A skill from a plugin the person added from GitHub (added-plugins.ts): where its text is. Strangers wrote it, so a question sends this and never the text. */
+  from?: { repository: string; commit: string; path: string; name: string };
   createdAt: number;
   updatedAt: number;
 }

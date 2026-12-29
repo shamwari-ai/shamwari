@@ -86,6 +86,8 @@ export function toSave(t: Thread): StoredMessage[][] {
     const pair = [q, t.messages[i + 1]!];
     const rest = pair.filter((m) => !m.seq);
     if (!rest.length || !pair.every((m) => UUID.test(m.id) && m.text.trim() && bytes(m.text) <= TEXT_MAX)) return;
+    // The account does not keep that a stranger's skill helped, and another device would draw its links: it stays here.
+    if (pair[1]!.answer?.addedSkills) return;
     // An answer whose question is already there can follow it only while nothing else has.
     if (rest.length === 1 && q.seq !== t.synced?.seq) return;
     if (bytes(JSON.stringify(rest.map((m) => wire(m, pair[1]!)))) > APPEND_MAX) return;

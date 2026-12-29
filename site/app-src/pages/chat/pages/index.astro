@@ -291,7 +291,23 @@ const themes = [
       }
       <div data-page="plugins/plugins">
         <ProfileTabs label="t:navPlugins" tabs={pluginTabs} current="#plugins/plugins">
-          <SettingsGroup title="t:pluginsTab" description="t:pluginsIntro" hideTitle rows><div id="plugin-list" class="page-rows" /></SettingsGroup>
+          <SettingsGroup title="t:pluginsOfficial" description="t:pluginsIntro" rows><div id="plugin-list" class="page-rows" /></SettingsGroup>
+          {
+            showSkills && (
+              <SettingsGroup title="t:addedPlugins" description="t:addedPluginsHelp" rows>
+                <div id="added-list" class="page-rows" />
+                <div class="page-stack page-pad">
+                  <form id="plugin-form" class="page-stack" autocomplete="off">
+                    <label for="plugin-repository">t:repositoryName</label>
+                    <input id="plugin-repository" maxlength="200" required autocapitalize="none" spellcheck="false" placeholder="owner/name" />
+                    <button type="submit" class="btn">t:pluginLook</button>
+                  </form>
+                  <p id="plugin-note" role="status"></p>
+                  <div id="plugin-found" class="page-stack" />
+                </div>
+              </SettingsGroup>
+            )
+          }
           <p class="note">t:thirdPartyNote</p>
         </ProfileTabs>
       </div>

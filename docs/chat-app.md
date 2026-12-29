@@ -523,6 +523,14 @@ a build with `PUBLIC_CHAT_SKILLS=false` leaves it out and Plugins goes back to a
 - **Three sources.** _Personal_: written in Lite (scope `personal`). _Platform_: published by Shamwari (scope `platform`, read-only;
   `PLATFORM_SKILLS` in `chat/skills.ts` is loaded from the canonical `SKILL.md` files under `skills/`). _Plugin_: imported from a SKILL.md file
   (another tool's, or the person's own), with the scope chosen when it is saved (a skill written here too, since 2026-12-29), `personal` unless the person picks the other option.
+- **Added from GitHub** (`chat/added-plugins.ts`, on the Plugins tab, 2026-12-29, #493). A person names a public repository set up as a
+  plugin, reads every skill in it word for word, and adds it. Its skills are kept as `source: 'plugin'` with `from`: the repository,
+  the commit, the folder and the name. A stranger wrote them, so they are never picked by themselves, the plugin and its skills go
+  by their address and never by a name of their own, and a question carries **where they are**, never their text (`added_skills`;
+  the gateway reads the text itself, `gateway/src/added-skills.ts`). Commands, agents, hooks and online tools are named, not used.
+  Once such a skill has helped with an answer, its words may steer the rest of that chat. So from then on links in the chat's
+  answers are shown as plain words, private repositories are left out of its questions (the answer says so), and those answers are
+  not saved to the person's account, which has no place to keep the mark.
 - **Storage.** On the device: IndexedDB `skills` (database version 4), per person like the chats. Each skill is one self-contained
   record, `{ id, source, scope, skillMd, createdAt, updatedAt }`, where `skillMd` is the whole SKILL.md text and the source of truth,
   so it can move to the person's Bundu Cell (proposed, `siafuDB/cell`, owned by another team) without being reshaped. Deleting chat

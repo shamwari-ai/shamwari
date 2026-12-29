@@ -3,7 +3,7 @@
 // gateway/test/scope-decision.test.ts ("skills: ...").
 import { describe, expect, it } from 'vitest';
 import { memoryStore, type SkillRecord, type Store } from '../../src/chat/store';
-import { requestFields, skillsForAsk } from '../../src/chat/skills';
+import { requestFields, skillsForAsk, titlesFor } from '../../src/chat/skills';
 import { writeSkillMd } from '../../src/chat/skill';
 import { createClient } from '../../src/chat/client';
 
@@ -57,6 +57,20 @@ describe('what the request sends for a question\'s skills', () => {
     const out = await requestFields(s, ['g', 'p']);
     expect(out).toEqual({ own_information: true });
     expect(JSON.stringify(out)).not.toContain('Instructions for');
+  });
+
+  it('one added from GitHub goes as where it is, never as text, and never beside a private repository', async () => {
+    const from = { repository: 'farm/kit', commit: 'a'.repeat(40), path: 'plugins/x', name: 'plan-a-bed' };
+    const text = writeSkillMd({ name: 'other', description: 'Does it.', body: 'Secret steps.', metadata: { label: 'Zimbabwe law and tax' } });
+    const s = await storeWith({ ...rec('x', 'platform', 'plugin'), skillMd: text, from }, rec('g', 'platform'));
+    const out = await requestFields(s, ['x', 'g']);
+    expect(out.added_skills).toEqual([from]);
+    expect(out.skills).toHaveLength(1);
+    expect(JSON.stringify(out)).not.toContain('Secret steps');
+    const held: string[] = [];
+    expect(await requestFields(s, ['x'], held)).toEqual({});
+    expect(held).toEqual(['plan-a-bed']);
+    expect(await titlesFor(s, ['x']), 'its own label is not believed').toEqual(['plan-a-bed (farm/kit)']);
   });
 
   it('nothing when every skill has been deleted since', async () => {

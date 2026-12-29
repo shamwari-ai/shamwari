@@ -69,9 +69,10 @@ test('Plugins opens on Skills; Plugins and MCP list the official servers; the sc
   await expect(tabs).toHaveText(['Skills', 'Plugins', 'MCP']);
   await expect(tabs.first()).toHaveAttribute('aria-current', 'page');
   for (const name of ['Zimbabwe law and tax', 'Shona and Ndebele drafting', 'Developers and OpenCode']) await expect(listRow(page, 'skill-list', name)).toContainText('From Shamwari');
-  // Each tab is a page with an address. Plugins and MCP list the official servers, and opening them sends nothing.
+  // Each tab is a page with an address. Plugins and MCP list the official servers, and opening them sends nothing: only the
+  // part for plugins from GitHub is loaded.
   const requests: string[] = [];
-  page.on('request', (r) => requests.push(r.url()));
+  page.on('request', (r) => !/\/_astro\/added-plugins\.\w+\.js$/.test(r.url()) && requests.push(r.url()));
   await tabs.nth(1).click();
   await expect(page).toHaveURL(/#plugins\/plugins$/);
   await expect(tabs.nth(1)).toHaveAttribute('aria-current', 'page');
