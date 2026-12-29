@@ -365,7 +365,7 @@ behaviour; the geometry tests moved with it. Screenshots (light and dark; 390, 1
   chat, Search chats, then the sections (Chat, Projects, Factory, Artifacts, Plugins); the history under muted, collapsible labels
   (Pinned, Recents) and, inside Recents, Today / Yesterday / Previous 7 days / Older; one line per chat, the title cut with an
   ellipsis and the time muted at the right (the hour today, the weekday this week, else the day and month); the open chat has a
-  soft fill. Search opens a page of its own (since 2026-12-29). The account row is pinned at the bottom and opens
+  soft fill. Search opens a page of its own (since 2026-12-29); a chat found there opens at the message that has the words, with them marked. The account row is pinned at the bottom and opens
   the Settings page. There is no version line, Install
   pill or big button in the drawer itself.
 - **Page:** one centred column (46rem). The top bar is thin and shows the chat's title (it is the page's `h1`; with no messages it
