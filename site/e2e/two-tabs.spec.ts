@@ -7,6 +7,8 @@ const said = (page: Page) => page.locator('article.msg.user [data-slot="message-
 test('the same chat open in two tabs keeps the questions and answers of both', async ({ page, context }) => {
   await openChat(page);
   await ask(page, 'First question');
+  // Its answer is on screen, so the question is stored: a second tab opened before that has nothing to read.
+  await expect(page.locator('article.msg.bot:not(.pending)')).toHaveCount(1);
   const other = await context.newPage();
   await openChat(other);
   await expect(other.locator('article.msg.user')).toHaveCount(1);
@@ -29,8 +31,12 @@ test('both tabs asking at the same moment lose nothing, and a tab catches up whe
   for (const tab of [page, other]) await expect(tab.locator('article.msg.bot.pending')).toHaveCount(0);
   await expect.poll(async () => (await said(other)).length + (await said(page)).length).toBeGreaterThanOrEqual(5);
   for (const tab of [page, other]) {
-    await tab.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-    await expect.poll(async () => (await said(tab)).sort()).toEqual(['Asked in tab A', 'Asked in tab B', 'First question']);
-    await expect(tab.locator('article.msg.bot:not(.pending)')).toHaveCount(3);
+    // An answer is drawn a moment before it is stored, so the first look may come too early for the other tab's: look again.
+    await expect
+      .poll(async () => {
+        await tab.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+        return [(await said(tab)).sort(), await tab.locator('article.msg.bot:not(.pending)').count()];
+      })
+      .toEqual([['Asked in tab A', 'Asked in tab B', 'First question'], 3]);
   }
 });
