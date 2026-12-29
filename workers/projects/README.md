@@ -22,13 +22,13 @@ could not be read is listed in `unread`, as `not_found` or `unavailable`, and co
 
 `POST /v1/github/<action>` acts on the GitHub account of the `person` in the body, whom the gateway has checked:
 
-| Action         | Gives                                                                       |
-| -------------- | --------------------------------------------------------------------------- |
-| `status`       | `available`, `linked`, `login`                                              |
-| `start`        | `url`, GitHub's page to agree on                                            |
+| Action         | Gives                                                                           |
+| -------------- | ------------------------------------------------------------------------------- |
+| `status`       | `available`, `linked`, `login`                                                  |
+| `start`        | `url`, GitHub's page to agree on                                                |
 | `finish`       | `linked`, `login`, for the `code` and `state` GitHub sent the browser back with |
-| `repositories` | `repositories`, `more`, `choose_url`                                        |
-| `remove`       | `linked: false`, `revoked`, `settings_url`                                  |
+| `repositories` | `repositories`, `more`, `choose_url`                                            |
+| `remove`       | `linked: false`, `revoked`, `settings_url`                                      |
 
 It refuses with `not_linked` or `link_expired` (409, link again), `organisation_sign_in_required` (403), `linking_off`
 or `unavailable` (503). A repository in `context` with `"private": true` is read with the account of `person`, and is

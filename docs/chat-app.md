@@ -422,7 +422,7 @@ notes and finished tasks. `src/chat/task.ts` holds what may follow what, `src/ch
 - **GitHub repositories** (`src/chat/repositories-ui.ts`). A project can name up to three repositories. The gateway checks
   one when it is added (`POST /v1/projects/repositories`) and reads them for each question asked in the project's chats; the device
   keeps only which ones were chosen. They are not sent with a question about the person's own information. When one could not be
-  read, the answer says so. Signed-in people only. 
+  read, the answer says so. Signed-in people only.
 - **A person's own GitHub account** (`src/chat/github-account-ui.ts`), for private repositories. Nothing shows until the gateway says
   linking is on. **Link GitHub** goes to GitHub, which sends the browser back to `/chat/github/`: that is the app itself under another
   address (`worker/gate.ts`), which takes GitHub's code out of the address before anything else runs (`src/chat/github-return.ts`), opens
