@@ -1,0 +1,112 @@
+{
+  "about": "The typed calls the gateway makes to the plugin Workers, over service bindings. The same file is in shamwari-ai/shamwari (gateway/test/contract) and shamwari-ai/plugins (contract). Each side tests itself against its copy. Change both, and release the Workers first.",
+  "version": 1,
+  "caller": "shamwari-gateway",
+  "limits": {
+    "questionChars": 2000,
+    "addedSkillChars": 14000,
+    "lookupItems": 7,
+    "lookupItemChars": 1600,
+    "lookupWaitMs": 1500,
+    "callWaitMs": 10000
+  },
+  "calls": {
+    "list": {
+      "worker": "shamwari-plugins",
+      "args": [{ "id": "p1", "signedIn": false }],
+      "answer": {
+        "status": 200,
+        "body": {
+          "servers": [{ "id": "kweli", "tools": ["kweli_search_places"] }]
+        }
+      }
+    },
+    "call": {
+      "worker": "shamwari-plugins",
+      "args": [
+        { "id": "p1", "signedIn": false },
+        {
+          "server": "kweli",
+          "id": 7,
+          "method": "tools/call",
+          "params": {
+            "name": "kweli_search_places",
+            "arguments": { "query": "Harare" }
+          }
+        }
+      ],
+      "answer": {
+        "status": 200,
+        "body": { "jsonrpc": "2.0", "id": 7, "result": {} }
+      }
+    },
+    "guidance": {
+      "worker": "shamwari-plugins",
+      "args": [
+        {
+          "question": "And on a desktop?",
+          "previous": "What is the smallest touch target in Mzizi?"
+        }
+      ],
+      "answer": {
+        "status": 200,
+        "body": {
+          "version": "0.36.0",
+          "skills": [
+            {
+              "name": "mzizi-design",
+              "label": "Mzizi design",
+              "description": "The design system.",
+              "instructions": "Use the tokens."
+            }
+          ]
+        }
+      }
+    },
+    "lookup": {
+      "worker": "shamwari-plugins",
+      "args": [
+        {
+          "question": "And on a desktop?",
+          "previous": "What is the smallest touch target in Mzizi?"
+        }
+      ],
+      "answer": {
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "title": "Touch targets",
+              "content": "A 45px hit region on touch.",
+              "authority": "Mzizi",
+              "url": "https://docs.mzizi.dev/patterns/mobile-first"
+            }
+          ]
+        }
+      }
+    },
+    "read": {
+      "worker": "shamwari-plugins-external",
+      "args": [
+        "chat",
+        {
+          "repository": "bundu/garden",
+          "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "path": ""
+        }
+      ],
+      "answer": {
+        "status": 200,
+        "body": {
+          "plugin": {
+            "repository": "bundu/garden",
+            "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "path": "",
+            "name": "garden",
+            "skills": [{ "name": "plan-a-bed", "text": "Draw rows." }]
+          }
+        }
+      }
+    }
+  }
+}
