@@ -478,12 +478,13 @@ and Save answer are text buttons. Refusal and error boxes stay: they are notices
 
 ## "Complete your profile" (2026-12-29, off)
 
-While a first name, last name or username is missing from a person's Mukoko account, the first row of every page says which, with one link to
+While a first name, last name, username or date of birth is missing from a person's Mukoko account, the first row of every page says which, with one link to
 the step on `identity.mukoko.com` that asks for them and brings the person back to the page they were on. It is Mzizi's `Notice`, shown by
 `chat/profile-card.ts`, which is fetched after the chat itself. It has no close button, and it never blocks the chat.
 
-- **Off** unless the build has `PUBLIC_CHAT_PROFILE_CARD=true` (`chat/features.ts`). Turn it on only when the step is live and the gateway
-  answers `GET /v1/profile/missing` with `{"missing": ["given_name", "family_name", "username"]}`, holding only what is missing.
+- **Off** unless the build has `PUBLIC_CHAT_PROFILE_CARD=true` (`chat/features.ts`). Turn it on only when the step is live. The gateway's
+  `GET /v1/profile/missing` (`gateway/src/profile.ts`) names what is missing, never what a person gave. The Servers API answers only for the
+  people it is being tried with; everybody else gets a 404 and sees no row.
 - It stays hidden when nothing is missing, signed out, offline, in offline mode, on any error or an answer without the list, and while the
   phone's keyboard is open. It asks again when the person comes back to the app, so it goes once the step is done.
 - The words are in English in all three languages until a fluent reader has written the Shona and Ndebele lines.

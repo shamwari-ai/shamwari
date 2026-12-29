@@ -10,8 +10,8 @@
  *    be switched off by configuration.
  *  - Only the chat endpoints (`/v1/chat/completions` and `/v1/responses`, which
  *    runs the same chat path), `/v1/projects/repositories` and
- *    `/v1/projects/github/*`, which the project page calls, `/v1/usage`, which the usage page reads, and
- *    `/v1/models`, which the model picker reads, and `/v1/conversations`, where the app saves chats, are touched:
+ *    `/v1/projects/github/*`, which the project page calls, `/v1/usage`, which the usage page reads,
+ *    `/v1/profile/missing`, for the "Complete your profile" row, `/v1/models`, which the model picker reads, and `/v1/conversations`, where the app saves chats, are touched:
  *    they alone answer a preflight and carry
  *    CORS headers on their responses. The ground, SMS and USSD endpoints and
  *    /health are exactly as before, so a page cannot read their responses.
@@ -46,8 +46,8 @@ const EXPOSE_HEADERS = 'Retry-After, Idempotent-Replayed';
 
 /** The chat endpoint, Open Responses (the same chat path in another wire shape), and what the project page asks about repositories. */
 const POST_PATHS = new Set(['/v1/chat/completions', '/v1/responses', '/v1/projects/repositories', ...GITHUB_PATHS]);
-/** What the signed-in person has used (the usage page), and the models they may choose (the picker). */
-const GET_PATHS = new Set(['/v1/usage', '/v1/models']);
+/** What the signed-in person has used (the usage page), the models they may choose (the picker), and what their profile lacks. */
+const GET_PATHS = new Set(['/v1/usage', '/v1/models', '/v1/profile/missing']);
 export const CORS_PATHS = new Set([...POST_PATHS, ...GET_PATHS]);
 
 const normalise = (o: string): string => {

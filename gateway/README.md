@@ -142,6 +142,12 @@ review, like the other Ndebele rules.
 seven-hour, weekly and monthly windows, and when each starts again. Amounts are
 in `usage-limits.json`. See [docs/usage-limits.md](../docs/usage-limits.md).
 
+### What a profile still lacks: `GET /v1/profile/missing`
+
+For the chat app's "Complete your profile" row. `{"missing": ["family_name", "username"]}`: names of fields, never what
+is in them, and an empty list when nothing is missing. The Servers API decides who gets an answer; for everybody else
+this is a 404, and the app shows nothing. See [docs/chat-app.md](../docs/chat-app.md).
+
 ### Saved chats: `/v1/conversations`
 
 A signed-in person's own chats, kept by the private Worker `shamwari-chats`. Off unless `SAVED_CHATS` says otherwise, and

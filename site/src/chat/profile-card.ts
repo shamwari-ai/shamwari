@@ -18,19 +18,20 @@ export interface ProfileCardHost {
 const TIMEOUT_MS = 15_000;
 
 // In the order the step asks for them. English everywhere until a fluent reader has written the Shona and Ndebele lines.
-const WORDS = { given_name: 'first name', family_name: 'last name', username: 'username' } as const;
-type Field = keyof typeof WORDS;
+const WORDS: Record<string, string> = { given_name: 'first name', family_name: 'last name', username: 'username', birthdate: 'date of birth' };
 
-/** The fields still to fill in, or null when the answer is not one this file knows. */
-export function parseMissing(body: unknown): Field[] | null {
+/** The fields still to fill in, or null when this is not such an answer. One this file has no word for still counts. */
+export function parseMissing(body: unknown): string[] | null {
   const list = body && typeof body === 'object' ? (body as { missing?: unknown }).missing : null;
   if (!Array.isArray(list)) return null;
-  return (Object.keys(WORDS) as Field[]).filter((field) => list.includes(field));
+  const known = Object.keys(WORDS);
+  return [...known.filter((f) => list.includes(f)), ...list.filter((f): f is string => typeof f === 'string' && !known.includes(f))];
 }
 
 /** "Add your first name, last name and username." */
-export function missingLine(fields: Field[]): string {
-  const words = fields.map((f) => WORDS[f]);
+export function missingLine(fields: string[]): string {
+  const words = fields.flatMap((f) => (Object.hasOwn(WORDS, f) ? [WORDS[f]!] : []));
+  if (!words.length) return 'Add the details that are missing.';
   const last = words.pop();
   return `Add your ${words.length ? `${words.join(', ')} and ` : ''}${last}.`;
 }
@@ -42,7 +43,7 @@ export function stepUrl(step: string, page: { origin: string; pathname: string; 
   return url.href;
 }
 
-async function ask(host: ProfileCardHost): Promise<Field[] | null> {
+async function ask(host: ProfileCardHost): Promise<string[] | null> {
   if (!host.canAsk()) return null;
   try {
     const key = await host.renew();

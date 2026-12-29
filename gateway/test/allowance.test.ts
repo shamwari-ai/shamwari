@@ -455,6 +455,27 @@ describe('through the gateway', () => {
     expect(res.status).toBe(404);
   });
 
+  it('passes the same sign-in on to ask what a profile lacks, and an API key gets nothing (src/profile.ts)', async () => {
+    const signIns: (string | null)[] = [];
+    const SERVERS_API = {
+      fetch: async (_: string, init: RequestInit) => {
+        signIns.push(new Headers(init.headers).get('authorization'));
+        return Response.json({ missing: ['username'] });
+      },
+    };
+    const get = (env: Env, credential: string) =>
+      worker.fetch(new Request('https://gw.example/v1/profile/missing', { headers: { Authorization: `Bearer ${credential}` } }), env, ctx);
+    const mine = await token('person_a');
+    const res = await get(makeEnv({ SERVERS_API }), mine);
+    expect([res.status, await res.json()]).toEqual([200, { missing: ['username'] }]);
+    const AUTH_CACHE = {
+      get: async () => ({ apiKeyId: 'k', ownerEntityId: 'e', ownerPersonId: null, keyType: 'standard', tier: 'community', monthlyTokenCap: 1 }),
+      put: async () => undefined,
+    };
+    expect((await get(makeEnv({ SERVERS_API, AUTH_CACHE }), 'sk_shamwari_test')).status).toBe(404);
+    expect(signIns).toEqual([`Bearer ${mine}`]);
+  });
+
   describe('a chat longer than the short window', () => {
     const chat = Array.from({ length: 60 }, (_, i) => [
       { role: 'user', content: `Question ${i} about maize` },
