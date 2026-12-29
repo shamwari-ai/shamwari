@@ -74,7 +74,7 @@ export function pluginAt(repository: string, r: Reading, root: string): Plugin {
     if (why) left_out.push({ name: line(name, 64) || '?', why });
     else skills.push({ name, text });
   }
-  const others = r.others[root] ?? { commands: 0, agents: 0, hooks: 0 };
+  const others = Object.hasOwn(r.others, root) ? r.others[root]! : { commands: 0, agents: 0, hooks: 0 };
   return {
     repository,
     commit: r.commit,

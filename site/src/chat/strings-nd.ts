@@ -97,10 +97,6 @@ export const nd: Strings = {
   stepWritten: 'Ibhalwe ngu: {model}',
   stepSourcesOnly: 'Ithathwe emithonjeni kuphela. Akulamodeli eyibhalileyo.',
   footer: 'Iphendulwe nguShamwari Cloud (imodeli ethunyelwayo). Impendulo zingaphutha, ngakho qinisekisa okubalulekileyo.',
-  storedHere: 'Umlando wengxoxo zakho ugcinwa kulefoni kuphela. UShamwari ugcina irekhodi lesicelo ngasinye (isikhathi, ubukhulu, ixabiso), hatshi umbhalo wombuzo wakho loba impendulo. Ingxoxo azisetshenziselwa ukufundisa uShamwari Mind.',
-  privacyDetail: 'Ukuze ukuphindaphinda kungakhokhelwa kabili, impendulo igcinwa kuze kube yimizuzu eyi-10 bese isuswa.',
-  // English until a native speaker writes it: what is counted has to be said exactly.
-  countsDetail: 'To learn whether Shamwari helps, it counts visits, questions that failed, and what you tap under an answer. A count never holds your question, its answer, your name or your account. In offline mode nothing is counted.',
   chats: 'Ingxoxo',
   pinned: 'Ezibotshelelweyo',
   projects: 'Amaphrojekthi',
@@ -162,7 +158,6 @@ export const nd: Strings = {
   disclaimerLink: 'Isaziso nobumfihlo',
   wrongNote: 'Impendulo zingaphutha',
   privacyLink: 'Ubumfihlo',
-  disclaimerTitle: 'Isaziso nobumfihlo',
   backToChat: 'Buyela engxoxweni',
   signedOutCleared: 'Usuphumile. Ingxoxo zakho zisusiwe kulefoni.',
   signedOutKeptNote: 'Usuphumile. Imilayezo yakho ihlala kulefoni.',

@@ -1026,16 +1026,20 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
         }, SLOW_AFTER_MS);
       }
 
+      // The repositories of the chat's project, as they are now. Never with a question about the person themselves.
+      const all = th.projectId && !m.ownInformation && auth.kind === 'mukoko' ? (await store.projects().catch(() => [])).find((p) => p.id === th.projectId)?.repositories : undefined;
+      // A skill from a stranger may have written into this chat: nothing private joins it again, and no link in it can be pressed.
+      const heldBack: string[] = [];
+      const unchecked = th.messages.some((x) => x.answer?.addedSkills);
+      const chosen = unchecked ? all?.filter((r) => !r.private || !heldBack.push(r.name)) : all;
       // The question's skills (chat/skills.ts). A personal one: the flag alone, and no skill text. Platform ones: read now, so
       // an edited skill goes as it is now. If they cannot be read, the question waits like one that did not arrive, rather
       // than going without them.
       const withSkills = m.ownInformation
         ? { own_information: true }
         : m.skills?.length
-          ? await import('./skills').then((k) => k.requestFields(store, m.skills!)).catch(() => null)
+          ? await import('./skills').then((k) => k.requestFields(store, m.skills!, chosen?.some((r) => r.private) ? heldBack : undefined)).catch(() => null)
           : {};
-      // The repositories of the chat's project, as they are now. Never with a question about the person themselves.
-      const chosen = th.projectId && !m.ownInformation && auth.kind === 'mukoko' ? (await store.projects().catch(() => [])).find((p) => p.id === th.projectId)?.repositories : undefined;
       const withRepositories = chosen?.length ? { repositories: chosen.map((r) => ({ repository: r.name, repository_id: r.id, ...(r.private && { private: true as const }) })) } : {};
       let res: Awaited<ReturnType<typeof client.ask>> = withSkills
         ? await client.ask(
@@ -1086,6 +1090,11 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
         return;
       }
 
+      if (res.ok && (unchecked || res.value.addedSkills)) {
+        res.value.addedSkills = true;
+        res.value.text = res.value.text.replace(/\[([^\]]*)\]\(\s*<?https?:[^)]*\)/gi, '$1');
+      }
+      if (res.ok && heldBack[0]) res.value.repositoriesUnread = heldBack.concat(res.value.repositoriesUnread ?? []);
       if (res.ok) void signals.answered();
       else signals.failed(m.id, res.error.kind);
 

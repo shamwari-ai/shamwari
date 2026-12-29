@@ -25,6 +25,8 @@ export interface ChatRequest {
   summarise?: true;
   /** Platform-scope skills on in this chat. Never a personal-scope one: those stay on the device. */
   skills?: { name: string; description: string; instructions: string }[];
+  /** Skills of plugins the person added from GitHub: where each is, never its text (gateway/src/added-skills.ts). Signed-in people only. */
+  added_skills?: { repository: string; commit: string; path: string; name: string }[];
   /** The GitHub repositories of the project this chat is in (gateway/src/repositories.ts). Signed-in people only. */
   repositories?: { repository: string; repository_id: number; private?: true }[];
 }
@@ -85,8 +87,10 @@ export interface Answer {
   memoryChars?: number;
   /** The question needed the person's own information, so it is never sent again as context (Rule 1). */
   withoutOwnInformation?: true;
-  /** Repositories of the project that could not be read for it. */
+  /** Repositories of the project, and skills added from GitHub, that it was written without. */
   repositoriesUnread?: string[];
+  /** A skill added from GitHub helped to write it, or an earlier answer in its chat. A stranger's words could put a link in it, so its links are shown as plain words. */
+  addedSkills?: true;
 }
 
 /**

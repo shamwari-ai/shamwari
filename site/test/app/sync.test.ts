@@ -82,6 +82,9 @@ describe('what may leave the device', () => {
     t.messages.push(...exchange('own', { ownInformation: true }), ...exchange('personal', { scope: 'personal' }), ...exchange('personal answer', {}, 'personal'));
     t.messages.push(...exchange('x'.repeat(33 * 1024)), { id: newId(), role: 'user', text: 'waiting', at: clock, status: 'queued' });
     expect(toSave(t).flat().map((m) => m.text)).toEqual(['fine', 're fine']);
+    const helped = exchange('helped');
+    helped[1]!.answer!.addedSkills = true;
+    expect(toSave({ ...chat(), messages: helped }), 'an answer a stranger\'s skill helped with stays here').toEqual([]);
     const sent = asLines(t)!.lines.join('\n');
     expect(sent).not.toMatch(/own|personal|waiting/);
     expect(sent.match(/"trainable":false/g)).toHaveLength(2);

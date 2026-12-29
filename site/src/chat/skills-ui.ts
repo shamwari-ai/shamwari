@@ -161,7 +161,7 @@ export function initSkills(root: Document, host: SkillsHost, words: () => String
     // Two skills with one name could not both be exported as the spec's folder of that name.
     const editing = mode?.kind === 'edit' ? mode.record.id : null;
     const n = normaliseName(f.name);
-    if (n && records.some((r) => r.id !== editing && nameOf(r) === n)) out.push({ field: 'name', code: 'taken' });
+    if (n && records.some((r) => r.id !== editing && !r.from && nameOf(r) === n)) out.push({ field: 'name', code: 'taken' });
     return out;
   };
   const text = (p: FormProblem) => (p.code === 'taken' ? s().skillErrNameTaken : problemText(p, s()));
@@ -291,7 +291,7 @@ export function initSkills(root: Document, host: SkillsHost, words: () => String
   };
 
   // ---- one skill's page ----------------------------------------------------------------------------------------------
-  const kindOf = (r: SkillRecord) => (r.scope === 'personal' ? s().skillPersonal : r.source === 'platform' ? s().skillFromShamwari : s().skillGeneral);
+  const kindOf = (r: SkillRecord) => (r.from ? `${s().skillUnchecked} · ${r.from.repository}` : r.scope === 'personal' ? s().skillPersonal : r.source === 'platform' ? s().skillFromShamwari : s().skillGeneral);
   const read = (r: SkillRecord): Partial<SkillFields> => {
     const p = parseSkillMd(r.skillMd);
     return p.ok ? p.skill : (p.partial ?? {});
@@ -304,10 +304,13 @@ export function initSkills(root: Document, host: SkillsHost, words: () => String
     title('skill').textContent = titleOf(r);
     root.querySelector('[data-page="plugins/skill/*"] [data-slot="profile-section-description"]')!.textContent = fields.description ?? '';
     $('skill-kind').textContent = kindOf(r);
-    $('skill-use').textContent = own ? t.skillUsePick : t.skillUseOwn;
+    $('skill-use').textContent = r.from ? t.skillUseAdded : own ? t.skillUsePick : t.skillUseOwn;
+    // Strangers wrote an added one: all of the file is shown, as it is.
+    if (r.from) fields.body = r.skillMd;
     $('skill-text').textContent = fields.body ?? '';
     $('skill-text').closest<HTMLElement>('[data-slot="mzizi-settings-group"]')!.hidden = !fields.body;
-    $('skill-edit').hidden = $('skill-delete').hidden = !own;
+    $('skill-delete').hidden = !own;
+    $('skill-edit').hidden = !own || !!r.from;
     $('skill-edit').setAttribute('href', `#plugins/edit/${r.id}`);
   };
   $('skill-export').addEventListener('click', () => shown && exportSkill(shown));
@@ -345,7 +348,7 @@ export function initSkills(root: Document, host: SkillsHost, words: () => String
         mode = null;
         return;
       }
-      const r = records.find((x) => x.id === id && x.source !== 'platform');
+      const r = records.find((x) => x.id === id && x.source !== 'platform' && !x.from);
       if (r && !(mode?.kind === 'edit' && mode.record.id === r.id)) {
         // The optional fields (licence, metadata, ...) are kept as they are: the form edits only the three.
         const p = parseSkillMd(r.skillMd);

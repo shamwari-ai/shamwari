@@ -456,14 +456,17 @@ function blocks(
   }
 }
 
-/** The answer's formatted body: one block-level container, ready to sit where the plain-text paragraph was. */
+/** With `plain`, links are only their words. The answer's formatted body: one block-level container, ready to sit where the plain-text paragraph was. */
 export function renderMarkdown(
   raw: string,
   names = { code: "Code", table: "Table" },
+  plain = false,
 ): HTMLElement {
   const root = mk("div", "text md");
   const src = raw.replace(/\r\n?/g, "\n").trim();
   if (src.length > MAX_CHARS) root.append(mk("p", "md-raw", src));
   else blocks(src.split("\n"), root, 0, { lv: 1, ...names });
+  if (plain)
+    for (const a of root.querySelectorAll("a")) a.replaceWith(...a.childNodes);
   return root;
 }

@@ -75,11 +75,14 @@ export function parseCitations(v: unknown): Citation[] {
   });
 }
 
-/** The project's repositories the answer was written without. */
-function unreadOf(v: unknown): Pick<Answer, 'repositoriesUnread'> {
-  const { unread } = asObject(v);
-  const names = Array.isArray(unread) ? unread.slice(0, 3).flatMap((r) => str(asObject(r).repository)?.slice(0, 140) ?? []) : [];
-  return names.length ? { repositoriesUnread: names } : {};
+/** The project's repositories, and the skills added from GitHub, that the answer was written without; and whether it was written with such a skill. */
+function unreadOf(repositories: unknown, skills: unknown): Pick<Answer, 'repositoriesUnread' | 'addedSkills'> {
+  const names = [repositories, skills].flatMap((v) => {
+    const { unread } = asObject(v);
+    return Array.isArray(unread) ? unread.slice(0, 3).flatMap((r) => str(asObject(r).name ?? asObject(r).repository)?.slice(0, 140) ?? []) : [];
+  });
+  const { used } = asObject(skills);
+  return { ...(names.length && { repositoriesUnread: names }), ...(Array.isArray(used) && used.length && { addedSkills: true as const }) };
 }
 
 /** Turn the gateway's JSON into an Answer, or null if it is not an answer at all. */
@@ -104,7 +107,7 @@ export function parseAnswer(body: unknown): Answer | null {
     citations: parseCitations(meta.citations),
     ...(typeof meta.memory_chars === 'number' ? { memoryChars: meta.memory_chars } : {}),
     ...(meta.answered_without_own_information === true ? { withoutOwnInformation: true as const } : {}),
-    ...unreadOf(meta.repositories),
+    ...unreadOf(meta.repositories, meta.added_skills),
   };
 }
 

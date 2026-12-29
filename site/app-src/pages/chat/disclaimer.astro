@@ -6,10 +6,11 @@ import '../../../src/chat/chat.css';
 import { en } from '../../../src/chat/strings';
 import { sn } from '../../../src/chat/strings-sn';
 import { nd } from '../../../src/chat/strings-nd';
+import { PAGE_STRINGS } from '../../../src/chat/page-strings';
 const versions = [
-  { lang: 'en', s: en },
-  { lang: 'sn', s: sn },
-  { lang: 'nd', s: nd },
+  { lang: 'en', s: { ...en, ...PAGE_STRINGS.en } },
+  { lang: 'sn', s: { ...sn, ...PAGE_STRINGS.sn } },
+  { lang: 'nd', s: { ...nd, ...PAGE_STRINGS.nd } },
 ];
 ---
 <!doctype html>

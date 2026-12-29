@@ -46,6 +46,8 @@ export const PLATFORM_SKILLS: readonly SkillRecord[] = [
 
 /** A skill as people read it: Shamwari's have a title, a person's own keep the name they gave it. */
 export function titleOf(k: SkillRecord): string {
+  // A stranger's skill goes by its folder and where it is from: a label of its own could pass for one of ours.
+  if (k.from) return `${k.from.name} (${k.from.repository})`;
   const p = parseSkillMd(k.skillMd);
   return p.ok ? (p.skill.metadata?.label ?? p.skill.name) : (p.partial?.name ?? k.id);
 }
@@ -95,16 +97,26 @@ export async function skillsForAsk(store: Pick<Store, 'skills'>, ids: readonly s
  * The request fields for a question's platform skills. A skill deleted since is left out. Should one of them somehow be
  * personal scope, nothing of any skill is sent and the question goes as personal. Throws if the skills cannot be read:
  * the question then waits, rather than going without the skills it was asked with.
+ *
+ * A skill added from GitHub goes as where it is, never as text (gateway/src/added-skills.ts). It never goes with a private
+ * repository, whose text it could ask for: give `held` and it is named there instead, for the answer to say so.
  */
-export async function requestFields(store: Pick<Store, 'skills'>, ids: readonly string[]): Promise<Pick<ChatRequest, 'own_information' | 'skills'>> {
+export async function requestFields(store: Pick<Store, 'skills'>, ids: readonly string[], held?: string[]): Promise<Pick<ChatRequest, 'own_information' | 'skills' | 'added_skills'>> {
   const all = await allSkills(store);
   const skills: NonNullable<ChatRequest['skills']> = [];
+  const added: NonNullable<ChatRequest['added_skills']> = [];
   for (const id of ids) {
     const k = all.find((x) => x.id === id);
     if (!k) continue;
     if (k.scope !== 'platform') return { own_information: true };
+    if (k.from) {
+      const { repository, commit, path, name } = k.from;
+      if (held) held.push(name);
+      else added.push({ repository, commit, path, name });
+      continue;
+    }
     const p = parseSkillMd(k.skillMd);
     if (p.ok) skills.push({ name: p.skill.name, description: p.skill.description, instructions: p.skill.body });
   }
-  return skills.length ? { skills } : {};
+  return { ...(skills.length && { skills }), ...(added.length && { added_skills: added }) };
 }

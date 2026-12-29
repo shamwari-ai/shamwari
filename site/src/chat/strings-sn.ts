@@ -97,10 +97,6 @@ export const sn: Strings = {
   stepWritten: 'Yakanyorwa ne: {model}',
   stepSourcesOnly: 'Yakatorwa muzvinobva chete. Hapana modhi yainyora.',
   footer: 'Yakapindurwa neShamwari Cloud (modhi inotumirwa). Mhinduro dzinogona kukanganisa, saka tarisai zvakakosha.',
-  storedHere: 'Nhoroondo yehurukuro dzenyu inochengetwa pafoni iyi chete. Shamwari inochengeta chinyorwa chebasa rega rega (nguva, hukuru, mutengo), kwete mashoko emubvunzo wenyu kana mhinduro. Hurukuro hadzishandiswi kudzidzisa Shamwari Mind.',
-  privacyDetail: 'Kuti kudzokorora kusabhadharwa kaviri, mhinduro inochengetwa kusvika maminitsi gumi ozobviswa.',
-  // English until a native speaker writes it: what is counted has to be said exactly.
-  countsDetail: 'To learn whether Shamwari helps, it counts visits, questions that failed, and what you tap under an answer. A count never holds your question, its answer, your name or your account. In offline mode nothing is counted.',
   chats: 'Hurukuro',
   pinned: 'Dzakasungirirwa',
   projects: 'Mapurojekiti',
@@ -162,7 +158,6 @@ export const sn: Strings = {
   disclaimerLink: 'Chinyorwa chekuzivisa nekuvanzika',
   wrongNote: 'Mhinduro dzinogona kukanganisa',
   privacyLink: 'Kuvanzika',
-  disclaimerTitle: 'Chinyorwa chekuzivisa nekuvanzika',
   backToChat: 'Dzokera kuhurukuro',
   signedOutCleared: 'Mabuda. Hurukuro dzenyu dzabviswa pafoni iyi.',
   signedOutKeptNote: 'Mabuda. Mameseji enyu anoramba ari pafoni iyi.',

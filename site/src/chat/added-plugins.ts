@@ -1,0 +1,233 @@
+import { h } from './render';
+import type { RepositoriesHost } from './repositories-ui';
+import { fillRows, type Words } from './rows';
+import type { SkillsHost } from './skills-ui';
+import type { SkillRecord } from './store';
+
+/**
+ * Plugins a person adds from GitHub (shamwari-ai/shamwari#493), on the Plugins tab. The gateway reads the repository
+ * (gateway/src/added-skills.ts) and the person sees every skill word for word before adding it. Strangers wrote all of it, so
+ * nothing here is ever set as markup, and nothing says that Shamwari checked it.
+ *
+ * What is kept on this device is each skill as it was then, with the commit. A question sends only where the skill is; the gateway
+ * holds the same text. A newer version is never taken by itself: the person looks inside and adds it again.
+ */
+export type AddedHost = SkillsHost & Pick<RepositoriesHost, 'apiBase' | 'canAsk' | 'renew'> & { store: { generation: number } };
+
+const TIMEOUT_MS = 20_000;
+const SKILLS_SHOWN = 30;
+const COMMIT = /^[0-9a-f]{40}$/;
+const NAME = /^(?=.{1,64}$)[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+interface Found {
+  from: Omit<NonNullable<SkillRecord['from']>, 'name'>;
+  description: string;
+  skills: { name: string; text: string }[];
+  leftOut: { name: string; why: string }[];
+  more: number;
+  notUsed: string[];
+}
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const line = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
+const list = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter((x) => x && typeof x === 'object') : []);
+const put = (t: string, v: Record<string, string | number>) => t.replace(/\{(\w+)\}/g, (_, k: string) => String(v[k] ?? ''));
+
+let host: AddedHost;
+let words: () => Words;
+let bound = false;
+/** Counts what was asked for: an answer to an older question, or for somebody who has signed out, is dropped. */
+let turn = 0;
+/** Whose page it was drawn for: what one person was looking at is not left open for the next. */
+let drawnFor = -1;
+
+const tell = (text: string) => void ($('plugin-note').textContent = text);
+/** A plugin goes by its address: the name it gives itself could pass for one of ours. */
+const nameOf = (f: Pick<Found['from'], 'repository' | 'path'>) => [f.repository, f.path].filter(Boolean).join('/');
+const sameOne = (a: Pick<Found['from'], 'repository' | 'path'>, b: Pick<Found['from'], 'repository' | 'path'>) => a.repository.toLowerCase() === b.repository.toLowerCase() && a.path === b.path;
+
+function parse(body: unknown, s: Words): Found | null {
+  const p = ((body as { plugin?: unknown } | null)?.plugin ?? {}) as Record<string, unknown>;
+  const repository = line(p.repository, 140);
+  const path = typeof p.path === 'string' ? p.path : null;
+  if (!repository || path === null || typeof p.commit !== 'string' || !COMMIT.test(p.commit)) return null;
+  const also = (p.also ?? {}) as Record<string, unknown>;
+  const hosts = Array.isArray(also.mcp_hosts) ? also.mcp_hosts.map((x) => line(x, 100)).filter(Boolean) : [];
+  return {
+    from: { repository, path, commit: p.commit },
+    description: line(p.description, 400),
+    skills: list(p.skills).flatMap((k) => (typeof k.name === 'string' && NAME.test(k.name) && typeof k.text === 'string' ? [{ name: k.name, text: k.text }] : [])).slice(0, SKILLS_SHOWN),
+    leftOut: list(p.left_out).map((k) => ({ name: line(k.name, 64), why: line(k.why, 20) })).slice(0, SKILLS_SHOWN),
+    more: typeof p.more === 'number' ? p.more : 0,
+    notUsed: [
+      ...(hosts.length ? [put(s.pluginHasServers, { hosts: hosts.join(', ') })] : []),
+      ...(also.local_servers ? [s.pluginHasPrograms] : []),
+      ...(also.commands ? [s.pluginHasCommands] : []),
+      ...(also.agents ? [s.pluginHasAgents] : []),
+      ...(also.hooks ? [s.pluginHasHooks] : []),
+    ],
+  };
+}
+
+/** What is in a plugin, the folders to choose from, or the words for why it cannot be read. */
+async function look(repository: string, path?: string): Promise<Found | { choices: string[] } | string> {
+  const s = words();
+  if (!host.canAsk()) return s.pluginOffline;
+  try {
+    const key = await host.renew();
+    if (!key) return s.pluginOffline;
+    const res = await fetch(`${host.apiBase.replace(/\/+$/, '')}/v1/plugins/read`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ repository, ...(path !== undefined && { path }) }),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    const why: Record<number, string> = { 400: s.repositoryInvalid, 401: s.pluginOffline, 403: s.pluginOffline, 404: s.repositoryNotFound, 413: s.pluginTooLarge, 422: s.pluginNotOne, 429: s.repositoryTooMany };
+    if (why[res.status]) return why[res.status]!;
+    const body = (await res.json()) as { choices?: unknown };
+    if (res.status === 409) return { choices: Array.isArray(body.choices) ? body.choices.filter((c) => typeof c === 'string') : [] };
+    return (res.ok && parse(body, s)) || s.repositoryFailed;
+  } catch {
+    return s.repositoryFailed;
+  }
+}
+
+const shut = () => $('plugin-found').replaceChildren();
+function open(...parts: (HTMLElement | null)[]) {
+  $('plugin-found').replaceChildren(...parts.filter((p) => !!p));
+  $('plugin-found').querySelector<HTMLElement>('h3')?.focus();
+}
+
+function show(f: Found) {
+  const s = words();
+  const why: Record<string, string> = { too_long: s.pluginTooLong, hidden_text: s.pluginHidden, bad_name: s.pluginBadName };
+  const add = h('button', { type: 'button', class: 'btn primary' }, s.pluginAdd);
+  const gen = host.store.generation;
+  const cancel = h('button', { type: 'button', class: 'btn' }, s.cancel);
+  add.addEventListener('click', () => void keep(f, add, gen));
+  cancel.addEventListener('click', () => {
+    shut();
+    $('plugin-repository').focus();
+  });
+  tell('');
+  open(
+    h('h3', { tabindex: '-1' }, nameOf(f.from)),
+    f.description ? h('p', {}, f.description) : null,
+    h('p', {}, h('strong', {}, s.pluginUnchecked)),
+    ...f.skills.map((k) => h('details', {}, h('summary', {}, k.name), h('p', { class: 'page-text' }, k.text))),
+    f.skills.length ? null : h('p', {}, s.pluginNoSkills),
+    f.leftOut.length ? h('p', {}, put(s.pluginLeftOut, { names: f.leftOut.map((k) => `${k.name} (${why[k.why] ?? s.pluginTooMany})`).join(', ') })) : null,
+    f.more ? h('p', {}, put(s.pluginMore, { n: f.more })) : null,
+    f.notUsed.length ? h('p', {}, put(s.pluginNotUsed, { things: f.notUsed.join(', ') })) : null,
+    h('div', { class: 'page-actions' }, f.skills.length ? add : null, cancel),
+  );
+}
+
+/** Keep its skills, in place of the ones an earlier look at the same plugin left. */
+async function keep(f: Found, button: HTMLButtonElement, gen: number) {
+  const s = words();
+  button.disabled = true;
+  try {
+    const old = (await host.store.skills()).filter((k) => k.from && sameOne(k.from, f.from));
+    if (gen !== host.store.generation) return;
+    const now = Date.now();
+    const next = f.skills.map(({ name, text }): SkillRecord => {
+      // The same one keeps its id, so a chat it is picked in keeps it. One that was removed and is added again is new, so it is on nowhere.
+      const was = old.find((k) => k.from!.name === name);
+      return { id: was?.id ?? crypto.randomUUID(), source: 'plugin', scope: 'platform', skillMd: text, from: { ...f.from, name }, createdAt: was?.createdAt ?? now, updatedAt: now };
+    });
+    for (const k of next) {
+      if (gen !== host.store.generation) return;
+      await host.store.putSkill(k);
+    }
+    await forget(old.filter((k) => !next.some((n) => n.id === k.id)));
+  } catch {
+    button.disabled = false;
+    return host.say(s.storageFailed);
+  }
+  shut();
+  $<HTMLInputElement>('plugin-repository').value = '';
+  tell(put(s.pluginAdded, { name: nameOf(f.from) }));
+  await drawAdded();
+  $('plugin-repository').focus();
+}
+
+async function forget(gone: SkillRecord[]) {
+  for (const k of gone) await host.store.removeSkill(k.id);
+  const on = host.onInChat();
+  const left = on.filter((id) => !gone.some((k) => k.id === id));
+  if (left.length < on.length) await host.setOnInChat(left);
+}
+
+function row(f: Found['from'], skills: SkillRecord[]): HTMLElement {
+  const s = words();
+  const el = $<HTMLTemplateElement>('repository-row').content.firstElementChild!.cloneNode(true) as HTMLElement;
+  el.setAttribute('aria-label', nameOf(f));
+  el.querySelector('[data-slot="settings-row-label"]')!.textContent = nameOf(f);
+  el.querySelector('[data-slot="settings-row-description"]')!.textContent = `${s.skillUnchecked} · ${skills.map((k) => k.from!.name).join(', ')}`;
+  const remove = el.querySelector('button')!;
+  remove.setAttribute('aria-label', put(s.repositoryRemove, { name: nameOf(f) }));
+  remove.addEventListener('click', async () => {
+    remove.disabled = true;
+    try {
+      await forget(skills);
+    } catch {
+      remove.disabled = false;
+      return host.say(s.storageFailed);
+    }
+    tell(put(s.repositoryRemoved, { name: nameOf(f) }));
+    await drawAdded();
+    $('plugin-repository').focus();
+  });
+  return el;
+}
+
+async function drawAdded() {
+  const gen = host.store.generation;
+  const kept = (await host.store.skills().catch(() => [])).filter((k) => k.from);
+  if (gen !== host.store.generation) return;
+  const plugins: { from: Found['from']; skills: SkillRecord[] }[] = [];
+  for (const k of kept) {
+    const p = plugins.find((x) => sameOne(x.from, k.from!));
+    if (p) p.skills.push(k);
+    else plugins.push({ from: k.from!, skills: [k] });
+  }
+  plugins.sort((a, b) => nameOf(a.from).localeCompare(nameOf(b.from)));
+  fillRows('added-list', plugins.map((p) => row(p.from, p.skills.sort((a, b) => a.from!.name.localeCompare(b.from!.name)))), words().addedEmpty);
+}
+
+async function ask(repository: string, path?: string) {
+  const [mine, gen, s] = [++turn, host.store.generation, words()];
+  shut();
+  tell(s.repositoryChecking);
+  const got = await look(repository, path);
+  if (mine !== turn || gen !== host.store.generation) return;
+  if (typeof got === 'string') return tell(got);
+  if ('from' in got) return show(got);
+  tell('');
+  const each = got.choices.map((c) => {
+    const b = h('button', { type: 'button', class: 'btn' }, c || repository);
+    b.addEventListener('click', () => void ask(repository, c));
+    return b;
+  });
+  open(h('h3', { tabindex: '-1' }, s.pluginChoose), ...each);
+}
+
+export async function drawAddedPlugins(theHost: AddedHost, theWords: () => Words): Promise<void> {
+  host = theHost;
+  words = theWords;
+  if (!bound) {
+    bound = true;
+    $('plugin-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = $<HTMLInputElement>('plugin-repository').value.trim();
+      if (name) void ask(name);
+    });
+  }
+  if (drawnFor !== host.store.generation) {
+    drawnFor = host.store.generation;
+    shut();
+    tell('');
+  }
+  await drawAdded();
+}

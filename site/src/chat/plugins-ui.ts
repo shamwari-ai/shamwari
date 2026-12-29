@@ -1,14 +1,15 @@
-import type { initSkills, SkillsHost } from './skills-ui';
+import type { initSkills } from './skills-ui';
+import type { AddedHost } from './added-plugins';
 import { fillRows, type Words } from './rows';
 import { partOf } from './task-item';
 
 /**
  * Plugins: what a person can add to Shamwari. Skills are kept on this device (skills-ui.ts); the official servers are a fixed list
- * of our own (plugin-catalog.ts). Each is drawn on its own, so one that cannot be leaves the other working.
+ * of our own (plugin-catalog.ts), and under them are the ones a person adds from GitHub (added-plugins.ts). Each is drawn on its own, so one that cannot be leaves the other working.
  */
 let skills: ReturnType<typeof initSkills> | null = null;
 
-export async function drawPlugins(item: string, host: SkillsHost, words: () => Words): Promise<void> {
+export async function drawPlugins(item: string, host: AddedHost, words: () => Words): Promise<void> {
   if (document.getElementById('skill-list') && item !== 'plugins' && item !== 'mcp') {
     void import('./plugin-catalog').catch(() => undefined); // the next tab, so opening it asks for nothing
     skills ??= (await import('./skills-ui')).initSkills(document, host, words);
@@ -30,4 +31,5 @@ export async function drawPlugins(item: string, host: SkillsHost, words: () => W
     });
   fillRows('plugin-list', list('summary'), s.pluginsEmpty);
   fillRows('mcp-list', list('url'), s.mcpEmpty);
+  if (item === 'plugins' && document.getElementById('plugin-form')) await (await import('./added-plugins')).drawAddedPlugins(host, words);
 }
