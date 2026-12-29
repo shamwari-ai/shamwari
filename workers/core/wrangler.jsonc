@@ -27,6 +27,16 @@
       "props": { "caller": "shamwari-core" },
     },
   ],
-  // The queue is NOT connected here yet. A queue has one consumer, and today that is the gateway: adding
-  // it before the gateway lets go fails the deploy. README.md, "Taking over the queue".
+  // What the gateway wrote after each chat. A record that keeps failing is parked, not lost.
+  "queues": {
+    "consumers": [
+      {
+        "queue": "shamwari-sink",
+        "max_batch_size": 100,
+        "max_batch_timeout": 10,
+        "max_retries": 5,
+        "dead_letter_queue": "shamwari-sink-dlq",
+      },
+    ],
+  },
 }
