@@ -25,12 +25,13 @@ const plugin = (over: Record<string, unknown> = {}) => ({
   },
 });
 
-async function start(page: Page, reply: (asked: { repository: string; path?: string }) => { status?: number; json: unknown }) {
+async function start(page: Page, reply: (asked: { repository: string; path?: string }) => { status?: number; json: unknown }, ours: () => unknown[] | null = () => []) {
   await page.request.post(STUB, { data: { session: true, tokens: ['eyJhbGciOiJSUzI1NiJ9.valid-secret-payload.sig'] } });
   await page.route('**/v1/plugins/read', (route) => {
     const { status = 200, json } = reply(route.request().postDataJSON() as { repository: string });
     return route.fulfill({ status, headers: cors, json });
   });
+  await page.route('**/v1/plugins/checked', (route) => (ours() ? route.fulfill({ headers: cors, json: { plugins: ours() } }) : route.fulfill({ status: 503, headers: cors, json: {} })));
   const sent: Record<string, unknown>[] = [];
   page.on('request', (r) => {
     if (r.method() === 'POST' && r.url().endsWith('/v1/chat/completions')) sent.push(r.postDataJSON() as Record<string, unknown>);
@@ -153,10 +154,8 @@ test('a repository with several plugins asks which, and each refusal says why', 
 
 test('a plugin we checked is chosen from our list, at the version we checked', async ({ page }) => {
   const asked: { repository: string; commit?: string }[] = [];
-  await page.route('**/v1/plugins/checked', (route) =>
-    route.fulfill({ headers: cors, json: { plugins: [{ name: 'Garden help', description: 'Plans a garden.', repository: 'farm/kit', commit: COMMIT, path: 'plugins/two', license: 'MIT' }, { name: 'Broken', repository: 'a/b', path: '', commit: 'main' }] } }),
-  );
-  await start(page, (r) => (asked.push(r), { json: plugin({ path: 'plugins/two', checked: true }) }));
+  let onList: unknown[] | null = [{ name: 'Garden help', description: 'Plans a garden.', repository: 'farm/kit', commit: COMMIT, path: 'plugins/two', license: 'MIT' }, { name: 'Broken', repository: 'a/b', path: '', commit: 'main' }];
+  await start(page, (r) => (asked.push(r), { json: plugin({ path: 'plugins/two', checked: true }) }), () => onList);
   const ours = page.locator('#checked-plugins');
   await expect(ours).toContainText('Garden help');
   await expect(ours).not.toContainText('Broken');
@@ -172,8 +171,15 @@ test('a plugin we checked is chosen from our list, at the version we checked', a
   await expect(ours.getByRole('button')).toHaveCount(0);
   await expect(note(page)).toBeFocused();
   await expect(list(page)).toContainText('Checked · plan-a-bed, water-it');
-  await list(page).getByRole('button', { name: /^Remove/ }).click();
-  await expect(ours.getByRole('button', { name: 'Look inside: Garden help' })).toBeVisible();
+  // It is called checked for as long as it is on the list, whatever this device keeps; without the list nothing is said.
+  const mine = list(page).locator('[data-slot="settings-row-description"]');
+  onList = [];
+  await page.reload();
+  await expect(mine).toHaveText('Not checked · plan-a-bed, water-it');
+  await expect(ours).toBeHidden();
+  onList = null;
+  await page.reload();
+  await expect(mine).toHaveText('plan-a-bed, water-it');
 });
 
 test('it never goes beside a private repository, and a chat it has helped in gets no private repository later', async ({ page }) => {

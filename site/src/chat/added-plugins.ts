@@ -22,6 +22,8 @@ const NAME = /^(?=.{1,64}$)[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 interface Found {
   from: Omit<NonNullable<SkillRecord['from']>, 'name'>;
+  /** The gateway's word for this look only. It is not kept: what we have read can be taken off our list later. */
+  checked: boolean;
   description: string;
   skills: { name: string; text: string }[];
   leftOut: { name: string; why: string }[];
@@ -44,7 +46,8 @@ let bound = false;
 let turn = 0;
 /** Whose page it was drawn for: what one person was looking at is not left open for the next. */
 let drawnFor = -1;
-let listed: Listed[] = [];
+/** Null until we have it, and when it cannot be had. */
+let listed: Listed[] | null = null;
 /** Where the person was, to go back to. */
 let asker: HTMLElement;
 
@@ -61,7 +64,8 @@ function parse(body: unknown, s: Words): Found | null {
   const also = (p.also ?? {}) as Record<string, unknown>;
   const hosts = Array.isArray(also.mcp_hosts) ? also.mcp_hosts.map((x) => line(x, 100)).filter(Boolean) : [];
   return {
-    from: { repository, path, commit: p.commit, ...(p.checked === true && { checked: true as const }) },
+    from: { repository, path, commit: p.commit },
+    checked: p.checked === true,
     description: line(p.description, 400),
     skills: list(p.skills).flatMap((k) => (typeof k.name === 'string' && NAME.test(k.name) && typeof k.text === 'string' ? [{ name: k.name, text: k.text }] : [])).slice(0, SKILLS_SHOWN),
     leftOut: list(p.left_out).map((k) => ({ name: line(k.name, 64), why: line(k.why, 20) })).slice(0, SKILLS_SHOWN),
@@ -125,7 +129,7 @@ function show(f: Found) {
   open(
     h('h3', { tabindex: '-1' }, nameOf(f.from)),
     f.description ? h('p', {}, f.description) : null,
-    h('p', {}, h('strong', {}, f.from.checked ? s.pluginChecked : s.pluginUnchecked)),
+    h('p', {}, h('strong', {}, f.checked ? s.pluginChecked : s.pluginUnchecked)),
     ...f.skills.map((k) => h('details', {}, h('summary', {}, k.name), h('p', { class: 'page-text' }, k.text))),
     f.skills.length ? null : h('p', {}, s.pluginNoSkills),
     f.leftOut.length ? h('p', {}, put(s.pluginLeftOut, { names: f.leftOut.map((k) => `${k.name} (${why[k.why] ?? s.pluginTooMany})`).join(', ') })) : null,
@@ -200,16 +204,19 @@ async function drawListed() {
   const res = await call('checked').catch(() => null);
   const body = res?.ok ? ((await res.json().catch(() => null)) as { plugins?: unknown } | null) : null;
   if (gen !== host.store.generation) return;
-  listed = list(body?.plugins).flatMap((p) => {
+  listed = Array.isArray(body?.plugins) ? list(body.plugins).flatMap((p) => {
     const [repository, name] = [line(p.repository, 140), line(p.name, 80)];
     return repository && name && typeof p.path === 'string' && typeof p.commit === 'string' && COMMIT.test(p.commit) ? [{ repository, name, path: p.path, commit: p.commit, description: line(p.description, 300) }] : [];
-  });
+  }) : null;
   await drawAdded();
 }
 
 function row(f: Found['from'], skills: SkillRecord[]): HTMLElement {
   const s = words();
-  const el = blankRow(nameOf(f), `${skills.every((k) => k.from!.checked) ? s.skillChecked : s.skillUnchecked} · ${skills.map((k) => k.from!.name).join(', ')}`);
+  // Asked of our list as it is now, never of what this device keeps. Without the list, neither is said.
+  const now = listed?.find((c) => sameOne(c, f));
+  const known = listed ? [now && skills.every((k) => k.from!.commit === now.commit) ? s.skillChecked : s.skillUnchecked] : [];
+  const el = blankRow(nameOf(f), `${[...known, ''].join(' · ')}${skills.map((k) => k.from!.name).join(', ')}`);
   const remove = el.querySelector('button')!;
   remove.setAttribute('aria-label', put(s.repositoryRemove, { name: nameOf(f) }));
   remove.addEventListener('click', async () => {
@@ -239,8 +246,11 @@ async function drawAdded() {
   }
   plugins.sort((a, b) => nameOf(a.from).localeCompare(nameOf(b.from)));
   fillRows('added-list', plugins.map((p) => row(p.from, p.skills.sort((a, b) => a.from!.name.localeCompare(b.from!.name)))), words().addedEmpty);
-  $('checked-plugins').hidden = !listed.length;
-  fillRows('checked-list', listed.map((c) => checkedRow(c, plugins.some((p) => sameOne(p.from, c) && p.from.commit === c.commit))), '');
+  const ours = listed ?? [];
+  // A page kept for offline use can be older than this script.
+  if (!$('checked-plugins')) return;
+  $('checked-plugins').hidden = !ours.length;
+  fillRows('checked-list', ours.map((c) => checkedRow(c, plugins.some((p) => sameOne(p.from, c) && p.from.commit === c.commit))), '');
 }
 
 async function ask(repository: string, path?: string, commit?: string, by: HTMLElement = $('plugin-repository')) {
@@ -276,10 +286,10 @@ export async function drawAddedPlugins(theHost: AddedHost, theWords: () => Words
   }
   if (drawnFor !== host.store.generation) {
     drawnFor = host.store.generation;
-    listed = [];
+    listed = null;
     shut();
     tell('');
   }
-  if (!listed.length) void drawListed();
+  if (!listed) void drawListed();
   await drawAdded();
 }

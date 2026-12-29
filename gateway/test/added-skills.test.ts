@@ -228,11 +228,20 @@ describe('through the gateway', () => {
     const read = (body: unknown, env?: Env, bearer?: string) => post('/v1/plugins/read', body, env, bearer, { Origin: 'https://shamwari.ai' });
 
     it('gives the page what is in the plugin, and passes on only where it is', async () => {
-      const res = await read({ repository: ' bundu/garden ', path: 'plugins/a', commit: COMMIT, person: 'person_b' });
+      const res = await read({ repository: ' bundu/garden ', path: 'plugins/a', person: 'person_b' });
       expect([res.status, res.headers.get('Access-Control-Allow-Origin'), res.headers.get('Cache-Control')]).toEqual([200, 'https://shamwari.ai', 'private, no-store']);
       expect(((await res.json()) as { plugin: { skills: unknown[] } }).plugin.skills).toHaveLength(2);
-      expect(asked).toEqual([{ reader: expect.stringMatching(/^[0-9a-f]{32}$/), ask: { repository: 'bundu/garden', commit: COMMIT, path: 'plugins/a' } }]);
+      expect(asked).toEqual([{ reader: expect.stringMatching(/^[0-9a-f]{32}$/), ask: { repository: 'bundu/garden', path: 'plugins/a' } }]);
       expect(JSON.stringify(asked)).not.toContain('person_a');
+    });
+
+    it('gives a named commit only when it is one we checked', async () => {
+      const at = (checked: boolean) => (external = () => ({ status: 200, body: { plugin: { repository: 'a/b', commit: COMMIT, path: '', checked, skills: [] } } }));
+      at(false);
+      expect((await read({ repository: 'a/b', commit: COMMIT })).status, 'kept for somebody else').toBe(404);
+      expect((await read({ repository: 'a/b' })).status).toBe(200);
+      at(true);
+      expect((await read({ repository: 'a/b', commit: COMMIT })).status).toBe(200);
     });
 
     it('is for signed-in people', async () => {
