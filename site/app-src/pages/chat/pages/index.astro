@@ -149,6 +149,17 @@ const themes = [
             <SettingsGroup title="t:chats" rows><div id="project-chats" class="page-rows" data-of="chats" /></SettingsGroup>
             <button type="button" id="project-chat-new" class="btn">t:newChatHere</button>
             <SettingsGroup title="t:artifacts" rows><div id="project-artifacts" class="page-rows" data-of="artifacts" /></SettingsGroup>
+            <SettingsGroup title="t:repositories" description="t:repositoriesHelp" rows>
+              <div id="project-repositories" class="page-rows" />
+              <div class="page-stack page-pad">
+                <form id="repository-form" class="page-stack" autocomplete="off">
+                  <label for="repository-name">t:repositoryName</label>
+                  <input id="repository-name" maxlength="200" required autocapitalize="none" spellcheck="false" placeholder="owner/name" />
+                  <button type="submit" class="btn">t:repositoryAdd</button>
+                </form>
+                <p id="repository-note" role="status"></p>
+              </div>
+            </SettingsGroup>
             <SettingsGroup title="t:manageProject" rows>
               <SettingsRow label="t:editProject" description="t:editProjectLine" icon="edit"><a id="project-edit" class="btn" href="#projects/edit/new">t:editTask</a></SettingsRow>
               <SettingsRow label="t:pinned" description="t:pinnedLine" icon="bookmark"><button type="button" id="project-pin" class="btn" aria-pressed="false">t:pinProject</button></SettingsRow>
@@ -580,6 +591,7 @@ const themes = [
   {/* One signed-in device, copied for each. */}
   <template id="device-phone"><SettingsRow label="-" description="-" icon="smartphone"><button type="button" class="btn">t:signOut</button></SettingsRow></template>
   <template id="device-desktop"><SettingsRow label="-" description="-" icon="monitor"><button type="button" class="btn">t:signOut</button></SettingsRow></template>
+  <template id="repository-row"><SettingsRow label="-" description="-" icon="code"><button type="button" class="btn">t:removeAttachment</button></SettingsRow></template>
   {/* One project, chat, artifact, task or skill, copied for each (src/chat/rows.ts). */}
   <template id="work-rows">
     {Object.entries(rowIcons).map(([kind, icon]) => <div data-row={kind}><SettingsRow label="-" description="-" note="-" icon={icon} href="#" /></div>)}

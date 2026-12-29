@@ -90,6 +90,7 @@ export const sn: Strings = {
   groundHint: 'Zvakatorwa pachinyorwa chinonzi chakabva, hazvina kufungidzirwa.',
   effective: 'Zvinoshanda kubva',
   openSource: 'Vhura chinobva',
+  repositoriesUnread: 'Yapindurwa pasina kuverenga {names}.',
   noSources: 'Mhinduro iyi haina chinobva. Chenjerera.',
   closestSource: 'Chinyorwa chiri padyo chaicho. Shamwari haina kukwanisa kunyora mhinduro yakazara parizvino.',
   howAnswered: 'Mhinduro iyi yawanikwa sei',

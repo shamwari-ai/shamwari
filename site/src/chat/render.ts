@@ -260,6 +260,7 @@ export function renderAnswer(
     renderSteps(a, s),
     markdown ? markdown.renderMarkdown(a.text, { code: s.codeBlock, table: s.tableBox }) : h('p', { class: 'text' }, words),
     a.degraded ? h('p', { class: 'note' }, s.closestSource) : null,
+    a.repositoriesUnread ? h('p', { class: 'note' }, s.repositoriesUnread.replace('{names}', a.repositoriesUnread.join(', '))) : null,
     a.citations.length
       ? h(
           'section',
