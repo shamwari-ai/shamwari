@@ -95,7 +95,7 @@ const themes = [
 <Translated>
   <div data-into="search">
     <div data-slot="mzizi-profile-page-layout" data-look="profile">
-      <PageHeader title="t:search" description="t:searchLine" />
+      <PageHeader titleId="search-heading" title="t:search" description="t:searchLine" />
       <div data-page="search">
         <ProfileTabs tabs={[]}>
           <SearchField id="search-all" label="t:searchAll" placeholder="t:searchAll" />
@@ -112,7 +112,7 @@ const themes = [
 
   <div data-into="projects">
     <div data-slot="mzizi-profile-page-layout" data-look="profile">
-      <PageHeader title="t:projects" description="t:projectsLine"><a class="btn primary" slot="actions" href="#projects/edit/new">t:newProject</a></PageHeader>
+      <PageHeader titleId="projects-heading" title="t:projects" description="t:projectsLine"><a class="btn primary" slot="actions" href="#projects/edit/new">t:newProject</a></PageHeader>
       <div data-page="projects">
         <ProfileTabs tabs={[]}>
           <SearchField id="projects-search" label="t:searchProjects" placeholder="t:searchProjects" />
@@ -176,7 +176,7 @@ const themes = [
 
   <div data-into="tasks">
     <div data-slot="mzizi-profile-page-layout" data-look="profile">
-      <PageHeader title="t:tasks" description="t:tasksLine"><a class="btn primary" slot="actions" href="#tasks/edit/new">t:newTask</a></PageHeader>
+      <PageHeader titleId="tasks-heading" title="t:tasks" description="t:tasksLine"><a class="btn primary" slot="actions" href="#tasks/edit/new">t:newTask</a></PageHeader>
       <div data-page="tasks">
         <ProfileTabs label="t:tasks" tabs={taskTabs} current="#tasks">
           <SearchField id="tasks-search" label="t:searchTasks" placeholder="t:searchTasks" />
@@ -236,7 +236,7 @@ const themes = [
 
   <div data-into="artifacts">
     <div data-slot="mzizi-profile-page-layout" data-look="profile">
-      <PageHeader title="t:artifacts" description="t:artifactsLine" />
+      <PageHeader titleId="artifacts-heading" title="t:artifacts" description="t:artifactsLine" />
       <div data-page="artifacts">
         <ProfileTabs tabs={[]}>
           <SearchField id="artifact-search" label="t:searchArtifacts" placeholder="t:searchArtifacts" />
@@ -248,7 +248,7 @@ const themes = [
 
   <div data-into="plugins">
     <div data-slot="mzizi-profile-page-layout" data-look="profile">
-      <PageHeader title="t:navPlugins" description="t:pluginsLine" />
+      <PageHeader titleId="plugins-heading" title="t:navPlugins" description="t:pluginsLine" />
       {
         showSkills && (
           <>
@@ -606,7 +606,7 @@ const themes = [
     {Object.entries(TASK_STATES).map(([state, { icon }]) => <div data-row={`mark-${state}`}><span data-slot="task-mark"><Icon name={icon} /></span></div>)}
     <div data-row="task-column"><TaskColumn title="-" id="-" count={0} /></div>
     <div data-row="task-menu"><ActionMenu id="-" label="-" items={moves} /></div>
-    <div data-row="empty"><EmptyState title="-" icon="folder" level={3} /></div>
-    <div data-row="part-failed"><StateMessage kind="error" title="" message="t:partFailed"><button type="button" class="btn">t:retry</button></StateMessage></div>
+    <div data-row="empty"><EmptyState title="-" icon="folder" level={3} look="plain" /></div>
+    <div data-row="part-failed"><StateMessage kind="error" look="plain" title="" message="t:partFailed"><button type="button" class="btn">t:retry</button></StateMessage></div>
   </template>
 </Translated>

@@ -30,6 +30,7 @@ export const WANTED = [
   '--primary',
   '--primary-foreground',
   '--ring',
+  '--scrim',
   '--destructive',
   '--destructive-text',
   '--status-success-text',

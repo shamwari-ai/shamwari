@@ -41,10 +41,9 @@
 [data-task][draggable='true'] { cursor: grab; }
 .page-more { display: block; padding: var(--inset-floor); }
 .page-empty { padding: var(--inset-floor); color: var(--quiet); }
-/* What Mzizi draws with an edge of its own stands inside a card here, which has one. */
-.page-rows > :is([data-slot='state-empty'], [data-slot='empty-state']) { background: none; box-shadow: none; }
 /* A part that could not be opened, in its own card or in place of its own page. The rest of the page stays. */
 [data-page]:has(> .part-failed) > :not(.part-failed) { display: none; }
+.page-rows > .part-failed[data-look='plain'] { padding: var(--inset-floor); }
 #search-status { padding-inline: var(--inset-floor); }
 #search-status:empty { display: none; }
 .page-text { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -75,13 +74,12 @@
 }
 
 /* The panel beside the chat is Mzizi's side panel, held in a dialog: on a phone the page behind a sheet must not be reachable, on
-   a wide screen it stays beside the chat and a person can widen it. The dim behind a sheet is the app's own, dark in both themes. */
+   a wide screen it stays beside the chat and a person can widen it. */
 #side-panel[open] { display: flex; }
 #side-panel > [data-slot='side-panel-head'] { padding-inline-end: var(--inset-floor); }
 #side-panel h2:focus { outline: none; }
 #side-panel:modal { margin: 0 auto; max-inline-size: 40rem; block-size: 85dvh; }
 #side-panel:modal #panel-widen { display: none; }
-:is(#side-panel, [data-slot='action-menu-list'])::backdrop { background: var(--scrim); }
 #artifact-edit, #artifact-version { inline-size: 100%; }
 /* Opened from another page: only the saved answer, with no way to the lists of a chat that is not on the screen. */
 #side-panel[data-alone] [data-slot='profile-section-back'] { display: none; }

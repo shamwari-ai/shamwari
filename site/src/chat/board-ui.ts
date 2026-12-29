@@ -45,6 +45,7 @@ function moveMenu(task: Task, s: Words): HTMLElement {
   const [button, list] = menu.children as unknown as [HTMLElement, HTMLElement];
   list.id = `move-${task.id}`;
   for (const el of [button, list]) el.setAttribute('aria-label', label);
+  list.querySelector('[data-slot="action-menu-title"]')!.textContent = label;
   for (const el of menu.querySelectorAll('button')) el.setAttribute('popovertarget', list.id);
   for (const item of list.querySelectorAll<HTMLElement>('[data-action]')) {
     const to = item.dataset.action as TaskGroup;
