@@ -88,3 +88,6 @@ export function placesIn(text: string): string[] {
 
 /** A whole country: a forecast needs a town. */
 export const isZimbabwe = (place: string) => /^(?:zimbabwe|zim)$/i.test(place);
+
+/** "harare" is not the town a service knows; "Harare" is. */
+export const asWritten = (p: string) => townsIn(p)[0] ?? p.replace(/(?<![\p{L}'’])\p{Ll}/gu, (c) => c.toUpperCase());

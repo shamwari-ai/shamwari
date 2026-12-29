@@ -1,0 +1,20 @@
+{
+  "name": "shamwari-projects",
+  "version": "1.0.0",
+  "private": true,
+  "description": "What a project in Shamwari needs from a server: reading its public GitHub repositories",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261123.1",
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.176.0"
+  }
+}
