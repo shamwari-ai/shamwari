@@ -22,18 +22,24 @@ export const actionOf = (path: string): Action | null => ACTIONS.find((a) => pat
 /** As the gateway names a person (PERSON_ID_PATTERN there): `person` is never taken from what a browser sent. */
 export const personOf = (v: unknown): string | null => (typeof v === 'string' && /^[A-Za-z0-9_.:-]{1,64}$/.test(v) ? v : null);
 
-/** No signal goes with it: cut off while GitHub renews a token, a person would have to link again. */
-export const askLink = (env: Env, action: Action | 'read', body: object): Promise<Response> =>
-  env.GITHUB_LINK.fetch(HOST + action, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+/** What keeps a call going after its answer is no longer waited for (`ctx.waitUntil`). */
+export type Keep = (p: Promise<unknown>) => void;
+
+/** Never cut off, by a signal or by an answer that went out first: stopped while GitHub renews a token, a person would have to link again. */
+export function askLink(env: Env, keep: Keep, action: Action | 'read', body: object): Promise<Response> {
+  const asked = env.GITHUB_LINK.fetch(HOST + action, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  keep(asked.catch(() => undefined));
+  return asked;
+}
 
 const text = (v: unknown, max: number): string | undefined => (typeof v === 'string' && v.length <= max ? v : undefined);
 
-export async function account(env: Env, action: Action, person: string, body: Record<string, unknown>): Promise<Response> {
+export async function account(env: Env, keep: Keep, action: Action, person: string, body: Record<string, unknown>): Promise<Response> {
   const sent = action === 'finish' ? { person, code: text(body.code, 256), state: text(body.state, 256) } : { person };
   if (action === 'finish' && !(sent as { code?: string; state?: string }).code) return refuse('invalid_request');
   if (action === 'finish' && !(sent as { state?: string }).state) return refuse('invalid_request');
   try {
-    const res = await askLink(env, action, sent);
+    const res = await askLink(env, keep, action, sent);
     const got = (await res.json()) as Record<string, unknown>;
     if (res.ok) return Response.json(got, { headers: { 'Cache-Control': 'no-store' } });
     return refuse(String(got.error));

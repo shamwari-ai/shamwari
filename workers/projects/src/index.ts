@@ -33,8 +33,9 @@ async function bodyOf(req: Request): Promise<Record<string, unknown> | null> {
 }
 
 export default {
-  async fetch(req: Request, env: Env): Promise<Response> {
+  async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const { pathname } = new URL(req.url);
+    const keep = (p: Promise<unknown>) => ctx.waitUntil(p);
     if (pathname === '/health') return answer({ ok: true });
     const action = actionOf(pathname);
     if (!action && pathname !== '/v1/repositories/describe' && pathname !== '/v1/repositories/context') return refuse(404, 'not_found');
@@ -42,7 +43,7 @@ export default {
     const body = await bodyOf(req);
     if (!body) return refuse(400, 'invalid_request');
     const person = personOf(body.person);
-    if (action) return person ? account(env, action, person, body) : refuse(400, 'invalid_request');
+    if (action) return person ? account(env, keep, action, person, body) : refuse(400, 'invalid_request');
 
     if (pathname === '/v1/repositories/describe') {
       const repository = typeof body.repository === 'string' ? repositoryName(body.repository) : null;
@@ -57,6 +58,6 @@ export default {
     const chosen = chosenOf(body.repositories);
     const question = typeof body.question === 'string' ? body.question.trim().slice(0, MAX_QUESTION) : '';
     if (!chosen || !question) return refuse(400, 'invalid_request');
-    return answer(await context(env, chosen, question, person));
+    return answer(await context(env, chosen, question, keep, person));
   },
 };

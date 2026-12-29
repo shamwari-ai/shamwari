@@ -39,7 +39,6 @@ listed in `unread` as `not_linked` when there is none.
 - **The person is named by the gateway**, from their checked sign-in, never from what a browser sent. It is always the
   person asking, never the owner of a project.
 - **Private only when marked.** An unmarked repository is read as public and never touches the account.
-
 - **Read only.** `shamwari-github-mcp` checks with GitHub before it reads anything. Without the person's account, a
   private repository looks the same as one that doesn't exist.
 - **No keys or tokens here**, and nothing is stored.

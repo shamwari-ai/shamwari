@@ -215,7 +215,12 @@ before a project keeps it and answers with its number, name and description. A
 chat request may then carry `repositories: [{ repository, repository_id }]`, at
 most three, and the answer can draw on them. Both are for signed-in people; an
 API key gets 403. The reading is done by the Projects module
-(`workers/projects`), and only public repositories can be read today.
+(`workers/projects`).
+
+A repository with `"private": true` is read with the asking person's own GitHub account. They manage that account with
+`POST /v1/projects/github/<status|start|finish|repositories|remove>` (what each gives: `workers/projects/README.md`).
+The person is always the one in the checked sign-in; a request cannot name another. Linking is off until
+`shamwari-github-mcp` is set up for it, and `status` then answers `available: false`.
 
 What holds it safe (`src/repositories.ts`, `test/repositories.test.ts`):
 

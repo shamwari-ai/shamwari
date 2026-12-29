@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import worker from '../src/index';
 import type { Env } from '../src/types';
 
@@ -8,6 +8,8 @@ type Call = { via: 'GITHUB' | 'GITHUB_LINK'; url: string; body: Record<string, u
 
 function setup(reply: (c: Call) => Response | Promise<Response>) {
   const calls: Call[] = [];
+  const kept: Promise<unknown>[] = [];
+  const ctx = { waitUntil: (p: Promise<unknown>) => void kept.push(p) } as unknown as ExecutionContext;
   const binding = (via: Call['via']) => ({
     fetch: async (url: string, init: RequestInit) => {
       const call = { via, url, body: JSON.parse(init.body as string) as Record<string, unknown>, signal: init.signal };
@@ -16,8 +18,8 @@ function setup(reply: (c: Call) => Response | Promise<Response>) {
     },
   });
   const env = { GITHUB: binding('GITHUB'), GITHUB_LINK: binding('GITHUB_LINK') } as unknown as Env;
-  const post = (path: string, body: unknown) => worker.fetch(new Request(`https://shamwari-projects${path}`, { method: 'POST', body: JSON.stringify(body) }), env);
-  return { calls, post };
+  const post = (path: string, body: unknown) => worker.fetch(new Request(`https://shamwari-projects${path}`, { method: 'POST', body: JSON.stringify(body) }), env, ctx);
+  return { calls, kept, post };
 }
 
 describe("a person's own GitHub account", () => {
@@ -71,6 +73,19 @@ describe('private repositories in an answer', () => {
     expect(calls).toEqual([
       { via: 'GITHUB_LINK', url: 'https://link.internal/v1/link/read', body: { person, repository: 'acme/shop', repository_id: 42, question: ask.question }, signal: undefined },
     ]);
+  });
+
+  it('go on when the answer has gone out without them', async () => {
+    vi.useFakeTimers();
+    let settle = (_: Response) => {};
+    const { kept, post } = setup(() => new Promise<Response>((r) => (settle = r)));
+    const res = post('/v1/repositories/context', { ...ask, person });
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(await (await res).json()).toEqual({ passages: [], unread: [{ repository: 'acme/shop', why: 'unavailable' }] });
+    expect(kept).toHaveLength(1);
+    settle(found());
+    await kept[0];
+    vi.useRealTimers();
   });
 
   it('are not read for nobody', async () => {

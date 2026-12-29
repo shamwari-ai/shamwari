@@ -9,7 +9,8 @@
  *    Unset means the Shamwari sites; set but empty means NO origins, so CORS can
  *    be switched off by configuration.
  *  - Only the chat endpoints (`/v1/chat/completions` and `/v1/responses`, which
- *    runs the same chat path), `/v1/projects/repositories`, which the project page calls, `/v1/usage`, which the usage page reads, and
+ *    runs the same chat path), `/v1/projects/repositories` and
+ *    `/v1/projects/github/*`, which the project page calls, `/v1/usage`, which the usage page reads, and
  *    `/v1/models`, which the model picker reads, are touched: they alone answer a preflight and carry
  *    CORS headers on their responses. The ground, SMS and USSD endpoints and
  *    /health are exactly as before, so a page cannot read their responses.
@@ -19,6 +20,7 @@
  *    anyone and does not touch the scope gate: a personal-scope request is still
  *    refused with 409 exactly as before (CLAUDE.md rule 1).
  */
+import { GITHUB_PATHS } from './repositories';
 import type { Env } from './types';
 
 // The app origin only. The marketing site (www) makes no API calls, so it is not listed.
@@ -40,8 +42,8 @@ const ALLOW_HEADERS = 'authorization, content-type, idempotency-key, x-shamwari-
  */
 const EXPOSE_HEADERS = 'Retry-After, Idempotent-Replayed';
 
-/** The chat endpoint, Open Responses (the same chat path in another wire shape), and the project page's check of a repository. */
-const POST_PATHS = new Set(['/v1/chat/completions', '/v1/responses', '/v1/projects/repositories']);
+/** The chat endpoint, Open Responses (the same chat path in another wire shape), and what the project page asks about repositories. */
+const POST_PATHS = new Set(['/v1/chat/completions', '/v1/responses', '/v1/projects/repositories', ...GITHUB_PATHS]);
 /** What the signed-in person has used (the usage page), and the models they may choose (the picker). */
 const GET_PATHS = new Set(['/v1/usage', '/v1/models']);
 export const CORS_PATHS = new Set([...POST_PATHS, ...GET_PATHS]);

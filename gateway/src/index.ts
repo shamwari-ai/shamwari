@@ -63,7 +63,7 @@ import { serversApiReady } from './ready';
 
 export { PersonUsage } from './allowance';
 import { handleMcpCall, handleMcpList } from './mcp';
-import { describeRepository, isRepository, mayChoose, parseRepositories, REPOSITORIES_MAX, repositoryContext, type NotRead, type RepositoryContext } from './repositories';
+import { describeRepository, GITHUB_PATHS, githubAccount, isRepository, mayChoose, parseRepositories, REPOSITORIES_MAX, repositoryContext, type NotRead, type RepositoryContext } from './repositories';
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body, null, 2), {
@@ -562,6 +562,11 @@ const worker = {
     if (url.pathname === '/v1/projects/repositories' && req.method === 'POST') {
       const authed = await authenticate(req, env);
       return authed.ok ? describeRepository(req, env, authed.auth) : authFailure(authed);
+    }
+    // A person's own GitHub account, for private repositories (src/repositories.ts).
+    if (GITHUB_PATHS.includes(url.pathname) && req.method === 'POST') {
+      const authed = await authenticate(req, env);
+      return authed.ok ? githubAccount(req, env, authed.auth, ctx, url.pathname) : authFailure(authed);
     }
     if (url.pathname === '/v1/ground/context' && req.method === 'POST') {
       return groundContext(req, env, ctx);

@@ -1,4 +1,4 @@
-import { askLink } from './account';
+import { askLink, type Keep } from './account';
 import type { Chosen, Context, Env, Passage, Repository } from './types';
 
 /** The host shamwari-github-mcp answers on for a service binding only. */
@@ -30,13 +30,13 @@ export class Unread extends Error {
   }
 }
 
-/** With a `person`, their own account does the reading and GitHub decides what it may open. */
-async function ask(env: Env, body: object, ms: number, person?: string): Promise<Record<string, unknown>> {
+/** With `own`, the person's own account does the reading and GitHub decides what it may open. */
+async function ask(env: Env, body: object, ms: number, own?: { person: string; keep: Keep }): Promise<Record<string, unknown>> {
   const signal = AbortSignal.timeout(ms);
   const late = new Promise<never>((_, reject) => signal.addEventListener('abort', () => reject(new Unread('unavailable')), { once: true }));
   const read = async () => {
-    const res = person
-      ? await askLink(env, 'read', { ...body, person })
+    const res = own
+      ? await askLink(env, own.keep, 'read', { ...body, person: own.person })
       : await env.GITHUB.fetch(ROUTE, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -80,9 +80,9 @@ function repositoryOf(v: unknown): Repository {
 export const describe = async (env: Env, repository: string): Promise<Repository> =>
   repositoryOf((await ask(env, { repository }, DESCRIBE_TIMEOUT_MS)).repository);
 
-async function readOne(env: Env, { private: own, ...chosen }: Chosen, question: string, person: string | null): Promise<Passage[]> {
+async function readOne(env: Env, { private: own, ...chosen }: Chosen, question: string, keep: Keep, person: string | null): Promise<Passage[]> {
   if (own && !person) throw new Unread('not_linked');
-  const got = await ask(env, { ...chosen, question }, READ_TIMEOUT_MS, own ? person! : undefined);
+  const got = await ask(env, { ...chosen, question }, READ_TIMEOUT_MS, own ? { person: person!, keep } : undefined);
   const { id, full_name } = repositoryOf(got.repository);
   if (id !== chosen.repository_id) throw new Unread('not_found');
   return (Array.isArray(got.passages) ? got.passages : [])
@@ -97,8 +97,8 @@ async function readOne(env: Env, { private: own, ...chosen }: Chosen, question: 
 }
 
 /** The passages of each chosen repository that bear on a question. One that fails costs only its own. */
-export async function context(env: Env, chosen: Chosen[], question: string, person: string | null = null): Promise<Context> {
-  const all = await Promise.allSettled(chosen.map((c) => readOne(env, c, question, person)));
+export async function context(env: Env, chosen: Chosen[], question: string, keep: Keep, person: string | null): Promise<Context> {
+  const all = await Promise.allSettled(chosen.map((c) => readOne(env, c, question, keep, person)));
   const out: Context = { passages: [], unread: [] };
   all.forEach((r, i) => {
     if (r.status === 'fulfilled') out.passages.push(...r.value);
