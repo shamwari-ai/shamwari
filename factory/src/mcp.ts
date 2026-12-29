@@ -21,7 +21,7 @@ export interface OfficialMcp {
 }
 
 export const OFFICIAL_MCP: readonly OfficialMcp[] = [
-  { id: "kweli", name: "Kweli", url: "https://kweli.mukoko.com/mcp", host: "kweli.mukoko.com", oauth: false },
+  { id: "kweli", name: "Mukoko Kweli", url: "https://kweli.mukoko.com/mcp", host: "kweli.mukoko.com", oauth: false },
   { id: "mukoko-news", name: "Mukoko News", url: "https://news.mukoko.com/mcp", host: "news.mukoko.com", oauth: false },
   { id: "mukoko-weather", name: "Mukoko Weather", url: "https://weather.mukoko.com/mcp", host: "weather.mukoko.com", oauth: false },
   { id: "mukoko-events", name: "Mukoko Events", url: "https://events.mukoko.com/mcp", host: "events.mukoko.com", oauth: true },

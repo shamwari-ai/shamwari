@@ -13,7 +13,7 @@ export interface OfficialPlugin {
 }
 
 export const OFFICIAL_PLUGINS: readonly OfficialPlugin[] = [
-  { id: 'kweli', name: 'Kweli', url: 'https://kweli.mukoko.com/mcp', oauth: false },
+  { id: 'kweli', name: 'Mukoko Kweli', url: 'https://kweli.mukoko.com/mcp', oauth: false },
   { id: 'mukoko-news', name: 'Mukoko News', url: 'https://news.mukoko.com/mcp', oauth: false },
   { id: 'mukoko-weather', name: 'Mukoko Weather', url: 'https://weather.mukoko.com/mcp', oauth: false },
   { id: 'mukoko-events', name: 'Mukoko Events', url: 'https://events.mukoko.com/mcp', oauth: true },
