@@ -51,6 +51,10 @@ One document per run in `platform.serviceHealth`:
 
 ```js
 {
+  _schemaVersion: 'v3.1',   // these five are required by the collection
+  serviceKey: 'shamwari-gateway',
+  status: 'degraded',       // healthy, degraded (one path down) or outage
+  lastCheckedAt, updatedAt,
   service: 'shamwari-gateway',
   check: 'inference-degradation',
   tier: 'economy',

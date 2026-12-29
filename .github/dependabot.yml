@@ -15,6 +15,7 @@ updates:
       - /mobile
       - /site
       - /workers/core
+      - /workers/live
       - /workers/projects
     target-branch: main
     schedule:

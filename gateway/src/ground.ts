@@ -3,6 +3,7 @@ import { core } from './core';
 import { groundSearch, groundStoreConfigured } from './ground-store';
 import { rankOwnSites, searchOwnSites } from './own-sites';
 import { searchPublicDocs } from './ai-search';
+import { askLive } from './live';
 import { providerScope, ScopeRefusal } from './scope';
 import type { ScopeResolution } from './scope';
 import { capEmbeddingText } from './limits';
@@ -139,6 +140,9 @@ export async function ground(
     publicDocs = searchPublicDocs(env, lastUser.content, decision);
   }
 
+  // Weather and our other services (live.ts), under the same Rule 1 gate and in parallel. Never throws.
+  const live = cloudMaySee && scope === 'platform' ? askLive(env, messages) : Promise.resolve({ chunks: [], notes: [] });
+
   let embedding: number[] | null = null;
   if (cloudMaySee) {
     try {
@@ -231,9 +235,12 @@ export async function ground(
   }
   const seen = new Set(chunks.map((c) => c.source_url).filter((u): u is string => Boolean(u)));
   for (const c of fromSites) if (c.source_url) seen.add(c.source_url);
-  chunks = [...chunks, ...fromSites, ...fromDocs.filter((c) => !c.source_url || !seen.has(c.source_url))];
+  // A live fact is the direct answer to what was asked, so it goes first.
+  const { chunks: facts, notes } = await live;
+  chunks = [...facts, ...chunks, ...fromSites, ...fromDocs.filter((c) => !c.source_url || !seen.has(c.source_url))];
+  const note = notes.length ? `--- FOR THIS QUESTION ---\n${notes.join('\n')}` : '';
 
-  if (chunks.length === 0) {
+  if (chunks.length === 0 && !note) {
     return { chunks: [], systemPrompt: BASE, sources: '', hit: false, unavailable, coreNeedsOwnInformation: coreNeeds };
   }
 
@@ -245,12 +252,12 @@ export async function ground(
       return `[${i + 1}] ${cite}${eff}${link}\n${c.content}`;
     })
     .join('\n\n');
-  const sources = `--- SOURCES ---\n${context}\n--- END SOURCES ---`;
+  const sources = [chunks.length ? `--- SOURCES ---\n${context}\n--- END SOURCES ---` : '', note].filter(Boolean).join('\n\n');
 
   return {
     chunks,
-    hit: true,
-    unavailable: false,
+    hit: chunks.length > 0,
+    unavailable: chunks.length === 0 && unavailable,
     coreNeedsOwnInformation: coreNeeds,
     // Called "sources", the word the instructions use: the model never sees our internal name for them.
     systemPrompt: `${BASE}\n\n${sources}`,

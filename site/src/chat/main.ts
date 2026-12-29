@@ -2,7 +2,7 @@ import { startApp } from './app';
 import { LANGUAGES } from './strings';
 import { authModeOf } from './auth-mode';
 import { isBusy, whenIdle } from './busy';
-import { checkForUpdate, reloadOnTakeover, startUpdateChecks } from './update-reload';
+import { checkForUpdate, reloadOnTakeover, settled, startUpdateChecks } from './update-reload';
 import { setAppState } from './app-state';
 import { applyTheme, savedTheme } from './theme';
 import { startFonts } from './fonts';
@@ -77,6 +77,14 @@ if ('serviceWorker' in navigator) {
     try { sessionStorage.setItem('shamwari.updateReload', String(Date.now())); } catch { /* blocked storage */ }
     location.reload();
   };
+  // "Check for updates" was pressed: they have asked for the new release, so nothing more is put to them. It applies as soon as
+  // it is here, unless something is being written.
+  let asked = false;
+  const apply = () => {
+    updatePending = true;
+    setAppState({ update: isBusy() ? 'waiting' : 'updating' });
+    whenIdle(reload);
+  };
   // Updates are forced (chat/update-reload.ts): a new release's worker takes over at once and the page reloads once,
   // when nothing is being sent or written. There is no "waiting" worker to offer any more.
   const handleTakeover = reloadOnTakeover(!!navigator.serviceWorker.controller, {
@@ -87,7 +95,7 @@ if ('serviceWorker' in navigator) {
       setTimeout: (fn, ms) => void setTimeout(fn, ms),
       // The new release is in charge. In view: say so and wait for "Update now". In the background: it applies by
       // itself once nothing is being sent or written, so the person comes back to the new version.
-      onReady: offer,
+      onReady: () => (asked ? apply() : offer()),
       opening: () => untouched && performance.now() < OPENING_MS,
       visible: () => document.visibilityState === 'visible',
       onHidden: (fn) => {
@@ -145,20 +153,26 @@ if ('serviceWorker' in navigator) {
         void navigator.serviceWorker.ready.then((ready) => showCurrent(ready.active));
         navigator.serviceWorker.addEventListener('controllerchange', () => showCurrent(navigator.serviceWorker.controller));
         document.addEventListener('visibilitychange', () => {
-          if (document.visibilityState === 'visible') showCurrent(navigator.serviceWorker.controller);
+          if (document.visibilityState !== 'visible') return;
+          // A phone can freeze the app before the reload it began in the background; coming back finishes it.
+          if (updatePending && !isBusy()) reload();
+          else showCurrent(navigator.serviceWorker.controller);
         });
         addEventListener('pageshow', () => showCurrent(navigator.serviceWorker.controller));
         startUpdateChecks(reg, { document, setInterval: (fn, ms) => setInterval(fn, ms) });
         // "Check for updates" in Settings (pages.ts shows the answer).
         setAppState({
           check: () => {
-            if (updatePending) {
-              setAppState({ update: 'updating' });
-              offer();
-              return;
-            }
+            asked = true;
+            if (updatePending) return apply();
             setAppState({ update: 'checking' });
-            void checkForUpdate(reg).then((result) => setAppState({ update: updatePending ? 'updating' : result }));
+            void checkForUpdate(reg).then(async (result) => {
+              if (updatePending) return; // it took over meanwhile
+              setAppState({ update: result });
+              if (result === 'updating' && (await settled(reg.installing ?? reg.waiting)) === 'active') return updatePending ? undefined : apply();
+              asked = false;
+              if (result === 'updating' && !updatePending) setAppState({ update: 'failed' });
+            });
           },
         });
       })

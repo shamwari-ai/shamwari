@@ -412,16 +412,6 @@ html[data-view='pending'] dialog {
   min-width: var(--ctl);
   text-decoration: none;
 }
-.brand img {
-  border-radius: var(--radius-sm);
-}
-/* The mark is dark blue lines on nothing, so on a dark page it is drawn in white instead of all but disappearing. */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) .brand img,
-  :root:not([data-theme='light']) .signin-screen .mark { filter: brightness(0) invert(1); }
-}
-:root[data-theme='dark'] .brand img,
-:root[data-theme='dark'] .signin-screen .mark { filter: brightness(0) invert(1); }
 .wordmark {
   font-family: var(--serif);
   /* The cap only takes effect with enlarged text on a phone: the name is never broken in two. */
@@ -849,7 +839,7 @@ main:focus,
 }
 .run-mark {
   display: inline-flex;
-  color: var(--primary);
+  color: var(--brand-ink);
 }
 .run-time {
   font-variant-numeric: tabular-nums;
@@ -1268,6 +1258,8 @@ summary > .cite-title {
 
 /* ---- the prompt box ------------------------------------------------------------------------------------------ */
 
+/* The update card's own place, above the prompt box on the chat and above the bottom bar on every other page. */
+.app-note { flex: none; padding-inline: var(--page-inset); }
 .dock {
   position: relative;
   flex: none;
@@ -1664,8 +1656,8 @@ summary > .cite-title {
   line-height: 1.2;
   outline: none;
 }
-.signin-screen .mark {
-  border-radius: var(--box);
+.signin-screen .brand-mark {
+  --brand-size: 3rem;
 }
 .signin-screen .btn.primary {
   inline-size: 100%;
@@ -1825,7 +1817,7 @@ summary > .cite-title {
    stand in normal flow so they never cover the message composer or the thread. */
 [data-slot='app-shell']:has([data-slot='mzizi-bottom-nav']) [data-slot='app-main'] { padding-bottom: 0; }
 /* The two cards the app shows about itself, a new version and "keep it on your phone": the mark, a serif title, one plain
-   line, two buttons. Both sit in the dock, above the question box, and never over what is being read. */
+   line, two buttons. Both stand in the flow, above the question box, and never over what is being read. */
 #update-note,
 #install-note {
   position: relative;

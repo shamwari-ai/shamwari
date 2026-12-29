@@ -177,6 +177,8 @@ export interface Thread {
 export interface Project {
   id: string;
   name: string;
+  /** What it is for, in the person's words. */
+  purpose?: string;
   pinned?: boolean;
   updatedAt: number;
 }
