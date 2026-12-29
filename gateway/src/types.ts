@@ -111,6 +111,8 @@ export interface Env {
    * `/v1/mcp` answers 503 and everything else carries on.
    */
   PLUGINS?: unknown;
+  /** Reads plugins other people wrote (workers/plugins-external), through src/added-skills.ts. */
+  PLUGINS_EXTERNAL?: unknown;
   /** Each person's reads of GitHub repositories (repositories.ts). Without it nothing is read. */
   REPOSITORY_LIMITER?: RateLimit;
   REPOSITORY_TOTAL_LIMITER?: RateLimit;

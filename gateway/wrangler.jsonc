@@ -63,6 +63,13 @@
       "service": "shamwari-plugins",
       "props": { "caller": "shamwari-gateway" },
     },
+    // Plugins other people wrote, read from GitHub (src/added-skills.ts, workers/plugins-external). It answers only a caller
+    // named here. Take this entry out to switch them off.
+    {
+      "binding": "PLUGINS_EXTERNAL",
+      "service": "shamwari-plugins-external",
+      "props": { "caller": "shamwari-gateway" },
+    },
     // The Projects module (workers/projects): reads the public GitHub repositories chosen for a project.
     { "binding": "PROJECTS", "service": "shamwari-projects" },
     // Weather, events and places for a general question (src/live.ts, workers/live). Take this line out to switch it off.
