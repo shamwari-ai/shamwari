@@ -219,6 +219,14 @@ key. What the gateway keeps (`src/mcp.ts`, `test/mcp.test.ts`):
   `module_unavailable` and nothing else is affected. When one MCP server is
   down, the answer names that server instead.
 
+### Skills that come with a built-in plugin
+
+A question that fits a skill of a built-in plugin (Mzizi's seven today) gets that skill after the constant prompt,
+without the person turning anything on (`src/plugin-skills.ts`). The plugins Worker holds the text and picks the
+skill; the gateway sends it the last question and the one before it, only after the personal-scope branch has
+returned, and waits 400 ms at most. Without the `PLUGINS` binding, or when that Worker fails, the question is
+answered without the skill. See `workers/plugins/README.md`.
+
 ### A project's GitHub repositories
 
 `POST /v1/projects/repositories` with `{ "repository": "owner/name" }` checks one

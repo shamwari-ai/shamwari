@@ -130,7 +130,7 @@ export const MCP_SERVERS: readonly McpServer[] = [
   {
     id: 'mzizi',
     name: 'Mzizi',
-    summary: 'Design-system search.',
+    summary: 'The Mzizi design system: search, and seven skills that answer in chat.',
     url: 'https://mcp.mzizi.dev/mcp',
     auth: 'public',
     binding: 'MZIZI_MCP',

@@ -43,6 +43,7 @@ import { drain } from './sink';
 import { detectLanguage } from './lang';
 import { probe, healthDoc } from './probe';
 import { preflight, withCors } from './cors';
+import { askPluginSkills } from './plugin-skills';
 import { parseSkills, SKILLS_MAX, skillsNeedOwnInformation, withSkills } from './skills';
 import type { AppliedSkill } from './skills';
 import { fromError, InferenceFailed, publicReasons } from './failure';
@@ -771,13 +772,16 @@ const worker = {
       const routed = applyReach(route(messages, body.model, env), reach, env);
       const target = routed.target;
       const keptSystem = agentic ? callerSystemMessages(messages) : [];
+      // A built-in plugin's skill for a question that fits one (plugin-skills.ts). Only here, after the personal
+      // branch above has returned, so a personal question is never sent to it. The factory path keeps its own prompt.
+      const guided = agentic || summarise ? skills : [...skills, ...(await askPluginSkills(env, messages))];
       const shortMessages = [
         // Skills sit beside the constant prompt, never in place of it. Only reached when the
         // request is not personal scope (the branch above returned the cited passage).
         // The factory path keeps OpenCode's system prompt rather than Ground's.
         ...(keptSystem.length
           ? keptSystem
-          : [{ role: 'system' as const, content: withSkills(g.systemPrompt, skills) }]),
+          : [{ role: 'system' as const, content: withSkills(g.systemPrompt, guided) }]),
         // A factory thread is an agent's work, and its tool results answer calls made earlier in it.
         ...(agentic ? nonSystemMessages(messages) : withoutPersonalTurns(nonSystemMessages(messages))),
       ];
@@ -786,7 +790,7 @@ const worker = {
         const whole = boundMessages(withoutPersonalTurns(nonSystemMessages(sent)), longWindow(chosen?.contextTokens));
         if (whole.ok) {
           const history: Message[] = summarise ? [...whole.messages, { role: 'user', content: SUMMARY_REQUEST }] : whole.messages;
-          inferMessages = longPrompt(withSkills(BASE, skills), history, g.sources);
+          inferMessages = longPrompt(withSkills(BASE, guided), history, g.sources);
           inferOpts = {
             ...inferOpts,
             affinity: await chatAffinity(auth.ownerEntityId, history),
