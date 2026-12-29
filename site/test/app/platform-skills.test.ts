@@ -52,7 +52,7 @@ describe('starter platform skills in skills/', () => {
   it('a published skill on in a chat is sent as name, description and instructions, never as personal', async () => {
     const store = memoryStore();
     const id = PLATFORM_SKILLS[0]!.id;
-    expect(await skillsForAsk(store, [id])).toEqual({ skills: [id], ownInformation: false });
+    expect(await skillsForAsk(store, [id])).toEqual({ skills: [id], ownInformation: false, ours: [] });
     const sent = await requestFields(store, [id]);
     expect(sent.own_information).toBeUndefined();
     expect(sent.skills).toHaveLength(1);

@@ -233,8 +233,8 @@ export interface SkillRecord {
    */
   scope: 'personal' | 'platform';
   skillMd: string;
-  /** A skill from a plugin the person added from GitHub (added-plugins.ts): where its text is. Strangers wrote it, so a question sends this and never the text. */
-  from?: { repository: string; commit: string; path: string; name: string };
+  /** A skill from a plugin the person added from GitHub (added-plugins.ts): where its text is. Strangers wrote it, so a question sends this and never the text. `checked`: this version was on our checked list when it was added. */
+  from?: { repository: string; commit: string; path: string; name: string; checked?: true };
   createdAt: number;
   updatedAt: number;
 }

@@ -3,7 +3,7 @@
 // gateway/test/scope-decision.test.ts ("skills: ...").
 import { describe, expect, it } from 'vitest';
 import { memoryStore, type SkillRecord, type Store } from '../../src/chat/store';
-import { requestFields, skillsForAsk, titlesFor } from '../../src/chat/skills';
+import { allOurs, fitting, requestFields, skillsForAsk, titlesFor } from '../../src/chat/skills';
 import { writeSkillMd } from '../../src/chat/skill';
 import { createClient } from '../../src/chat/client';
 
@@ -22,27 +22,72 @@ async function storeWith(...skills: SkillRecord[]): Promise<Store> {
   return s;
 }
 
+describe('skills from plugins the person added', () => {
+  const added = (id: string, repository: string, when: string, body = 'Steps.'): SkillRecord => ({
+    ...rec(id, 'platform', 'plugin'),
+    skillMd: `---\nname: ${id}\ndescription: Does it.\nmetadata:\n  when: "${when}"\n---\n\n${body}\n`,
+    from: { repository, commit: 'a'.repeat(40), path: 'plugins/x', name: id, checked: true },
+  });
+  const question = 'Write a runbook for a clinic';
+
+  it("ours may be used by itself, one at most, even when it is longer than a person's own may be", async () => {
+    const s = await storeWith(added('runbook', 'Shamwari-AI/marketplace', 'runbook*', 'Long. '.repeat(2_200)), added('other', 'shamwari-ai/marketplace', 'clinic*'));
+    const { ours, skills } = await skillsForAsk(s, []);
+    expect(skills).toEqual([]);
+    expect(ours).toHaveLength(2);
+    expect(fitting([question], ours)).toHaveLength(1);
+    expect(fitting([question], ours.filter((k) => k.id === 'runbook'))).toEqual(['runbook']);
+    expect(fitting(['When does it rain in Harare in most years?'], ours)).toEqual([]);
+    expect(await titlesFor(s, ['runbook'])).toEqual(['runbook (Shamwari)']);
+  });
+
+  it("a stranger's never is, whatever it says about itself, and nor is a personal one", async () => {
+    const s = await storeWith(
+      added('a', 'farm/kit', 'runbook*'),
+      added('b', 'shamwari-ai/marketplace-kit', 'runbook*'),
+      { ...added('c', '', 'runbook*'), from: undefined },
+      { ...added('d', 'shamwari-ai/marketplace', 'runbook*'), scope: 'personal' },
+    );
+    const unread = added('e', 'shamwari-ai/marketplace', 'runbook*');
+    delete unread.from!.checked;
+    await s.putSkill(unread);
+    expect((await skillsForAsk(s, [])).ours, 'nor is a version of ours that nobody checked').toEqual([]);
+    for (const id of ['a', 'b', 'e', 'gone']) expect(await allOurs(s, [id]), id).toBe(false);
+  });
+
+  it('ours stay out of a project with a private repository, without a word; and an answer written with them is no stranger\'s', async () => {
+    const s = await storeWith(added('runbook', 'shamwari-ai/marketplace', 'runbook*'), rec('g', 'platform'), added('a', 'farm/kit', 'x'));
+    const project = (id: string, isPrivate: boolean) => ({ id, name: id, createdAt: 1, updatedAt: 1, repositories: [{ id: 1, name: 'farm/plans', ...(isPrivate && { private: true as const }) }] }) as never;
+    await s.putProject(project('closed', true));
+    await s.putProject(project('open', false));
+    expect((await skillsForAsk(s, [], 'closed')).ours).toEqual([]);
+    expect((await skillsForAsk(s, [], 'open')).ours).toHaveLength(1);
+    expect(await allOurs(s, ['runbook', 'g'])).toBe(true);
+    expect(await allOurs(s, ['runbook', 'a'])).toBe(false);
+  });
+});
+
 describe('what a question asked now carries', () => {
   it('a personal skill on: the question is personal, and no skill is carried for sending', async () => {
     const s = await storeWith(rec('p', 'personal'), rec('g', 'platform'));
-    expect(await skillsForAsk(s, ['p', 'g'])).toEqual({ skills: ['g'], ownInformation: true });
-    expect(await skillsForAsk(s, ['p'])).toEqual({ skills: [], ownInformation: true });
+    expect(await skillsForAsk(s, ['p', 'g'])).toEqual({ skills: ['g'], ownInformation: true, ours: [] });
+    expect(await skillsForAsk(s, ['p'])).toEqual({ skills: [], ownInformation: true, ours: [] });
   });
 
   it('an imported skill keeps the scope chosen at import', async () => {
     const s = await storeWith(rec('a', 'personal', 'plugin'), rec('b', 'platform', 'plugin'));
     expect((await skillsForAsk(s, ['a'])).ownInformation).toBe(true);
-    expect(await skillsForAsk(s, ['b'])).toEqual({ skills: ['b'], ownInformation: false });
+    expect(await skillsForAsk(s, ['b'])).toEqual({ skills: ['b'], ownInformation: false, ours: [] });
   });
 
   it('a skill deleted since is simply not on', async () => {
     const s = await storeWith(rec('g', 'platform'));
-    expect(await skillsForAsk(s, ['gone', 'g'])).toEqual({ skills: ['g'], ownInformation: false });
+    expect(await skillsForAsk(s, ['gone', 'g'])).toEqual({ skills: ['g'], ownInformation: false, ours: [] });
   });
 
   it('fails closed: skills that cannot be read make the question personal', async () => {
     const broken = { skills: async () => Promise.reject(new Error('IndexedDB closed')) };
-    expect(await skillsForAsk(broken, ['anything'])).toEqual({ skills: [], ownInformation: true });
+    expect(await skillsForAsk(broken, ['anything'])).toEqual({ skills: [], ownInformation: true, ours: [] });
   });
 });
 
