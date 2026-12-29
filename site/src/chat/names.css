@@ -47,6 +47,9 @@
   --focus-ring: 2px solid var(--ring);
   /* The brand colour laid lightly over the page, and the brand button under a pointer. */
   --primary-tint: color-mix(in oklab, var(--primary) 15%, var(--background));
+  /* The brand colour for words, icons and the mark. On a dark page the brand blue is only 3.8:1, enough for a button but dim as
+     a word, so there they take it halfway to Mzizi's light sodalite (over 6:1), and the bubble takes Mzizi's dark one. */
+  --brand-ink: var(--primary);
   --primary-hover: color-mix(in oklab, var(--primary) 85%, var(--color-sodalite-container));
   /* A small round mark: the account's picture in the sidebar, the receipt on a message, the room a radio leaves. */
   --mark: 1.75rem;
@@ -62,6 +65,16 @@
   /* How fast a thing answers a tap, and how long a panel takes to slide. */
   --quick: 0.15s;
   --slide: 200ms;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --brand-ink: color-mix(in oklab, var(--color-sodalite), var(--color-sodalite-on-container));
+    --primary-tint: var(--color-sodalite-container);
+  }
+}
+:root[data-theme='dark'] {
+  --brand-ink: color-mix(in oklab, var(--color-sodalite), var(--color-sodalite-on-container));
+  --primary-tint: var(--color-sodalite-container);
 }
 @media (min-width: 64rem) {
   :root {

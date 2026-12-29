@@ -1,0 +1,57 @@
+# shamwari-live
+
+Live facts for Shamwari's answers, read from our own services when a question needs them. Everyone has it: there
+is nothing to install or choose. It has no public address. Only `shamwari-gateway` calls it, over a service binding.
+
+```text
+shamwari-gateway (gateway/src/live.ts)  ->  shamwari-live  ->  mukoko-weather-api
+```
+
+It is a Worker of its own so that a fault in a service, or a release of this code, cannot take chat down.
+
+## What it answers
+
+| Service | Asked of             | Used for                                                   |
+| ------- | -------------------- | ---------------------------------------------------------- |
+| Weather | `mukoko-weather-api` | present conditions and the next 7 days for a town, by name |
+
+`POST /v1/live` takes `{ "question": "...", "previous": "..." }` and answers:
+
+```json
+{
+  "items": [{ "service": "weather", "title": "Weather in Harare", "content": "...", "authority": "Mukoko Weather", "url": "https://weather.mukoko.com/harare" }],
+  "notes": []
+}
+```
+
+An item becomes a cited source in the answer. A note tells the model what to do when a service was needed but had no
+fact to give: ask which town, say the place is not known, or say the weather can't be checked. It never guesses.
+
+## Rules
+
+- **Reads only.** Anything that changes data needs the owner's decision first.
+- **Plain rules decide** whether a question is for a service (`plan` in each service). No model, and no call for any
+  other question.
+- **Personal questions never arrive.** The gateway sends only questions a cloud model may already see, and only the
+  last two. The service is sent the town's name and nothing else.
+- **Each service has its own time limit**, and they run side by side. A slow one costs its own fact only.
+- Logs hold a service's name and the kind of fault, never a question or a place.
+- A question about "my area" counts as personal, so it is not sent here and gets no live weather.
+- The Shona and Ndebele weather words in `src/weather.ts` still need a native speaker's check.
+
+## Release order
+
+Deploy this Worker before the gateway release that binds to it (`LIVE` in `gateway/wrangler.jsonc`): a binding to a
+Worker that doesn't exist fails the gateway's deploy. The gateway works without the binding.
+
+```bash
+npm ci && npm run typecheck && npm test
+npm run deploy
+```
+
+To switch it off, take the `LIVE` binding out of the gateway.
+
+## Adding a service
+
+Write a `LiveService` (`src/types.ts`), add it to `SERVICES` in `src/index.ts`, and bind its Worker in
+`wrangler.jsonc`.

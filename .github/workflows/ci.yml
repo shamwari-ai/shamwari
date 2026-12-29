@@ -34,11 +34,13 @@ jobs:
       core: ${{ steps.f.outputs.core }}
       core_worker: ${{ steps.f.outputs.core_worker }}
       plugins_worker: ${{ steps.f.outputs.plugins_worker }}
+      projects: ${{ steps.f.outputs.projects }}
       docs_site: ${{ steps.f.outputs.docs_site }}
       site: ${{ steps.f.outputs.site }}
       app: ${{ steps.f.outputs.app }}
       mobile: ${{ steps.f.outputs.mobile }}
       factory: ${{ steps.f.outputs.factory }}
+      live: ${{ steps.f.outputs.live }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -72,11 +74,13 @@ jobs:
             echo "core=$(hit '^(core/|gateway/|scripts/|db/|\.github/workflows/(deploy|smoke-production)\.yml)')"
             echo "core_worker=$(hit '^workers/core/')"
             echo "plugins_worker=$(hit '^workers/plugins/')"
+            echo "projects=$(hit '^workers/projects/')"
             echo "docs_site=$(hit '^docs-site/')"
             echo "site=$(hit '^(site/|docs/|skills/)')"
             echo "app=$(hit '^(site/|skills/)')"
             echo "mobile=$(hit '^mobile/')"
             echo "factory=$(hit '^factory/')"
+            echo "live=$(hit '^workers/live/')"
           } >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
 
@@ -107,6 +111,35 @@ jobs:
       - name: Unit tests
         run: npm test
         working-directory: gateway
+
+  live:
+    name: Live services Worker (types, tests, bundle)
+    needs: changes
+    if: needs.changes.outputs.live == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: workers/live
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: workers/live/package-lock.json
+
+      - run: npm ci
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+      # Needs no Cloudflare credential: it bundles the Worker and reads its bindings.
+      - name: Bundle
+        run: npx wrangler deploy --dry-run
 
   core-worker:
     name: Core Worker (types, tests)
@@ -159,6 +192,35 @@ jobs:
       - name: Unit tests
         run: npm test
         working-directory: workers/plugins
+
+  projects:
+    name: Projects Worker (types, tests, bundle)
+    needs: changes
+    if: needs.changes.outputs.projects == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: workers/projects
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: workers/projects/package-lock.json
+
+      - run: npm ci
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+      # Needs no Cloudflare credential: it bundles the Worker and reads its bindings.
+      - name: Bundle
+        run: npx wrangler deploy --dry-run
 
   core:
     name: Core (imports, syntax)

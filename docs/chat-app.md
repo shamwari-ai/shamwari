@@ -120,12 +120,22 @@ Where the chat departs from the library, and why:
   Mzizi's own profile card, tabs, groups and rows (`@bundu/ui/app/*`), the ones every Mukoko app shows. The markup is one
   built piece, `/chat/pages/` (`app-src/pages/chat/pages/index.astro`), and `src/chat/pages.ts` fetches it, its look and
   its words (`page-strings.ts`) when a page is first opened, or once the chat is idle; the service worker keeps it for
-  offline use. None of it is in the first load, and `check.mjs` gives it a budget of its own (12 KB gzipped). If it cannot
+  offline use. None of it is in the first load, and `check.mjs` gives it a budget of its own (14 KB gzipped). If it cannot
   be loaded the page says so and offers Try again. A row is added only when Shamwari can really do the thing: there are no
   alerts, interests or places here because nothing is behind them yet. `src/chat/work.ts` fills the lists by copying Mzizi's
   own row, never by drawing one, and `e2e/sidenav.spec.ts` compares every page's title and cards with those of Settings.
-- **One search.** `#search` (`src/chat/search.ts`) looks in chats and everything said in them, projects, saved answers and
-  skills, on this device only. It replaced the side menu's field, which knew only the names of chats.
+- **An update is seen, and applied, from any page.** The card "A new Shamwari is ready" stands outside the chat's dock, because
+  every other page hides the dock. "Check for updates" in Settings is a request, so the new version then applies by itself; a
+  draft holds it back and is named as the reason, and a download that fails says so (`main.ts`, `update-reload.ts`).
+- **The brand colour in the dark.** `--primary` fills buttons. Words, icons and the mark take `--brand-ink`, which is the same
+  blue in light and halfway to Mzizi's light sodalite in dark. `e2e/brand.spec.ts` measures both.
+- **The panel beside the chat.** The last button of the top bar opens it once something has been said (`src/chat/panel.ts`,
+  part of the pages piece). Context lists the chat's project, skills, files and sources; Tasks the tasks written from it;
+  Artifacts the answers kept from it, and one of those opens there with its versions. From 64rem it is a column beside the
+  chat and the device remembers whether it was open; below that it is a sheet which never opens by itself. It reads only this
+  device. A browser gets a tab when there is one (#494).
+- **One search.** `#search` (`src/chat/search.ts`) looks in chats and everything said in them, projects, tasks, saved answers
+  and skills, on this device only. It replaced the side menu's field, which knew only the names of chats.
   - Profile: You (your details, what is on this device), Usage (`docs/usage-limits.md`, asked for again each time it is shown;
     the message for a used-up limit links to it), Apps (the other Mukoko apps).
   - Settings, General: theme, language, offline mode, install, version and updates, the API, sign out. Privacy: save a copy
@@ -389,6 +399,10 @@ notes and finished tasks. `src/chat/task.ts` holds what may follow what, `src/ch
   exist yet; no step leads to them from a person's task, so the app never looks as if it had done the work.
 - **On this device**, in the same per-account store as the chats. Nothing is sent. Delete everything removes tasks too; deleting a
   project keeps its tasks.
+- **In a project** (`src/chat/projects-ui.ts`). `#projects/<id>` shows the project's tasks, chats and saved answers, and
+  `#projects/edit/new` (or `/edit/<id>`) names it and says what it is for. A task, chat or answer says which project it is in; a
+  project keeps no list of its own, so the project's page and the Tasks page cannot disagree. What a project is for is shown to the
+  person only: it is not sent with a question.
 
 ## Attachments, phase 1: on this device only (2026-11-12)
 
