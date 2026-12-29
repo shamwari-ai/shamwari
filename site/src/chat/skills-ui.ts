@@ -33,7 +33,7 @@ export interface SkillsHost {
 const fill = (t: string, v: Record<string, string | number>) => t.replace(/\{(\w+)\}/g, (_m, k: string) => String(v[k] ?? ''));
 
 /** One problem, in the chosen language. */
-export function problemText(p: SkillProblem, s: Strings): string {
+export function problemText(p: SkillProblem, s: PageStrings): string {
   switch (p.code) {
     case 'missing':
       return s.skillErrMissing;

@@ -521,7 +521,7 @@ a build with `PUBLIC_CHAT_SKILLS=false` leaves it out and Plugins goes back to a
   constant system prompt and the Ground context, never in place of it (`gateway/src/skills.ts`); as a second check it runs the personal
   rules over each skill's own words, and a skill that looks personal makes the request personal scope too. Tests:
   `gateway/test/scope-decision.test.ts` ("skills: ..."), `site/test/app/skills.test.ts`, `site/e2e/skills.spec.ts`.
-- **Languages.** Every new string is in `strings.ts`, `strings-sn.ts` and `strings-nd.ts`. The builder's words are English in the Shona
+- **Languages.** What the chat says is in `strings.ts`, `strings-sn.ts` and `strings-nd.ts`; what only a page says is in `page-strings.ts`, out of the first load (a test checks this). The builder's words are English in the Shona
   and Ndebele files (the fallback those files already use for Plugins, Skills and MCP) except Cancel, Delete and Name, which reuse words the
   files already have. A native speaker should write the rest.
 - **Published platform skills** (#435): `skills/zimbabwe-law-and-tax`, `skills/shona-ndebele-drafting` and
