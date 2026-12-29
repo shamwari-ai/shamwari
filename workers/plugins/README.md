@@ -63,7 +63,9 @@ The Mzizi plugin is a server and seven skills (`mzizi-design`, `mzizi-roots`, `m
   changes only in a pull request that a person reads.
 - To take a newer Mzizi release: `node scripts/sync-mzizi-skills.mjs`, read the diff, open a pull request.
   `node scripts/sync-mzizi-skills.mjs --check` says whether Mzizi serves a newer version.
-- The skills are large (7 to 62 KB). One travels with a question only when the question is about Mzizi.
+- The skills are large (7 to 62 KB). One travels with a question only when the question is about Mzizi, and at most
+  10,000 characters of it: a larger skill is cut to its opening and the parts that share words with the question, in
+  the skill's own order (`partsFor`). Sent whole, one Mzizi question cost a person about 17,000 tokens.
 - They were written for an assistant with tools. Chat has none, and the gateway says so in front of the skill.
 
 ## Lookups for chat

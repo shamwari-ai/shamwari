@@ -19,8 +19,18 @@ export interface PluginSkill {
   instructions: string;
 }
 
-/** One at most: the largest is 62 KB, and it travels with the question. */
+/** One at most, and only the parts of it that fit: it travels with the question, and the person's usage pays for it. */
 export const GUIDANCE_MAX_SKILLS = 1;
+/**
+ * The most of one skill that goes with a question. The largest is 62 KB, about 17,000 tokens: sent whole, one Mzizi
+ * question cost what ten others do (seen live, 2026-12-29). A skill that is larger than this is cut to the parts that
+ * share words with the question (`partsFor`).
+ */
+export const GUIDANCE_MAX_CHARS = 10_000;
+/** A larger part is split at blank lines, so that one long section does not take the whole allowance. */
+const PART_MAX_CHARS = 2_000;
+/** How much of a skill's opening, before its first heading, always goes: it says what the skill is. */
+const OPENING_MAX_CHARS = 1_500;
 /** A longer text is pasted work, not a question about one of these. */
 export const GUIDANCE_MAX_QUESTION = 2_000;
 
@@ -71,18 +81,108 @@ export function fits(question: string, when: string): boolean {
     });
 }
 
+const STOP = new Set(
+  'the and for with that this what which when where how why who are was were does did can could should would has have had not you your our from into about than then them they its use using mzizi there here any all one two get make made need want like just also more most some such very will shall may might'.split(' '),
+);
+
+/** The words of a question worth looking for: three letters or more, not the common ones. */
+function wordsOf(question: string): string[] {
+  const found = question.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}-]{2,}/gu) ?? [];
+  return [...new Set(found.filter((w) => !STOP.has(w)))].slice(0, 40);
+}
+
+interface Part {
+  heading: string;
+  text: string;
+}
+
+/** Blocks of text parted by blank lines, a code block kept in one piece. `isHeading` is false inside a code block. */
+function blocksOf(text: string): { text: string; isHeading: boolean }[] {
+  const blocks: { text: string; isHeading: boolean }[] = [];
+  let lines: string[] = [];
+  let fenced = false;
+  const push = () => {
+    if (lines.some((l) => l.trim())) blocks.push({ text: lines.join('\n').trim(), isHeading: /^#{2,3} /.test(lines[0] ?? '') });
+    lines = [];
+  };
+  for (const line of text.split('\n')) {
+    if (!fenced && (!line.trim() || /^#{2,3} /.test(line))) push();
+    if (/^\s*```/.test(line)) fenced = !fenced;
+    if (line.trim() || fenced) lines.push(line);
+  }
+  push();
+  return blocks;
+}
+
+/** A skill as its opening and its sections, a long section in pieces. A `##` line inside a code block is not a heading. */
+function partsOf(instructions: string): { opening: string; parts: Part[] } {
+  let opening = '';
+  let open = true;
+  const parts: Part[] = [];
+  let heading = '';
+  let piece = '';
+  const push = () => {
+    if (piece) parts.push({ heading, text: piece.startsWith(heading) ? piece : `${heading} (continued)\n\n${piece}` });
+    piece = '';
+  };
+  for (const block of blocksOf(instructions)) {
+    if (block.isHeading) {
+      push();
+      open = false;
+      heading = block.text.split('\n', 1)[0]!.trim();
+    }
+    if (open) {
+      // Whole blocks only, so the opening never stops inside a code block or a sentence.
+      if (opening.length + block.text.length <= OPENING_MAX_CHARS) opening += (opening ? '\n\n' : '') + block.text;
+      else open = false;
+      if (open) continue;
+      heading = '';
+    }
+    if (piece && piece.length + block.text.length > PART_MAX_CHARS) push();
+    piece += (piece ? '\n\n' : '') + block.text;
+  }
+  push();
+  return { opening, parts };
+}
+
+/**
+ * The parts of a skill that fit a question, in the skill's own order, within `max` characters. A skill that fits whole
+ * is returned whole. Otherwise: its opening, then the parts that share the most words with the question (a word in a
+ * heading counts three times), then, if room is left, the parts that follow from the top.
+ */
+export function partsFor(instructions: string, question: string, max = GUIDANCE_MAX_CHARS): string {
+  if (instructions.length <= max) return instructions;
+  const { opening, parts } = partsOf(instructions);
+  const words = wordsOf(question);
+  const scored = parts.map((p, at) => {
+    const heading = p.heading.toLowerCase();
+    const text = p.text.toLowerCase();
+    return { at, p, score: words.reduce((n, w) => n + (heading.includes(w) ? 3 : text.includes(w) ? 1 : 0), 0) };
+  });
+  const head = opening;
+  let left = max - head.length;
+  const kept = new Set<number>();
+  for (const s of [...scored].sort((a, b) => b.score - a.score || a.at - b.at)) {
+    const cost = s.p.text.length + 2;
+    if (cost > left) continue;
+    kept.add(s.at);
+    left -= cost;
+  }
+  return [head, ...scored.filter((s) => kept.has(s.at)).map((s) => s.p.text)].filter(Boolean).join('\n\n');
+}
+
 /** A short follow-up ("and on a phone?") belongs to the question before it. */
 const FOLLOW_UP_WORDS = 6;
 const isFollowUp = (q: string) => q.trim().split(/\s+/).length <= FOLLOW_UP_WORDS;
 
 export function guidanceFor(question: string, previous?: string): PluginSkill[] {
-  const pick = (q: string) =>
+  const pick = (q: string, about: string) =>
     PLUGIN_SKILLS.filter((s) => fits(q, s.when))
       .slice(0, GUIDANCE_MAX_SKILLS)
-      .map(({ when: _when, ...skill }) => skill);
-  const now = pick(question);
+      .map(({ when: _when, ...skill }) => ({ ...skill, instructions: partsFor(skill.instructions, about) }));
+  const now = pick(question, question);
   if (now.length || !previous || !isFollowUp(question)) return now;
-  return pick(previous);
+  return pick(previous, `${previous} ${question}`);
 }
 
 /** The gateway's parsed body: `{ question, previous? }`. Null when it is not that. */
