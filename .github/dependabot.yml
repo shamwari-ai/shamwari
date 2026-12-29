@@ -1,39 +1,89 @@
-# Dependabot opens its PRs against staging: changes go to staging and are
-# released to main by the automatic release PR, never merged straight into
-# main. Version updates wait 7 days after a release (cooldown), since a
-# just-published package is the likeliest to be malicious or broken; the
-# cooldown does not delay security updates.
+# Dependabot opens its PRs against main, the only integration branch (staging
+# was retired). To keep the number of open PRs small, each ecosystem's updates
+# come grouped: one PR for every minor and patch bump, and one for the majors,
+# which need deliberate work (see #353). Version updates wait 7 days after a
+# release (cooldown), since a just-published package is the likeliest to be
+# malicious or broken; the cooldown does not delay security updates, and
+# security updates are not grouped, so each one arrives on its own.
 version: 2
 updates:
   - package-ecosystem: npm
     directories:
       - /docs-site
+      - /factory
       - /gateway
       - /mobile
       - /site
-    target-branch: staging
+      - /workers/chats
+      - /workers/core
+      - /workers/live
+      - /workers/projects
+    target-branch: main
     schedule:
       interval: weekly
     cooldown:
       default-days: 7
     groups:
-      astro:
-        patterns:
-          - "astro"
-          - "@astrojs/*"
+      npm-minor-and-patch:
+        applies-to: version-updates
+        update-types:
+          - minor
+          - patch
+      npm-major:
+        applies-to: version-updates
+        update-types:
+          - major
+    # Held majors (owner, 2026-11-23). Minor and patch updates still arrive.
+    ignore:
+      # TypeScript 7: held until Astro and typescript-eslint support TS 7;
+      # remove then. All five packages stay on TypeScript 6.x and keep
+      # getting its minors and patches.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+      # async-storage 3 changes native code. Over-the-air updates reach every
+      # installed build with the same app version, so it needs a new native
+      # build first (a cost the owner approves, #144).
+      - dependency-name: "@react-native-async-storage/async-storage"
+        update-types: ["version-update:semver-major"]
+
+  # The factory image's base images are pinned by digest; this proposes the
+  # updates. The OpenCode pin inside it is changed by hand, together with
+  # factory/src/opencode.ts (its config shape follows the pinned release).
+  - package-ecosystem: docker
+    directory: /factory
+    target-branch: main
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
 
   - package-ecosystem: pip
     directory: /core
-    target-branch: staging
+    target-branch: main
     schedule:
       interval: weekly
     cooldown:
       default-days: 7
+    groups:
+      pip-minor-and-patch:
+        applies-to: version-updates
+        update-types:
+          - minor
+          - patch
+      pip-major:
+        applies-to: version-updates
+        update-types:
+          - major
 
   - package-ecosystem: github-actions
     directory: /
-    target-branch: staging
+    target-branch: main
     schedule:
       interval: weekly
     cooldown:
       default-days: 7
+    groups:
+      actions:
+        applies-to: version-updates
+        patterns:
+          - "*"

@@ -1,4 +1,4 @@
-import type { Answer, AskError, ChatRequest, ChatResponse, Citation, Result } from './types';
+import type { Answer, AskError, ChatRequest, ChatResponse, Citation, FailureReason, Result, UsageLimit } from './types';
 
 export interface ClientConfig {
   /** e.g. https://api.shamwari.ai — no trailing slash needed. */
@@ -25,10 +25,8 @@ export interface AskOptions {
   idempotencyKey?: string;
   signal?: AbortSignal;
   /**
-   * The seam for streaming. The gateway answers in one piece today
-   * (streaming is "deliberately not in this phase", CLAUDE.md), so this is
-   * never called yet; an SSE reader will call it with the text so far and
-   * the UI is already built to render it.
+   * Called with the answer so far as SSE tokens arrive. Also called once
+   * with the full text when the gateway answers in one JSON piece.
    */
   onProgress?: (textSoFar: string) => void;
 }
@@ -77,13 +75,24 @@ export function parseCitations(v: unknown): Citation[] {
   });
 }
 
+/** The project's repositories, and the skills added from GitHub, that the answer was written without; and whether it was written with such a skill. */
+function unreadOf(repositories: unknown, skills: unknown): Pick<Answer, 'repositoriesUnread' | 'addedSkills'> {
+  const names = [repositories, skills].flatMap((v) => {
+    const { unread } = asObject(v);
+    return Array.isArray(unread) ? unread.slice(0, 3).flatMap((r) => str(asObject(r).name ?? asObject(r).repository)?.slice(0, 140) ?? []) : [];
+  });
+  const { used } = asObject(skills);
+  return { ...(names.length && { repositoriesUnread: names }), ...(Array.isArray(used) && used.length && { addedSkills: true as const }) };
+}
+
 /** Turn the gateway's JSON into an Answer, or null if it is not an answer at all. */
 export function parseAnswer(body: unknown): Answer | null {
   const b = asObject(body) as Partial<ChatResponse>;
   const text = str(b.choices?.[0]?.message?.content);
   const meta = asObject(b.shamwari);
   if (!text || typeof b.id !== 'string') return null;
-  const scope = meta.scope === 'personal' || meta.scope === 'community' ? meta.scope : 'platform';
+  const scope = meta.scope;
+  if (scope !== 'personal' && scope !== 'community' && scope !== 'platform') return null;
   return {
     id: b.id,
     text,
@@ -94,11 +103,56 @@ export function parseAnswer(body: unknown): Answer | null {
     inferencePath: str(meta.inference_path) ?? 'gateway',
     degraded: meta.degraded === true,
     modelServed: str(meta.model_served),
+    ...(str(meta.model_name) ? { modelName: str(meta.model_name)! } : {}),
     citations: parseCitations(meta.citations),
+    ...(typeof meta.memory_chars === 'number' ? { memoryChars: meta.memory_chars } : {}),
+    ...(meta.answered_without_own_information === true ? { withoutOwnInformation: true as const } : {}),
+    ...unreadOf(meta.repositories, meta.added_skills),
   };
 }
 
+const REASONS_MAX = 5;
+const REASON_CHARS = 200;
+
+/**
+ * The gateway's reasons for a failure (gateway/src/failure.ts). Cleaned there; bounded again here so a
+ * misbehaving server cannot fill the screen. Anything that is not the expected shape is dropped.
+ */
+export function parseReasons(v: unknown): FailureReason[] {
+  if (!Array.isArray(v)) return [];
+  return v.slice(0, REASONS_MAX).flatMap((r) => {
+    const o = asObject(r);
+    const message = str(o.message);
+    if (!message) return [];
+    const code = typeof o.code === 'number' ? String(o.code) : str(o.code);
+    return [
+      {
+        step: (str(o.step) ?? 'gateway').slice(0, 40),
+        status: typeof o.status === 'number' && Number.isFinite(o.status) ? o.status : null,
+        code: code ? code.slice(0, 40) : null,
+        message: message.length > REASON_CHARS ? `${message.slice(0, REASON_CHARS - 1)}…` : message,
+      },
+    ];
+  });
+}
+
+/** The used-up window a signed-in person's 429 names, or null when it is any other 429. */
+function parseLimit(o: Record<string, unknown>): UsageLimit | null {
+  const { window, resets_at: at } = o;
+  if (window !== 'seven_hours' && window !== 'week' && window !== 'month') return null;
+  return typeof at === 'string' && Number.isFinite(Date.parse(at)) ? { window, resetsAt: at } : null;
+}
+
 function classify(status: number, body: unknown, headers: Headers): Result<never> {
+  const r = classifyKind(status, body, headers);
+  if (r.ok) return r;
+  const o = asObject(body);
+  const reasons = parseReasons(o.reasons);
+  const requestId = str(o.request_id);
+  return reasons.length || requestId ? { ok: false, error: { ...r.error, reasons, requestId: requestId?.slice(0, 64) ?? null } } : r;
+}
+
+function classifyKind(status: number, body: unknown, headers: Headers): Result<never> {
   const o = asObject(body);
   const code = str(o.error);
   const retry = Number(headers.get('Retry-After'));
@@ -112,11 +166,110 @@ function classify(status: number, body: unknown, headers: Headers): Result<never
   }
   if (status === 401) return fail('unauthorized', 401);
   if (status === 402) return fail('payment_required', 402, { upgradeUrl: safeUrl(o.upgrade) });
+  if (status === 403 && code === 'not_provisioned') return fail('setting_up', 403);
   if (status === 403) return fail('forbidden_scope', 403);
-  if (status === 429) return fail('rate_limited', 429, { retryAfterSec, upgradeUrl: safeUrl(o.upgrade) });
-  if (status === 400) return fail('bad_request', 400);
+  if (status === 429) {
+    const limit = parseLimit(o);
+    return fail('rate_limited', 429, { retryAfterSec, upgradeUrl: safeUrl(o.upgrade), ...(limit ? { limit } : {}) });
+  }
+  if (status === 400) return fail(code === 'model_not_available' ? 'model_unavailable' : 'bad_request', 400);
   if (status >= 500) return fail('unavailable', status, { retryAfterSec });
   return fail('unknown', status);
+}
+
+/** Split a growing SSE buffer into complete events. */
+export function takeSseEvents(buf: string): { events: string[]; rest: string } {
+  const normalised = buf.replace(/\r\n/g, '\n');
+  const events: string[] = [];
+  let rest = normalised;
+  for (;;) {
+    const i = rest.indexOf('\n\n');
+    if (i < 0) break;
+    events.push(rest.slice(0, i));
+    rest = rest.slice(i + 2);
+  }
+  return { events, rest };
+}
+
+export function sseDataLines(event: string): string {
+  return event
+    .split('\n')
+    .filter((l) => l.startsWith('data:'))
+    .map((l) => l.slice(5).replace(/^ /, ''))
+    .join('\n');
+}
+
+/**
+ * Read a chat-completions SSE body into one Answer. `onChunk` resets the idle
+ * timeout so a live stream is not killed while tokens are still arriving.
+ */
+async function readChatStream(
+  res: Response,
+  opts: AskOptions,
+  onChunk: () => void,
+): Promise<Result<Answer>> {
+  const reader = res.body!.getReader();
+  const dec = new TextDecoder();
+  let buf = '';
+  let id = '';
+  let text = '';
+  let finish = 'stop';
+  let shamwari: unknown = {};
+  const onAbort = () => void reader.cancel().catch(() => undefined);
+  opts.signal?.addEventListener('abort', onAbort, { once: true });
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) {
+        buf += dec.decode();
+        break;
+      }
+      onChunk();
+      buf += dec.decode(value, { stream: true });
+      const taken = takeSseEvents(buf);
+      buf = taken.rest;
+      for (const ev of taken.events) {
+        const data = sseDataLines(ev);
+        if (!data || data === '[DONE]') continue;
+        let chunk: {
+          id?: string;
+          choices?: { delta?: { content?: string }; finish_reason?: string | null }[];
+          shamwari?: unknown;
+          error?: unknown;
+        };
+        try {
+          chunk = JSON.parse(data) as typeof chunk;
+        } catch {
+          continue;
+        }
+        if (chunk.error) return fail('unavailable', res.status);
+        if (typeof chunk.id === 'string') id = chunk.id;
+        const piece = chunk.choices?.[0]?.delta?.content;
+        if (typeof piece === 'string' && piece) {
+          text += piece;
+          opts.onProgress?.(text);
+        }
+        if (chunk.choices?.[0]?.finish_reason) finish = chunk.choices[0].finish_reason ?? finish;
+        if (chunk.shamwari) shamwari = chunk.shamwari;
+      }
+    }
+    if (opts.signal?.aborted) return fail('offline');
+    const answer = parseAnswer({
+      id,
+      choices: [{ message: { role: 'assistant', content: text }, finish_reason: finish }],
+      shamwari,
+    });
+    return answer ? { ok: true, value: answer } : fail('unknown', res.status);
+  } catch {
+    return fail('offline');
+  } finally {
+    opts.signal?.removeEventListener('abort', onAbort);
+    try {
+      reader.releaseLock();
+    } catch {
+      /* cancelled */
+    }
+  }
 }
 
 export function createClient(config: ClientConfig) {
@@ -128,7 +281,7 @@ export function createClient(config: ClientConfig) {
     if (!key) return fail('unauthorized');
 
     const timeout = new AbortController();
-    const timer = setTimeout(() => timeout.abort(), config.timeoutMs ?? 45_000);
+    let timer = setTimeout(() => timeout.abort(), config.timeoutMs ?? 45_000);
     const onAbort = () => timeout.abort();
     opts.signal?.addEventListener('abort', onAbort, { once: true });
     if (opts.signal?.aborted) timeout.abort(); // already stopped: the listener above would never fire
@@ -147,11 +300,20 @@ export function createClient(config: ClientConfig) {
           'X-Shamwari-Channel': 'pwa',
           ...(opts.idempotencyKey ? { 'Idempotency-Key': opts.idempotencyKey } : {}),
         },
-        body: JSON.stringify({ reach: 'r2', ...req }),
+        body: JSON.stringify({ reach: 'r2', stream: true, ...req }),
       });
+      const ctype = res.headers.get('Content-Type') ?? '';
+      if (res.ok && ctype.includes('text/event-stream') && res.body) {
+        const streamed = await readChatStream(res, { ...opts, signal: timeout.signal }, () => {
+          clearTimeout(timer);
+          timer = setTimeout(() => timeout.abort(), config.timeoutMs ?? 45_000);
+        });
+        return streamed;
+      }
       const body: unknown = await res.json().catch(() => null);
       if (!res.ok) return classify(res.status, body, res.headers);
       const answer = parseAnswer(body);
+      if (answer) opts.onProgress?.(answer.text);
       return answer ? { ok: true, value: answer } : fail('unknown', res.status);
     } catch {
       // fetch rejects for no network, DNS, TLS, CORS and our own timeout. To
@@ -165,19 +327,52 @@ export function createClient(config: ClientConfig) {
 
   async function ask(req: ChatRequest, opts: AskOptions = {}): Promise<Result<Answer>> {
     const first = await once(req, opts);
-    if (first.ok || first.error.kind !== 'unauthorized' || first.error.status !== 401) return first;
-    // A 401 from the gateway (not a missing key): one silent renewal, one more try.
+    if (first.ok) return first;
+    const settingUp = first.error.kind === 'setting_up';
+    if (!settingUp && (first.error.kind !== 'unauthorized' || first.error.status !== 401)) return first;
+    // A 401 from the gateway (not a missing key), or a sign-in from before the account was ready: one silent renewal, one more try.
     if (!config.onUnauthorized) return first;
     if (!(await config.onUnauthorized())) {
       // The renewal did not produce a fresh credential (offline, a 5xx, a firewall). The gateway
       // did reject the old one, but nothing was repeated, so this is not the final 401 that ends
       // a session: report "no credential" and let the caller treat it as "did not arrive".
-      return { ok: false, error: { ...first.error, status: null } };
+      return settingUp ? first : { ok: false, error: { ...first.error, status: null } };
     }
     return once(req, opts);
   }
 
-  return { ask };
+  /** Fetch only on demand, with the same authenticated session as chat. Never infer availability from a model name. */
+  async function models(signal: AbortSignal): Promise<Result<unknown>> {
+    const once = async (): Promise<Result<unknown>> => {
+      const key = await config.getKey();
+      if (!key) return fail('unauthorized');
+      const controller = new AbortController();
+      const stop = () => controller.abort();
+      signal.addEventListener('abort', stop, { once: true });
+      if (signal.aborted) stop();
+      const timer = setTimeout(stop, config.timeoutMs ?? 45_000);
+      try {
+        const res = await doFetch(`${base}/v1/models`, {
+          signal: controller.signal,
+          cache: 'no-store',
+          headers: { Authorization: `Bearer ${key}`, 'X-Shamwari-Channel': 'pwa' },
+        });
+        const body: unknown = await res.json().catch(() => null);
+        if (!res.ok) return classify(res.status, body, res.headers);
+        return body === null ? fail('unknown', res.status) : { ok: true, value: body };
+      } catch {
+        return fail('offline');
+      } finally {
+        signal.removeEventListener('abort', stop);
+        clearTimeout(timer);
+      }
+    };
+    const first = await once();
+    if (!first.ok && first.error.status === 401 && !signal.aborted && await config.onUnauthorized?.()) return once();
+    return first;
+  }
+
+  return { ask, models };
 }
 
 export type Client = ReturnType<typeof createClient>;

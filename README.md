@@ -137,22 +137,80 @@ Claude Code — a coding agent working here starts with a real map of the
 codebase instead of grepping cold. If you use a different agent, `graft
 init --agents <yours>` wires it in.
 
+## Official plugin and MCP servers
+
+The repository is the Shamwari plugin. Manifests live in
+[`.cursor-plugin/plugin.json`](./.cursor-plugin/plugin.json) and
+[`.claude-plugin/plugin.json`](./.claude-plugin/plugin.json). Skills load
+from [`skills/`](./skills/). MCP servers are the seven first-party
+endpoints:
+
+| Server          | URL                              | Auth  |
+| --------------- | -------------------------------- | ----- |
+| Kweli           | `https://kweli.mukoko.com/mcp`   | none  |
+| Mukoko News     | `https://news.mukoko.com/mcp`    | none  |
+| Mukoko Weather  | `https://weather.mukoko.com/mcp` | none  |
+| Mukoko Events   | `https://events.mukoko.com/mcp`  | OAuth |
+| Mzizi           | `https://mcp.mzizi.dev/mcp`      | none  |
+| Shamwari Docs   | `https://docs.shamwari.ai/mcp`   | none  |
+| Shamwari GitHub | `https://github.shamwari.ai/mcp` | OAuth |
+
+Validate the manifests with `node scripts/validate-plugin.mjs`.
+
+### Cursor
+
+1. Open **Customize → Plugins**.
+2. Add a marketplace from `https://github.com/shamwari-ai/shamwari`, or
+   import this repository.
+3. Install the `shamwari` plugin.
+
+For a local checkout, copy or symlink the repo into
+`~/.cursor/plugins/local/shamwari` and reload the window.
+
+### Claude Code
+
+```
+/plugin marketplace add shamwari-ai/shamwari
+/plugin install shamwari@shamwari
+```
+
+Mukoko Events and Shamwari GitHub prompt for OAuth on first use.
+
+### OpenCode
+
+Install the skills from this repository, then add each MCP server:
+
+```bash
+npx skills add shamwari-ai/shamwari -a opencode -g
+
+opencode mcp add kweli --global --url https://kweli.mukoko.com/mcp
+opencode mcp add mukoko-news --global --url https://news.mukoko.com/mcp
+opencode mcp add mukoko-weather --global --url https://weather.mukoko.com/mcp
+opencode mcp add mukoko-events --global --url https://events.mukoko.com/mcp
+opencode mcp add mzizi --global --url https://mcp.mzizi.dev/mcp
+opencode mcp add shamwari-docs --global --url https://docs.shamwari.ai/mcp
+opencode mcp add shamwari-github --global --url https://github.shamwari.ai/mcp
+```
+
+If a server lists `needs authentication`, run `/mcps` and sign in.
+
 ## Ecosystem
 
-The monorepo is being broken up along the plan in `docs/repo-split.md`. Until
-the `git subtree split` imports land, every repo below except `docs` and
-`.github` is an empty scaffold — the working code is still here.
+The working code is in this repository, split into Workers so that each part can
+fail, and be released, without the others ([`workers/`](./workers/README.md)).
+Some parts will move to repositories of their own, one at a time:
+[`docs/repo-split.md`](./docs/repo-split.md) has the order and the reasons.
 
-| Repo                                                                    | What it owns, or will                                            |
-| ----------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| [`shamwari-web`](https://github.com/shamwari-ai/shamwari-web)           | `shamwari.ai` — to be extracted from `site/`                     |
-| [`shamwari-gateway`](https://github.com/shamwari-ai/shamwari-gateway)   | the edge Worker — to be extracted from `gateway/`                |
-| [`shamwari-core`](https://github.com/shamwari-ai/shamwari-core)         | the FastAPI service — to be extracted from `core/` and `db/`     |
-| [`shamwari-platform`](https://github.com/shamwari-ai/shamwari-platform) | `platform.shamwari.ai` — the customer console, to be built fresh |
-| [`shamwari-sandbox`](https://github.com/shamwari-ai/shamwari-sandbox)   | `code.shamwari.ai` — the Rust execution host, not started        |
-| [`shamwari-mind`](https://github.com/shamwari-ai/shamwari-mind)         | training pipeline and eval harness, not started                  |
-| [`docs`](https://github.com/shamwari-ai/docs)                           | [docs.shamwari.ai](https://docs.shamwari.ai) — live              |
-| [`.github`](https://github.com/shamwari-ai/.github)                     | org defaults, reusable workflows, rulesets                       |
+| Repo                                                                                                                           | What it is                                                                             |
+| ------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
+| [`github-app`](https://github.com/shamwari-ai/github-app)                                                                      | Shamwari for GitHub                                                                    |
+| [`shamwari-platform`](https://github.com/shamwari-ai/shamwari-platform)                                                        | [admin.shamwari.ai](https://admin.shamwari.ai), where people manage their own entities |
+| [`docs`](https://github.com/shamwari-ai/docs)                                                                                  | [docs.shamwari.ai](https://docs.shamwari.ai)                                           |
+| [`.github`](https://github.com/shamwari-ai/.github)                                                                            | org defaults, reusable workflows, rulesets                                             |
+| [`shamwari-mind`](https://github.com/shamwari-ai/shamwari-mind)                                                                | training pipeline and eval harness, a scaffold                                         |
+| [`shamwari-sandbox`](https://github.com/shamwari-ai/shamwari-sandbox)                                                          | `code.shamwari.ai`, the Rust execution host, a scaffold                                |
+| [`shamwari-gateway`](https://github.com/shamwari-ai/shamwari-gateway)                                                          | a Rust port of `gateway/`. It serves no users                                          |
+| [`shamwari-web`](https://github.com/shamwari-ai/shamwari-web), [`shamwari-core`](https://github.com/shamwari-ai/shamwari-core) | from an older plan. Nothing more moves into them                                       |
 
 ## Contributing
 
@@ -185,9 +243,12 @@ Questions before that? [hello@shamwari.ai](mailto:hello@shamwari.ai).
 ```
 AGENTS.md                      the two rules, build/test commands, branch and commit conventions
 LICENSE  NOTICE                Apache-2.0; third-party model and corpus terms
-.github/workflows/ci.yml       gateway types + tests, Core imports, secret scan
+.cursor-plugin/  .claude-plugin/  official plugin manifests for Cursor and Claude Code
+mcp.json  plugin.json          portable MCP list and Agent Plugins manifest
+skills/                        canonical Agent Skills and the @shamwari/skills package
+.github/workflows/ci.yml       gateway types + tests, Core imports, secret scan, plugin validation
 docs/architecture-and-gtm.md   product architecture + go-to-market
-docs/repo-split.md             proposal for breaking up this monorepo
+docs/repo-split.md             which parts get their own repository, and when
 docs/desired-cloudflare-state.md  what should exist in the CF account
 docs/scaling-and-memory.md     surfaces, Durable Objects, sandboxes, memory
 docs/workers-ai-models.md      verified provider slugs and model ids
@@ -209,6 +270,8 @@ gateway/                       Cloudflare Workers, TypeScript
 core/                          FastAPI, runs on Nyuchi infrastructure
   main.py                      owns Mongo · Ground · auth · scope enforcement
   ingest_ground.py             corpus ingestion, heading-aware chunking
+
+workers/core/                  Shamwari Core on Cloudflare: a private Worker, record saving first
 
 db/supabase/                   reference SQL (not run by Core)
 db/mongodb/                    reference only — live cluster differs

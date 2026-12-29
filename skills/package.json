@@ -1,0 +1,31 @@
+{
+  "name": "@shamwari/skills",
+  "version": "0.1.0",
+  "description": "Official Shamwari Agent Skills bundle. Skills live in this directory as <name>/SKILL.md and are listed in index.json.",
+  "license": "Apache-2.0",
+  "homepage": "https://shamwari.ai",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shamwari-ai/shamwari.git",
+    "directory": "skills"
+  },
+  "author": "Shamwari <hello@shamwari.ai>",
+  "keywords": [
+    "shamwari",
+    "skills",
+    "agent-skills",
+    "mcp"
+  ],
+  "files": [
+    "index.json",
+    "README.md",
+    "*/SKILL.md"
+  ],
+  "exports": {
+    "./index.json": "./index.json",
+    "./skills/*": "./*"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

@@ -25,7 +25,7 @@ same API call, restore the apex line in `site/wrangler.jsonc` and **remove it fr
 | Astro config    | `site/astro.app.config.mjs`                 | `site/astro.config.mjs`                                        |
 | Wrangler config | `site/app/wrangler.jsonc`                   | `site/wrangler.jsonc`                                          |
 | Build           | `npm run build:app` into `site/dist-app/`   | `npm run build` into `site/dist/`                              |
-| CI job          | "Chat app (build, check, unit, e2e)"        | "Landing page (build, links, tokens, size)" (name unchanged)   |
+| CI job          | "Chat app (…)" and "Chat app e2e (n/3)"     | "Landing page (build, links, tokens, size)" (name unchanged)   |
 | Canonical URLs  | `https://shamwari.ai/chat/`                 | `https://www.shamwari.ai/...`                                  |
 | Service worker  | scope `/chat/` (and the retiring `/lite/`)  | none                                                           |
 
@@ -60,7 +60,7 @@ link to a chat that cannot answer yet would say the chat is ready when it is not
   that). The WorkOS application must also allow the sign-in start `https://shamwari.ai/auth/login` and the logout
   return `https://shamwari.ai/`. The old `https://shamwari.ai/lite/callback` and `/lite/` stay registered while the
   old addresses redirect (one release); remove them after.
-- **The shared brand overlay** `site/src/styles/brand-shamwari.css` is imported by both.
+- **The shared brand overlay** is `@bundu/ui/styles/brand-shamwari.css` from the pinned `@bundu/ui` 0.17.0 package. The marketing site imports it in `site/src/styles/global.css`; Shamwari Chat takes the same `--primary`/`--ring` values from that file when `site/scripts/chat-tokens.mjs` generates `site/src/chat/tokens.css`.
 
 ## Switching it on: the order matters
 
@@ -85,8 +85,8 @@ this order; each one is safe to stop after.
 
 1. **Merge the code.** The stack and this change reach `main` only when the owner says.
    Nothing changes for visitors yet: `shamwari-site` keeps serving both hostnames until
-   step 5. **Also add the new check name `Chat app (build, check, unit, e2e)` to the
-   repository's required status checks.** The old name, `Landing page (build, links,
+   step 5. **Also add the check names `Chat app (build, check, unit)` and
+   `Chat app e2e (1/3)` to `(3/3)` to the repository's required status checks.** The old name, `Landing page (build, links,
 tokens, size)`, now covers the marketing site only; without the new one, a change that
    breaks the chat can merge on a green marketing check.
 2. **Create the app Worker from GitHub.** Workers & Pages, Create, Import a repository,
@@ -209,23 +209,25 @@ needs a person and a registered redirect URI (`https://shamwari.ai/callback`).
 
 ## Automatic release to production (shamwari-ai/shamwari#201)
 
-Every merge to `staging` is released to `main` and production without a manual step. Only a major
-version is gated; it is never automatic.
+The repository is trunk-based: every pull request targets `main` and merges through the merge queue
+once CI is green. A merge to `main` reaches production without a manual step. Only a major version
+is gated; it is never automatic.
 
-1. A PR merges to `staging` through the queue.
-2. **Release PR:** the organisation's `bundu-release` GitHub App (installed across the
-   organisation; nothing to configure in this repository) opens or updates one PR from `staging`
-   to `main`, `Release: shamwari staging into main`, with auto-merge on. It merges with a merge
-   commit once the required checks pass, so `staging` stays an ancestor of `main` and the next
-   release merges without conflicts. Never squash a release PR: that drops the `staging` parent.
+1. A PR merges to `main` through the queue.
+2. **Release:** the organisation's `bundu-release` GitHub App (installed across the organisation;
+   nothing to configure in this repository) tags the merged commit `vX.Y.Z` and publishes the
+   GitHub release. Not every merge is a release. The tag lands minutes after the build starts, so a build
+   names itself by the last release and the merges since: `v0.8.28+2` is the second merge after
+   v0.8.28 (`site/scripts/release-version.mjs`). A merge that changes nothing in the chat app
+   deploys it again but leaves `sw.js` as it was, so nobody is asked to update.
 3. **Main only:** the release moves `main`; the platforms (step 4) do the deploying.
 4. **Deploy:** when `main` updates, Workers Builds deploys `shamwari-site` (connected) and
    `shamwari-app` (once the owner connects it in the Cloudflare dashboard). The gateway Worker
    and Core deploy the same way, through their own platform connections (owner decision,
    2026-11-13, shamwari-ai/shamwari#266: no deploy secrets in GitHub): **Cloudflare Workers
    Builds for `shamwari-gateway`** and **Fly's GitHub deployment for `shamwari-core`**. Neither
-   is gated on CI; `main` only moves through the release PR, and step 5 checks both `/health`
-   addresses afterwards. The
+   is gated on CI; `main` only moves through the merge queue, and step 5 checks the gateway's `/health`
+   address afterwards. The
    owner's one-time steps for both are in docs/core-fly-runbook.md, Deploy. Until they are
    done, the gateway and Core are deployed by hand
    (`.github/workflows/deploy.yml` is the manual break-glass version and needs secrets
@@ -233,14 +235,17 @@ version is gated; it is never automatic.
 5. **Smoke:** `smoke-production.yml` checks production for up to 18 minutes: `/chat/`
    unauthenticated is a 302 to `/auth/login`; `/lite/` is a 301 to `/chat/` with its query; `/chat/disclaimer/`,
    `/chat/manifest.webmanifest`, `/chat/sw.js` and `/lite/sw.js` are 200; a `/chat/_astro/*.js` script named in
-   `sw.js` is 401 without a session; `www.shamwari.ai` is 200; and `/auth/login`, followed through every redirect, does not end on
+   `sw.js` is 401 without a session; `www.shamwari.ai` is 200; `/health` is 200 on the gateway
+   and the GitHub App; after a release, the `commit` in the gateway's `/health` holds the newest change to `gateway/` (its build
+   runs `npm run deploy`, which tags the version with the commit); the gateway's `/ready` says `ready` (it asks the Servers API over the private link, because the
+   public address answers GitHub's machines with a bot check); and `/auth/login`, followed through every redirect, does not end on
    `redirect-uri-invalid` (the WorkOS redirect address is registered; docs/chat-signin.md). It also runs every 30 minutes. On failure it opens an
    issue (or comments on the one that is open).
 
 **Rollback:** for the gateway and Core, `npx wrangler rollback` in `gateway/` and `fly releases` / `fly deploy --image`
 (docs/core-fly-runbook.md, Rollback); nothing rolls back by itself. For the
 `shamwari-app` and `shamwari-site` Workers: Cloudflare dashboard, Workers & Pages, the Worker, Deployments, roll back to the
-previous version (a deploy keeps the previous version ids), then fix forward on `staging`.
+previous version (a deploy keeps the previous version ids), then fix forward on `main`.
 
 The repository's own `release-to-main.yml` (which needed the secrets `RELEASE_APP_ID` and
 `RELEASE_APP_PRIVATE_KEY`) is retired: the `bundu-release` app does that job for the whole

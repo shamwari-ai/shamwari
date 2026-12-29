@@ -1,5 +1,9 @@
 # Ground ingest: the Constitution, and how to add the next source
 
+> **Do not load the 2013 Constitution on its own (29 December 2026).** Amendment No. 3, signed on 7 July 2026, changed
+> who elects the President and the length of terms; No. 1 (2017) and No. 2 (2021) also apply. Load a current
+> consolidated text, or all three amendments in the same run. Why, and the other sources: `docs/corpus-review.md`.
+
 Tracking: #17. Code: `core/ingest_ground.py`, `core/eval_ground.py`.
 Nothing here fetches a source. You supply a text file; the script chunks it,
 embeds it and writes it. That keeps the licence decision with you.
@@ -47,7 +51,7 @@ one before it: that shows up here, before anything is written.
 
 `Amendment (No. 20) Act 2013` is what the owner approved. The Constitution has been
 amended since (Amendment No. 1 of 2017, No. 2 of 2021) and Parliament's site lists a
-2026 Amendment Bill. Every chunk is stamped `effectiveFrom: 2013-05-22`, and the
+2026 Amendment Bill, which became law on 7 July 2026. Every chunk is stamped `effectiveFrom: 2013-05-22`, and the
 evaluation questions avoid the provisions those amendments touched, but **an answer
 that turns on a provision amended after 2013 can be out of date**. To add an
 amendment, ingest it as its own document with its own `--slug` and

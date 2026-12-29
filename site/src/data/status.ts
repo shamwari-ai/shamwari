@@ -4,8 +4,7 @@
 // see site/README.md's "Keeping this honest".
 import { REPO } from '../lib/site';
 
-/** When the corpus was last checked for loaded content. One place, so every page that says it agrees. */
-export const CORPUS_LAST_CHECKED = '31 October 2026';
+/** Public availability is established by release evidence, not inferred from code or a historical corpus scan. */
 
 export type Status = 'live' | 'building' | 'planned';
 
@@ -21,7 +20,7 @@ export const STATUS: StatusItem[] = [
   {
     state: 'live',
     title: 'The architecture, in writing',
-    body: 'docs.shamwari.ai documents exactly how routing, sovereignty and citation work, and it’s checked against the real code.',
+    body: 'The documentation describes routing, sovereignty and citation. The public documentation and product site are being reconciled with the implementation.',
     highlight: true,
   },
   {
@@ -30,28 +29,28 @@ export const STATUS: StatusItem[] = [
     body: 'The two rules on the Blueprint page are live in code, enforced at more than one layer, and covered by tests — not policy on a page.',
   },
   {
-    state: 'live',
+    state: 'building',
     title: "Ground's storage and search",
-    body: 'The database and search indexes behind retrieval are running and ready.',
+    body: 'Ground implements storage and retrieval; production service health and corpus coverage need separate verification.',
   },
   {
     state: 'building',
     title: 'The sources behind every answer',
-    body: `Sources are reviewed and approved one at a time: we use what we have the right to use, nothing scraped first and asked about later. The order is farming information from Nyuchi-owned and licence-clean sources first, the Constitution of Zimbabwe second, and law and tax after that, once the Acts have a licence we can use. When we last checked (${CORPUS_LAST_CHECKED}) nothing was loaded, so Shamwari cannot cite a real source yet. ZimLII, a free library of Zimbabwean law, licenses its legislation for non-commercial use by default, though some collections differ, which does not fit a commercial service, so it stays out until we have its permission.`,
+    body: 'Sources are reviewed for rights and provenance. Priorities include farming, weather, news and places, followed by legal sources where licensing allows. Source coverage and freshness vary; a cited answer is not a guarantee of complete coverage.',
     issues: [17, 18],
     highlight: true,
   },
   {
     state: 'building',
     title: 'Shamwari API',
-    body: 'An OpenAI-style API for Shamwari Cloud. The gateway is running and answers, but it accepts no key yet: the service behind it is not deployed and the key store is still being built. How developers get keys is not decided.',
+    body: 'The service behind our own web and phone apps. It is not offered to outside developers: they build with the Nyuchi API, and Shamwari\'s answers will join it later.',
     issues: [19],
   },
   {
     state: 'building',
     title: 'Shamwari Chat',
-    body: 'Ask in English, Shona or Ndebele and get the answer with the section it came from. The Shona and Ndebele wording is still a draft that native speakers have not yet reviewed. An early test version of the chat, which installs from the browser and is built for slow connections, is online at shamwari.ai/chat, apart from this marketing site. It does not answer real questions yet: the service behind it is not deployed and sign-in is not switched on. Sign-in will use your Mukoko Account.',
-    issues: [83],
+    body: 'The installable web workspace at shamwari.ai/chat/ brings together conversations, projects and artifacts. Version 0.8.27 includes searchable artifacts and expandable previews. Sign-in and cited answers have been observed in owner testing; release evidence for production persistence, broader availability and complete end-to-end workflows is not yet verified. Shona and Ndebele wording still needs native review.',
+    issues: [83, 430, 451, 453, 456],
   },
   {
     state: 'building',
@@ -70,10 +69,10 @@ export const STATUS: StatusItem[] = [
     body: 'Connect Shamwari’s cited answers to your own agents and tools. Not built yet.',
   },
   {
-    state: 'planned',
-    title: 'Shamwari Factory',
-    body: 'The coding agent: create projects and build in a sandbox, working in your GitHub repositories. Available to paying customers only. Not built yet.',
-    issues: [66],
+    state: 'building',
+    title: 'Shamwari Build',
+    body: 'The coding workspace develops sandboxed execution, project artifacts and repository workflows. Full build, test and pull request creation are not yet verified as a released end-to-end feature.',
+    issues: [430, 431, 453],
   },
   {
     state: 'building',

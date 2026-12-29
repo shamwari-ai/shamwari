@@ -1,0 +1,26 @@
+{
+  "name": "@shamwari/skills",
+  "version": "0.1.0",
+  "skills": [
+    {
+      "name": "mcp-server-builder",
+      "file": "mcp-server-builder/SKILL.md"
+    },
+    {
+      "name": "shamwari-api-and-opencode",
+      "file": "shamwari-api-and-opencode/SKILL.md"
+    },
+    {
+      "name": "shona-ndebele-drafting",
+      "file": "shona-ndebele-drafting/SKILL.md"
+    },
+    {
+      "name": "skill-and-plugin-builder",
+      "file": "skill-and-plugin-builder/SKILL.md"
+    },
+    {
+      "name": "zimbabwe-law-and-tax",
+      "file": "zimbabwe-law-and-tax/SKILL.md"
+    }
+  ]
+}

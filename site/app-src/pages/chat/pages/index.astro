@@ -1,0 +1,667 @@
+---
+// Every page but the chat itself: Projects, Tasks, Artifacts, Plugins, Profile and Settings, and a page for each thing they list.
+// This is not a page of its own: it is a piece of the chat page that src/chat/pages.ts fetches when one of them is first opened (and
+// keeps for offline use), so none of it is in the first load. They are all made of the same Mzizi parts (the tabs, groups and rows of
+// N13 identity, the ones every Mukoko app shows), so a change to a part reaches every page; do not write a list or a card by hand
+// here (owner, 2026-12-28). What a person has made is drawn by its own module (src/chat/work.ts opens them), by copying the rows in the template at the end. `data-of` on a card says what
+// it holds, so a card whose things cannot be read says so by itself.
+// `t:key` is explained in
+// Translated.astro. Each `data-page` is one address after the # (docs/chat-app.md). A control appears here only when Shamwari can
+// really do it.
+import ActionMenu from '@bundu/ui/app/ActionMenu.astro';
+import EmptyState from '@bundu/ui/app/EmptyState.astro';
+import PageHeader from '@bundu/ui/app/PageHeader.astro';
+import ProfileCard from '@bundu/ui/app/ProfileCard.astro';
+import ProfileTabs from '@bundu/ui/app/ProfileTabs.astro';
+import SearchField from '@bundu/ui/app/SearchField.astro';
+import SettingsGroup from '@bundu/ui/app/SettingsGroup.astro';
+import SettingsRow from '@bundu/ui/app/SettingsRow.astro';
+import StateMessage from '@bundu/ui/app/StateMessage.astro';
+import TaskColumn from '@bundu/ui/app/TaskColumn.astro';
+import PluginItem from '@bundu/ui/app/PluginItem.astro';
+import TaskItem from '@bundu/ui/app/TaskItem.astro';
+import { TASK_STATES } from '@bundu/ui/app/task-state';
+import Icon from '@bundu/ui/Icon.astro';
+import Translated from '../../../components/Translated.astro';
+import { authModeOf } from '../../../../src/chat/auth-mode';
+import { skillsEnabled } from '../../../../src/chat/features';
+import { LANGUAGES } from '../../../../src/chat/strings';
+
+export const partial = true;
+
+// With a developer key there is no Mukoko account, so there is no person, no plan and no devices to show.
+const mukoko = authModeOf(import.meta.env.PUBLIC_CHAT_AUTH) === 'mukoko';
+
+const profileTabs = [
+  { label: 't:tabYou', href: '#profile' },
+  ...(mukoko ? [{ label: 't:tabUsage', href: '#profile/usage' }] : []),
+  { label: 't:tabApps', href: '#profile/apps' },
+];
+const settingsTabs = [
+  { label: 't:tabGeneral', href: '#settings' },
+  { label: 't:tabPrivacy', href: '#settings/privacy' },
+  ...(mukoko ? [{ label: 't:tabDevices', href: '#settings/devices' }] : []),
+];
+/** A page a row opened, with the way back to its tab. */
+const from = (title: string, back: { label: string; href: string }, description?: string) => ({
+  title: `t:${title}`,
+  description: description && `t:${description}`,
+  backHref: back.href,
+  backLabel: back.label,
+});
+const showSkills = skillsEnabled(import.meta.env.PUBLIC_CHAT_SKILLS);
+const pluginTabs = [
+  ...(showSkills ? [{ label: 't:skillsTab', href: '#plugins' }] : []),
+  { label: 't:pluginsTab', href: '#plugins/plugins' },
+  { label: 't:mcpTab', href: '#plugins/mcp' },
+];
+const taskTabs = [
+  { label: 't:tasksOpen', href: '#tasks' },
+  { label: 't:board', href: '#tasks/board/all' },
+  { label: 't:taskCompleted', href: '#tasks/done' },
+];
+/** A page a row opened, whose title is the thing itself (its module writes it). */
+const inside = (words: string, href: string, description?: string) => ({ title: '…', description, backHref: href, backLabel: `t:${words}` });
+/** The rows src/chat/rows.ts copies: one for each kind of thing. */
+const rowIcons = { project: 'folder', chat: 'message', artifact: 'files', skill: 'graduation-cap', file: 'paperclip', source: 'book-open' } as const;
+/** Where a person can move a task. The one it is in keeps its tick. */
+const moves = [
+  { value: 'todo', icon: TASK_STATES.todo.icon },
+  { value: 'doing', icon: TASK_STATES.running.icon },
+  { value: 'done', icon: TASK_STATES.done.icon },
+].map((m) => ({ ...m, label: '-', current: true }));
+/** The panel beside the chat. A browser gets a tab when there is one (#494). */
+const panelTabs = [
+  { label: 't:tabContext', href: '#panel/context' },
+  { label: 't:tasks', href: '#panel/tasks' },
+  { label: 't:artifacts', href: '#panel/artifacts' },
+];
+const [you] = profileTabs;
+const [general, privacy] = settingsTabs;
+const apps = [
+  { label: 'Mukoko News', line: 'appNews', icon: 'newspaper', href: 'https://news.mukoko.com' },
+  { label: 'Mukoko Weather', line: 'appWeather', icon: 'cloud-sun', href: 'https://weather.mukoko.com' },
+  { label: 'Mukoko Events', line: 'appEvents', icon: 'calendar', href: 'https://events.mukoko.com' },
+  { label: 'Mukoko Kweli', line: 'appKweli', icon: 'shield-check', href: 'https://kweli.mukoko.com' },
+  { label: 'Mukoko Lingo', line: 'appLingo', icon: 'book-open', href: 'https://lingo.mukoko.com' },
+  { label: 'BushTrade', line: 'appBushtrade', icon: 'package', href: 'https://www.bushtrade.co.zw' },
+] as const;
+const themes = [
+  { value: 'light', label: 't:light' },
+  { value: 'dark', label: 't:dark' },
+  { value: 'device', label: 't:device' },
+];
+---
+
+<Translated>
+  <div data-into="search">
+    <div data-slot="mzizi-profile-page-layout" data-look="profile">
+      <PageHeader titleId="search-heading" title="t:search" description="t:searchLine" />
+      <div data-page="search">
+        <ProfileTabs tabs={[]}>
+          <SearchField id="search-all" label="t:searchAll" placeholder="t:searchAll" />
+          <p id="search-status" class="note" role="status"></p>
+          <SettingsGroup title="t:chats" rows><div id="found-chats" class="page-rows" data-of="chats" /></SettingsGroup>
+          <SettingsGroup title="t:projects" rows><div id="found-projects" class="page-rows" data-of="projects" /></SettingsGroup>
+          <SettingsGroup title="t:tasks" rows><div id="found-tasks" class="page-rows" data-of="tasks" /></SettingsGroup>
+          <SettingsGroup title="t:artifacts" rows><div id="found-artifacts" class="page-rows" data-of="artifacts" /></SettingsGroup>
+          <SettingsGroup title="t:skillsTab" rows><div id="found-skills" class="page-rows" data-of="skills" /></SettingsGroup>
+        </ProfileTabs>
+      </div>
+    </div>
+  </div>
+
+  <div data-into="projects">
+    <div data-slot="mzizi-profile-page-layout" data-look="profile">
+      <PageHeader titleId="projects-heading" title="t:projects" description="t:projectsLine"><a class="btn primary" slot="actions" href="#projects/edit/new">t:newProject</a></PageHeader>
+      <div data-page="projects">
+        <ProfileTabs tabs={[]}>
+          <SearchField id="projects-search" label="t:searchProjects" placeholder="t:searchProjects" />
+          <SettingsGroup title="t:projects" hideTitle rows><div id="project-list" class="page-rows" data-of="projects" /></SettingsGroup>
+        </ProfileTabs>
+      </div>
+      <div data-page="projects/edit/*">
+        <ProfileTabs tabs={[]} section={inside('projects', '#projects', 't:newProjectHelp')}>
+          <SettingsGroup title="t:newProject" hideTitle>
+            <form id="project-form" class="page-stack" autocomplete="off">
+              <label for="project-name">t:projectName</label>
+              <input id="project-name" maxlength="60" required />
+              <label for="project-purpose">t:projectPurpose</label>
+              <textarea id="project-purpose" rows="3" maxlength="300"></textarea>
+              <fieldset id="project-icons" class="page-picks"><legend>t:projectIcon</legend></fieldset>
+              <fieldset id="project-tones" class="page-picks"><legend>t:projectTone</legend></fieldset>
+              <p>t:projectPreview</p>
+              <div id="project-preview" inert></div>
+              <div class="page-actions">
+                <button type="submit" class="btn primary">t:createProject</button>
+                <a id="project-cancel" class="btn" href="#projects">t:cancel</a>
+              </div>
+            </form>
+          </SettingsGroup>
+        </ProfileTabs>
+      </div>
+      <div data-page="projects/*">
+        <ProfileTabs tabs={[]} section={inside('projects', '#projects', '…')}>
+          <div class="page-groups">
+            <SettingsGroup title="t:tasks" rows><div id="project-tasks" class="page-rows" data-of="tasks" /></SettingsGroup>
+            <div class="page-actions">
+              <a id="project-task-new" class="btn primary" href="#tasks/edit/new">t:newTask</a>
+              <a id="project-board" class="btn" href="#tasks/board/all">t:board</a>
+            </div>
+            <SettingsGroup title="t:taskCompleted" rows><div id="project-done" class="page-rows" /></SettingsGroup>
+            <SettingsGroup title="t:chats" rows><div id="project-chats" class="page-rows" data-of="chats" /></SettingsGroup>
+            <button type="button" id="project-chat-new" class="btn">t:newChatHere</button>
+            <SettingsGroup title="t:artifacts" rows><div id="project-artifacts" class="page-rows" data-of="artifacts" /></SettingsGroup>
+            <SettingsGroup title="t:repositories" description="t:repositoriesHelp" rows>
+              <div id="project-repositories" class="page-rows" />
+              <div class="page-stack page-pad">
+                <form id="repository-form" class="page-stack" autocomplete="off">
+                  <label for="repository-name">t:repositoryName</label>
+                  <input id="repository-name" maxlength="200" required autocapitalize="none" spellcheck="false" placeholder="owner/name" />
+                  <button type="submit" class="btn">t:repositoryAdd</button>
+                </form>
+                <div id="github-account" class="page-stack" hidden />
+                <p id="repository-note" role="status"></p>
+              </div>
+            </SettingsGroup>
+            <SettingsGroup title="t:manageProject" rows>
+              <SettingsRow label="t:editProject" description="t:editProjectLine" icon="edit"><a id="project-edit" class="btn" href="#projects/edit/new">t:editTask</a></SettingsRow>
+              <SettingsRow label="t:pinned" description="t:pinnedLine" icon="bookmark"><button type="button" id="project-pin" class="btn" aria-pressed="false">t:pinProject</button></SettingsRow>
+              <SettingsRow label="t:deleteProject" description="t:deleteProjectLine" icon="trash" tone="danger"><button type="button" id="project-delete" class="btn danger">t:deleteSkill</button></SettingsRow>
+            </SettingsGroup>
+          </div>
+        </ProfileTabs>
+      </div>
+    </div>
+  </div>
+
+  <div data-into="tasks">
+    <div data-slot="mzizi-profile-page-layout" data-look="profile">
+      <PageHeader titleId="tasks-heading" title="t:tasks" description="t:tasksLine"><a class="btn primary" slot="actions" href="#tasks/edit/new">t:newTask</a></PageHeader>
+      <div data-page="tasks">
+        <ProfileTabs label="t:tasks" tabs={taskTabs} current="#tasks">
+          <SearchField id="tasks-search" label="t:searchTasks" placeholder="t:searchTasks" />
+          <SettingsGroup title="t:tasksNeedYou" rows><div id="task-needs_you" class="page-rows" /></SettingsGroup>
+          <SettingsGroup title="t:taskDoing" rows><div id="task-doing" class="page-rows" /></SettingsGroup>
+          <SettingsGroup title="t:taskOpen" rows><div id="task-todo" class="page-rows" data-of="tasks" /></SettingsGroup>
+          <SettingsGroup title="t:taskCompleted" rows><div id="task-done" class="page-rows" /></SettingsGroup>
+        </ProfileTabs>
+      </div>
+      <div data-page="tasks/board/*">
+        <ProfileTabs label="t:tasks" tabs={taskTabs} current="#tasks/board/all">
+          <div class="page-stack"><label for="board-project">t:project</label><select id="board-project"></select></div>
+          <div id="task-board" data-slot="task-columns" />
+        </ProfileTabs>
+      </div>
+      <div data-page="tasks/done">
+        <ProfileTabs label="t:tasks" tabs={taskTabs} current="#tasks/done">
+          <SettingsGroup title="t:taskCompleted" hideTitle rows><div id="task-finished" class="page-rows" data-of="tasks" /></SettingsGroup>
+        </ProfileTabs>
+      </div>
+      <div data-page="tasks/edit/*">
+        <ProfileTabs tabs={[]} section={inside('tasks', '#tasks', 't:taskHelp')}>
+          <SettingsGroup title="t:editTask" hideTitle>
+            <form id="task-form" class="page-stack" autocomplete="off">
+              <label for="task-title">t:taskTitle</label>
+              <input id="task-title" maxlength="200" required />
+              <label for="task-project">t:project</label>
+              <select id="task-project"></select>
+              <label for="task-notes">t:taskNotes</label>
+              <textarea id="task-notes" rows="4" maxlength="4000"></textarea>
+              <button type="submit" class="btn primary">t:saveTask</button>
+            </form>
+          </SettingsGroup>
+        </ProfileTabs>
+      </div>
+      <div data-page="tasks/*">
+        <ProfileTabs tabs={[]} section={inside('tasks', '#tasks')}>
+          <div class="page-groups">
+            <SettingsGroup title="t:about" hideTitle rows>
+              <SettingsRow label="t:taskStatus"><span id="task-status" /></SettingsRow>
+              <SettingsRow label="t:project"><span id="task-in" /></SettingsRow>
+            </SettingsGroup>
+            <SettingsGroup title="t:taskNotes"><p id="task-words" class="page-text" /></SettingsGroup>
+            <SettingsGroup title="t:taskFrom" rows><div id="task-chat" class="page-rows" data-of="chats" /></SettingsGroup>
+            <SettingsGroup title="t:artifacts" rows><div id="task-artifacts" class="page-rows" data-of="artifacts" /></SettingsGroup>
+            <div class="page-actions">
+              <button type="button" id="task-finish" class="btn primary">t:taskFinish</button>
+              <button type="button" id="task-start" class="btn">t:taskStart</button>
+              <a id="task-edit" class="btn" href="#tasks/edit/new">t:editTask</a>
+              <button type="button" id="task-delete" class="btn danger">t:deleteSkill</button>
+            </div>
+          </div>
+        </ProfileTabs>
+      </div>
+    </div>
+  </div>
+
+  <div data-into="artifacts">
+    <div data-slot="mzizi-profile-page-layout" data-look="profile">
+      <PageHeader titleId="artifacts-heading" title="t:artifacts" description="t:artifactsLine" />
+      <div data-page="artifacts">
+        <ProfileTabs tabs={[]}>
+          <SearchField id="artifact-search" label="t:searchArtifacts" placeholder="t:searchArtifacts" />
+          <SettingsGroup title="t:artifacts" hideTitle rows><div id="artifact-list" class="page-rows" data-of="artifacts" /></SettingsGroup>
+        </ProfileTabs>
+      </div>
+    </div>
+  </div>
+
+  <div data-into="plugins">
+    <div data-slot="mzizi-profile-page-layout" data-look="profile">
+      <PageHeader titleId="plugins-heading" title="t:navPlugins" description="t:pluginsLine" />
+      {
+        showSkills && (
+          <>
+            <div data-page="plugins">
+              <ProfileTabs label="t:navPlugins" tabs={pluginTabs} current="#plugins">
+                <SearchField id="plugins-search" label="t:searchSkills" placeholder="t:searchSkills" />
+                <SettingsGroup title="t:skillsTab" description="t:skillsHow" hideTitle rows><div id="skill-list" class="page-rows" /></SettingsGroup>
+                <div class="page-actions">
+                  <a id="skill-new" class="btn primary" href="#plugins/edit/new">t:newSkill</a>
+                  <button type="button" id="skill-import" class="btn">t:importSkill</button>
+                </div>
+                <p id="skill-file-error" class="small bad" role="alert" hidden></p>
+                <input type="file" id="skill-file" accept=".md,text/markdown,text/plain" hidden />
+              </ProfileTabs>
+            </div>
+            <div data-page="plugins/edit/*">
+              <ProfileTabs label="t:navPlugins" tabs={pluginTabs} current="#plugins" section={inside('skillsTab', '#plugins')}>
+                <SettingsGroup title="t:editSkill" hideTitle><div id="skill-editor" /></SettingsGroup>
+              </ProfileTabs>
+            </div>
+            <div data-page="plugins/skill/*">
+              <ProfileTabs label="t:navPlugins" tabs={pluginTabs} current="#plugins" section={inside('skillsTab', '#plugins', '…')}>
+                <div class="page-groups">
+                  <SettingsGroup title="t:about" hideTitle rows>
+                    <SettingsRow label="t:skillKind"><span id="skill-kind" /></SettingsRow>
+                    <SettingsRow label="t:skillUse"><span id="skill-use" /></SettingsRow>
+                  </SettingsGroup>
+                  <SettingsGroup title="t:skillInstructions"><p id="skill-text" class="page-text" /></SettingsGroup>
+                  <div class="page-actions">
+                    <button type="button" id="skill-export" class="btn">t:exportSkill</button>
+                    <a id="skill-edit" class="btn" href="#plugins/edit/new">t:editSkill</a>
+                    <button type="button" id="skill-delete" class="btn danger">t:deleteSkill</button>
+                  </div>
+                </div>
+              </ProfileTabs>
+            </div>
+          </>
+        )
+      }
+      <div data-page="plugins/plugins">
+        <ProfileTabs label="t:navPlugins" tabs={pluginTabs} current="#plugins/plugins">
+          <SettingsGroup title="t:pluginsOfficial" description="t:pluginsIntro" rows><div id="plugin-list" class="page-rows" /></SettingsGroup>
+          {
+            showSkills && (
+              <div id="checked-plugins" hidden>
+                <SettingsGroup title="t:checkedPlugins" description="t:checkedPluginsHelp" rows>
+                  <div id="checked-list" class="page-rows" />
+                  <div id="checked-look" class="page-stack page-pad" />
+                </SettingsGroup>
+              </div>
+            )
+          }
+          {
+            showSkills && (
+              <SettingsGroup title="t:addedPlugins" description="t:addedPluginsHelp" rows>
+                <div id="added-list" class="page-rows" />
+                <div id="plugin-look" class="page-stack page-pad">
+                  <form id="plugin-form" class="page-stack" autocomplete="off">
+                    <label for="plugin-repository">t:repositoryName</label>
+                    <input id="plugin-repository" maxlength="200" required autocapitalize="none" spellcheck="false" placeholder="owner/name" />
+                    <button type="submit" class="btn">t:pluginLook</button>
+                  </form>
+                  <p id="plugin-note" role="status" tabindex="-1"></p>
+                  <div id="plugin-found" class="page-stack" />
+                </div>
+              </SettingsGroup>
+            )
+          }
+          <p class="note">t:thirdPartyNote</p>
+        </ProfileTabs>
+      </div>
+      <div data-page="plugins/mcp">
+        <ProfileTabs label="t:navPlugins" tabs={pluginTabs} current="#plugins/mcp">
+          <SettingsGroup title="t:mcpTab" description="t:mcpIntro" hideTitle rows><div id="mcp-list" class="page-rows" /></SettingsGroup>
+          <p class="note">t:thirdPartyNote</p>
+        </ProfileTabs>
+      </div>
+    </div>
+  </div>
+
+  <div data-into="profile">
+    <div data-slot="mzizi-profile-page-layout" data-look="profile">
+      <ProfileCard switchHref="#settings" switchLabel="t:settings" />
+      <div data-page="profile">
+        <ProfileTabs label="t:profile" tabs={profileTabs} current={you.href}>
+          {
+            mukoko && (
+              <SettingsGroup title="t:account" rows>
+                <SettingsRow label="t:yourDetails" description="t:yourDetailsLine" icon="user" href="#profile/details" />
+              </SettingsGroup>
+            )
+          }
+          <SettingsGroup title="t:settingsData" rows>
+            <SettingsRow label="t:chats" description="0" icon="message" href="#chat" />
+            <SettingsRow label="t:projects" description="0" icon="folder" href="#projects" />
+            <SettingsRow label="t:tasks" description="0" icon="list-checks" href="#tasks" />
+            <SettingsRow label="t:artifacts" description="0" icon="files" href="#artifacts" />
+          </SettingsGroup>
+        </ProfileTabs>
+      </div>
+      {
+        mukoko && (
+          <div data-page="profile/details">
+            <ProfileTabs label="t:profile" tabs={profileTabs} current={you.href} section={from('yourDetails', you, 'yourDetailsHelp')}>
+              <SettingsGroup title="t:yourDetails" hideTitle rows>
+                <SettingsRow label="t:name"><span data-fill="name" /></SettingsRow>
+                <SettingsRow label="t:email"><span data-fill="email" /></SettingsRow>
+              </SettingsGroup>
+            </ProfileTabs>
+          </div>
+        )
+      }
+      {
+        mukoko && (
+          <div data-page="profile/usage">
+            <ProfileTabs label="t:profile" tabs={profileTabs} current="#profile/usage">
+              {/* Drawn by usage.ts each time it is shown. */}
+              <div id="usage" />
+            </ProfileTabs>
+          </div>
+        )
+      }
+      <div data-page="profile/apps">
+        <ProfileTabs label="t:profile" tabs={profileTabs} current="#profile/apps">
+          <SettingsGroup title="t:mukokoApps" rows>
+            {apps.map((a) => <SettingsRow label={a.label} description={`t:${a.line}`} icon={a.icon} href={a.href} />)}
+          </SettingsGroup>
+        </ProfileTabs>
+      </div>
+    </div>
+  </div>
+
+  <div data-into="settings">
+    <div data-slot="mzizi-profile-page-layout" data-look="profile">
+      <ProfileCard view="settings" title="t:settings" switchHref="#profile" switchLabel="t:profile" />
+      <div data-page="settings">
+        <ProfileTabs label="t:settings" tabs={settingsTabs} current={general.href}>
+          <SettingsGroup title="t:look" rows>
+            <SettingsRow label="t:theme" description="t:device" icon="palette" href="#settings/theme" />
+            <SettingsRow label="t:language" description="English" icon="languages" href="#settings/language" />
+          </SettingsGroup>
+          <SettingsGroup title="t:settingsConnection" rows>
+            <SettingsRow label="t:offlineMode" description="t:offlineModeOff" icon="wifi-off" href="#settings/offline" />
+          </SettingsGroup>
+          <SettingsGroup title="t:thisApp" rows>
+            <SettingsRow label="t:install" description="t:installLine" icon="smartphone" href="#settings/install" />
+            <SettingsRow label="t:versionTitle" description="…" icon="refresh" href="#settings/version" />
+            <SettingsRow label="t:useApi" icon="code" href="https://platform.nyuchi.com" />
+          </SettingsGroup>
+          <SettingsGroup title="t:account" rows>
+            <SettingsRow label={mukoko ? 't:signOut' : 't:authDevClear'} icon="log-out" tone="danger" href="#settings/sign-out" />
+          </SettingsGroup>
+        </ProfileTabs>
+      </div>
+      <div data-page="settings/theme">
+        <ProfileTabs label="t:settings" tabs={settingsTabs} current={general.href} section={from('theme', general, 'themeHelp')}>
+          <SettingsGroup title="t:theme" hideTitle rows>
+            <div role="radiogroup" aria-label="t:theme" data-slot="theme-choice" id="theme">
+              {
+                themes.map((t) => (
+                  <label data-slot="theme-choice-option">
+                    <input type="radio" name="theme" value={t.value} />
+                    <span aria-hidden="true" data-slot="theme-choice-preview">
+                      {t.value !== 'dark' && <span data-theme-preview="light" />}
+                      {t.value !== 'light' && <span data-theme-preview="dark" />}
+                    </span>
+                    <span data-slot="theme-choice-label">{t.label}</span>
+                  </label>
+                ))
+              }
+            </div>
+          </SettingsGroup>
+        </ProfileTabs>
+      </div>
+      <div data-page="settings/language">
+        <ProfileTabs label="t:settings" tabs={settingsTabs} current={general.href} section={from('language', general, 'languageHelp')}>
+          <SettingsGroup title="t:language" hideTitle>
+            <div class="page-stack">
+              <div id="lang" class="radio-group" role="radiogroup" aria-label="t:language" aria-describedby="review">
+                {
+                  Object.entries(LANGUAGES).map(([code, { label }]) => (
+                    <label class="radio-row" lang={code}>
+                      <input type="radio" name="lang" value={code} />
+                      <span>{label}</span>
+                    </label>
+                  ))
+                }
+              </div>
+              <p id="review" class="notice" data-review-note hidden>t:reviewNote</p>
+            </div>
+          </SettingsGroup>
+        </ProfileTabs>
+      </div>
+      <div data-page="settings/offline">
+        <ProfileTabs label="t:settings" tabs={settingsTabs} current={general.href} section={from('offlineMode', general, 'offlineModeHelp')}>
+          <SettingsGroup title="t:offlineMode" hideTitle>
+            <div class="page-stack">
+              <button type="button" id="offline-mode" role="switch" aria-checked="false" class="btn offline-switch">
+                <span>t:offlineMode</span>
+                <span class="offline-state" aria-hidden="true">t:offlineModeOff</span>
+              </button>
+            </div>
+          </SettingsGroup>
+        </ProfileTabs>
+      </div>
+      <div data-page="settings/install">
+        <ProfileTabs label="t:settings" tabs={settingsTabs} current={general.href} section={from('install', general, 'installHelp')}>
+          <SettingsGroup title="t:install" hideTitle>
+            <div class="page-stack">
+              <p data-install="done" hidden>t:installed</p>
+              <button type="button" id="install" class="btn primary" hidden>t:install</button>
+              <p data-install="how">t:installIphone</p>
+              <p data-install="how">t:installOther</p>
+            </div>
+          </SettingsGroup>
+        </ProfileTabs>
+      </div>
+      <div data-page="settings/version">
+        <ProfileTabs label="t:settings" tabs={settingsTabs} current={general.href} section={from('versionTitle', general, 'versionHelp')}>
+          <SettingsGroup title="t:versionTitle" hideTitle>
+            <div class="page-stack">
+              <p class="version-line" hidden><span>t:version</span> <span data-current-version></span></p>
+              {/* Shown once the service worker is registered (main.ts); without one there is nothing to update. */}
+              <button type="button" id="check-update" class="btn" hidden>t:checkUpdates</button>
+              <p class="note" role="status" id="update-status"></p>
+            </div>
+          </SettingsGroup>
+        </ProfileTabs>
+      </div>
+      <div data-page="settings/sign-out">
+        <ProfileTabs
+          label="t:settings"
+          tabs={settingsTabs}
+          current={general.href}
+          section={mukoko ? from('signOutTitle', general, 'signOutKept') : from('authDevClear', general, 'keyHelp')}
+        >
+          <SettingsGroup title={mukoko ? 't:signOut' : 't:authDevClear'} hideTitle>
+            <div class="page-stack">
+              {
+                mukoko && (
+                  <>
+                    <label class="check-row">
+                      <input type="checkbox" id="signout-delete" />
+                      <span>t:signOutAlsoDelete</span>
+                    </label>
+                    <p class="note">t:signOutNotEncrypted</p>
+                  </>
+                )
+              }
+              <button type="button" id="signout-confirm" class="btn primary">{mukoko ? 't:signOut' : 't:authDevClear'}</button>
+            </div>
+          </SettingsGroup>
+        </ProfileTabs>
+      </div>
+      <div data-page="settings/privacy">
+        <ProfileTabs label="t:settings" tabs={settingsTabs} current={privacy.href}>
+          <SettingsGroup title="t:yourChats" description="t:savedHere" rows>
+            {mukoko && <div id="follow-row" hidden><SettingsRow label="t:followTitle" description="t:offlineModeOff" icon="message" href="#settings/saved-chats" /></div>}
+            <SettingsRow label="t:saveChats" description="t:saveChatsLine" icon="download" href="#settings/save-chats" />
+            <SettingsRow label="t:deleteHistory" description="t:deleteLine" icon="trash" tone="danger" href="#settings/delete-history" />
+          </SettingsGroup>
+          <SettingsGroup title="t:about" rows>
+            <SettingsRow label="t:kept" description="t:keptLine" icon="shield-check" href="#settings/kept" />
+            <SettingsRow label="t:disclaimerLink" icon="info" href="/chat/disclaimer/" />
+          </SettingsGroup>
+        </ProfileTabs>
+      </div>
+      {
+        mukoko && (
+          <div data-page="settings/saved-chats">
+            <ProfileTabs label="t:settings" tabs={settingsTabs} current={privacy.href} section={from('followTitle', privacy, 'followHelp')}>
+              <SettingsGroup title="t:followTitle" hideTitle>
+                <div class="page-stack">
+                  <button type="button" id="follow" role="switch" aria-checked="false" class="btn offline-switch" disabled>
+                    <span>t:followSwitch</span>
+                    <span class="offline-state" aria-hidden="true">t:offlineModeOff</span>
+                  </button>
+                  <p class="note" role="status" id="follow-state"></p>
+                  <div class="page-stack" id="follow-here" hidden>
+                    <p></p>
+                    <button type="button" id="follow-add" class="btn">t:followAdd</button>
+                  </div>
+                  <div class="page-stack" id="follow-left" hidden>
+                    <p>t:followLeft</p>
+                    <button type="button" id="follow-delete" class="btn danger">t:followDelete</button>
+                  </div>
+                  <p>t:followPrivate</p>
+                  <p>t:followDeletes</p>
+                  <p>t:followShared</p>
+                </div>
+              </SettingsGroup>
+            </ProfileTabs>
+          </div>
+        )
+      }
+      <div data-page="settings/save-chats">
+        <ProfileTabs label="t:settings" tabs={settingsTabs} current={privacy.href} section={from('saveChats', privacy, 'saveChatsHelp')}>
+          <SettingsGroup title="t:saveChats" hideTitle>
+            <div class="page-stack">
+              <p data-fill="chats-here"></p>
+              <button type="button" id="save-chats" class="btn primary">t:saveChatsNow</button>
+            </div>
+          </SettingsGroup>
+        </ProfileTabs>
+      </div>
+      <div data-page="settings/delete-history">
+        <ProfileTabs label="t:settings" tabs={settingsTabs} current={privacy.href} section={from('deleteHistory', privacy, 'deleteHelp')}>
+          <SettingsGroup title="t:deleteHistory" hideTitle>
+            <div class="page-stack">
+              <p data-fill="chats-here"></p>
+              <p id="delete-both" hidden>t:deleteBoth</p>
+              <button type="button" id="delete-history" class="btn danger">t:deleteNow</button>
+            </div>
+          </SettingsGroup>
+        </ProfileTabs>
+      </div>
+      <div data-page="settings/kept">
+        <ProfileTabs label="t:settings" tabs={settingsTabs} current={privacy.href} section={from('kept', privacy)}>
+          <SettingsGroup title="t:kept" hideTitle>
+            <div class="page-stack">
+              <p>t:storedHere</p>
+              <p>t:privacyDetail</p>
+              <p>t:countsDetail</p>
+            </div>
+          </SettingsGroup>
+        </ProfileTabs>
+      </div>
+      {
+        mukoko && (
+          <div data-page="settings/devices">
+            <ProfileTabs label="t:settings" tabs={settingsTabs} current="#settings/devices">
+              {/* The account's own page has the list, for every Mukoko app. Signing out here stays in the app, so it works without it. */}
+              <SettingsGroup title="t:account" description="t:devicesHelp" rows>
+                <SettingsRow label="t:devices" description="t:devicesLine" icon="shield-check" href="https://identity.mukoko.com/security?app=shamwari" />
+              </SettingsGroup>
+              <SettingsGroup title="t:thisDevice" rows>
+                <SettingsRow label="t:signOut" icon="log-out" tone="danger" href="#settings/sign-out" />
+              </SettingsGroup>
+            </ProfileTabs>
+          </div>
+        )
+      }
+    </div>
+  </div>
+  {/* The panel beside the chat, and the saved answer that opens in it (src/chat/panel.ts). */}
+  <div data-into="panel">
+    <div data-slot="side-panel-head">
+      <h2 id="panel-title" data-slot="side-panel-title" tabindex="-1">t:chatPanel</h2>
+      <button type="button" id="panel-widen" class="icon-btn" aria-pressed="false" aria-label="t:widen"><Icon name="arrows-left-right" class="i" /></button>
+      <button type="button" id="panel-close" data-slot="side-panel-close" aria-label="t:close"><Icon name="close" class="i" /></button>
+    </div>
+    <div data-slot="side-panel-body">
+    <div data-slot="mzizi-profile-page-layout" data-look="profile">
+      <div id="panel-tabs">
+        <ProfileTabs label="t:chatPanel" tabs={panelTabs} current="#panel/context">
+          <div data-page="panel/context" class="page-groups">
+            <SettingsGroup title="t:project" rows><div id="chat-in-project" class="page-rows" data-of="projects" /></SettingsGroup>
+            <SettingsGroup title="t:skillsTab" rows><div id="chat-skills" class="page-rows" data-of="skills" /></SettingsGroup>
+            <SettingsGroup title="t:filesHere" rows><div id="chat-files" class="page-rows" /></SettingsGroup>
+            <SettingsGroup title="t:sources" rows><div id="chat-sources" class="page-rows" /></SettingsGroup>
+            <p id="chat-context-empty" class="page-empty">t:contextEmpty</p>
+          </div>
+          <div data-page="panel/tasks" class="page-groups">
+            <SettingsGroup title="t:tasks" hideTitle rows><div id="chat-tasks" class="page-rows" data-of="tasks" /></SettingsGroup>
+            <a id="chat-task-new" class="btn" href="#tasks/edit/new">t:chatTaskNew</a>
+          </div>
+          <div data-page="panel/artifacts">
+            <SettingsGroup title="t:artifacts" hideTitle rows><div id="chat-artifacts" class="page-rows" data-of="artifacts" /></SettingsGroup>
+          </div>
+        </ProfileTabs>
+      </div>
+      <div data-page="panel/artifact">
+        <ProfileTabs tabs={[]} section={inside('artifacts', '#panel/artifacts')}>
+          <div class="page-groups">
+            <SettingsGroup title="t:answerText">
+              <div class="page-stack">
+                <p id="artifact-text" class="page-text"></p>
+                <label for="artifact-version">t:version</label>
+                <select id="artifact-version"></select>
+              </div>
+            </SettingsGroup>
+            <SettingsGroup title="t:sources" rows><div id="artifact-cites" class="page-rows" /></SettingsGroup>
+            <SettingsGroup title="t:tasks" rows><div id="artifact-task" class="page-rows" /></SettingsGroup>
+            <SettingsGroup title="t:editVersion">
+              <div class="page-stack">
+                <label for="artifact-edit" class="sr-only">t:editVersion</label>
+                <textarea id="artifact-edit" rows="5"></textarea>
+                <button type="button" class="btn" id="artifact-save-version">t:saveVersion</button>
+              </div>
+            </SettingsGroup>
+            <div class="page-actions">
+              <button type="button" id="artifact-open" class="btn">t:openChat</button>
+              <button type="button" id="artifact-remove" class="btn danger">t:removeArtifact</button>
+            </div>
+          </div>
+        </ProfileTabs>
+      </div>
+    </div>
+    </div>
+  </div>
+  <template id="repository-row"><SettingsRow label="-" description="-" icon="code"><button type="button" class="btn">t:removeAttachment</button></SettingsRow></template>
+  {/* What src/chat/rows.ts copies: a row for each kind of thing, a task in each state and one with a box to tick, the menu that moves
+      a card on the board, a list with nothing in it, and a part that could not be opened. */}
+  <template id="work-rows">
+    {Object.entries(rowIcons).map(([kind, icon]) => <div data-row={kind}><SettingsRow label="-" description="-" note="-" icon={icon} href="#" /></div>)}
+    {/* Tasks and the board (src/chat/task-item.ts, board-ui.ts). */}
+    <div data-row="task"><TaskItem title="-" state="todo" stateLabel="-" project="-" when="-" tick="-" href="#" /></div>
+    {Object.entries(TASK_STATES).map(([state, { icon }]) => <div data-row={`mark-${state}`}><span data-slot="task-mark"><Icon name={icon} /></span></div>)}
+    <div data-row="task-column"><TaskColumn title="-" id="-" count={0} /></div>
+    <div data-row="task-menu"><ActionMenu id="-" label="-" items={moves} /></div>
+    <div data-row="plugin"><PluginItem name="-" summary="-" note="-" href="#"><Icon slot="control" name="external" /></PluginItem></div>
+    <div data-row="empty"><EmptyState title="-" icon="folder" level={3} look="plain" /></div>
+    <div data-row="part-failed"><StateMessage kind="error" look="plain" title="" message="t:partFailed"><button type="button" class="btn">t:retry</button></StateMessage></div>
+  </template>
+</Translated>

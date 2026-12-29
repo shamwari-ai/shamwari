@@ -34,8 +34,10 @@ adds. Each line is enforced by a test unless it says it is an owner step.
 
 - Credential: `SERVERS_API_TOKEN` (scope `shamwari`) plus the internal key
   `SERVERS_API_INTERNAL_KEY`. Held by the edge Worker as secrets.
-- May call exactly three routes: verify a key, read a usage total, write usage
-  events. A test fails if the code names any other route. It cannot issue, revoke
+- May call exactly three routes from `keys.ts`: verify a key, read a usage total,
+  write usage events. The sink queue consumer (`servers-api.ts`) calls one more, the
+  sink, with no credential: the service binding's `props` name the gateway, and only somebody
+  who can deploy to the Cloudflare account can set them. A test fails if the code names any other route. It cannot issue, revoke
   or list keys, or read the ledger beyond a verify.
 
 ## Core to the Servers API
@@ -60,8 +62,8 @@ adds. Each line is enforced by a test unless it says it is an owner step.
 - Approving a key-migration phase, minting a token, setting a secret, creating a
   database index, deploying or flipping `SERVERS_API_ENABLED` are the owner's, by
   name. Nothing in the repo does them.
-- Merging to `staging` goes through the merge queue with green CI and a clean
-  `/code-review`. Releasing `staging` to `main` is the owner's.
+- Merging to `main` (the only target) goes through the merge queue with green
+  CI and a clean `/code-review`. Merging is the owner's decision.
 
 ## What is not covered here
 

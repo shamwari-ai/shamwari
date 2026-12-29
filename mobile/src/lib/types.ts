@@ -20,6 +20,10 @@ export interface ChatRequest {
   model?: ModelAlias;
   /** r1 = chat app, r2 = Lite PWA (docs/tiered-access-design.md). */
   reach?: 'r1' | 'r2';
+  /** A personal-scope skill is on: the gateway treats the question as personal scope (gateway/src/skills.ts). */
+  own_information?: boolean;
+  /** Platform-scope skills on in this chat. Never a personal-scope one: those stay on the device. */
+  skills?: { name: string; description: string; instructions: string }[];
 }
 
 /** One Ground source behind an answer (gateway `citationsOf`). */
@@ -50,6 +54,9 @@ export interface ChatResponse {
     model_served?: string;
     model_substituted?: boolean;
     degraded?: boolean;
+    /** Signed-in people only (gateway/src/memory.ts). */
+    memory_chars?: number;
+    answered_without_own_information?: boolean;
     citations: Citation[];
   };
 }
@@ -68,6 +75,10 @@ export interface Answer {
   degraded: boolean;
   modelServed: string | null;
   citations: Citation[];
+  /** How much of the chat the person's plan sends with the next question, in characters. 0: the last few messages. */
+  memoryChars?: number;
+  /** The question needed the person's own information, so it is never sent again as context (Rule 1). */
+  withoutOwnInformation?: true;
 }
 
 /**

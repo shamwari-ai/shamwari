@@ -10,14 +10,13 @@ import { REPO } from '../../lib/site';
 
 const tiers = [
   { name: 'Community', entity: 'Bundu Foundation', body: 'Shamwari Mind, downloadable, open weights, forever free. This is the community pillar — not a trial of something else.' },
-  { name: 'Developer', entity: 'Nyuchi Africa', body: 'Pay-as-you-go API access to Shamwari Cloud, routed to the models that fit each request.' },
   { name: 'Business', entity: 'Nyuchi Africa', body: 'Committed monthly volume, an SLA, and usage dashboards for teams building on top of Shamwari.' },
   { name: 'Sovereign', entity: 'Nyuchi Africa', body: 'Mind and Ground deployed on your own infrastructure. No data leaves it, ever.' },
 ];
 ---
 <Layout
   title="Project — where Shamwari actually stands · Shamwari AI"
-  description="What's live, what's still being built, and who the four commercial tiers are for."
+  description="What's live, what's still being built, and who the three ways to use it are for."
 >
   <Section space="tight">
     <SectionHeader
@@ -59,8 +58,8 @@ const tiers = [
   </Section>
 
   <Section>
-    <SectionHeader eyebrow="Who it's for" title="Four ways to use it" max="max-w-2xl" />
-    <div class="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+    <SectionHeader eyebrow="Who it's for" title="Three ways to use it" max="max-w-2xl" />
+    <div class="mt-8 grid grid-cols-1 gap-5 md:grid-cols-3">
       {tiers.map((tier) => (
         <Card>
           <h3 class="font-semibold text-foreground">{tier.name}</h3>
@@ -72,6 +71,11 @@ const tiers = [
     <p class="mt-6 max-w-2xl text-body-sm text-muted-foreground">
       We're inviting early customers in by hand rather than opening self-serve
       billing yet.
+    </p>
+    <p class="mt-3 max-w-2xl text-body-sm text-muted-foreground">
+      Building an app? Developers use one API across our services, the
+      <a href="https://docs.nyuchi.com/api/overview/" class="text-primary underline underline-offset-2">Nyuchi API</a>.
+      Shamwari's answers are not part of it yet.
     </p>
     <p class="mt-6">
       <Button href="/contact/" arrow>Get in touch</Button>

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openChatMenu, ask, makeProject, openAccount, openChat, openChats, openSection, newChat, seedLegacyQuestion } from './helpers';
+import { backToChat, openPrivacy, openChatMenu, ask, closeChats, listRow, makeProject, openAccount, openChat, openChats, openSection, newChat, seedLegacyQuestion } from './helpers';
 
 test('asks a question and renders the answer with its citation card', async ({ page }) => {
   await openChat(page);
@@ -163,9 +163,8 @@ test('history stays on the device across reloads, new chat starts clean, delete 
   await openChats(page);
   await expect(page.locator('#history-list button.chat-row')).toContainText('Is everyone equal');
 
-  page.once('dialog', (d) => d.accept());
-  await openAccount(page);
-  await page.getByRole('button', { name: 'Delete history' }).click();
+  await openPrivacy(page, 'delete-history');
+  await page.getByRole('button', { name: 'Delete everything' }).click();
   await expect(page.locator('#toast')).toContainText('History deleted');
   await expect(page.locator('#history')).toBeHidden();
   await page.reload();
@@ -194,12 +193,12 @@ test('nothing is sent to a server except the ask itself', async ({ page }) => {
 test('Shona is offered, shown as a draft, and Enter sends', async ({ page }) => {
   await openChat(page);
   await expect(page.locator('#review')).toBeHidden();
-  await openAccount(page);
+  await openAccount(page, 'language');
   await page.getByRole('radio', { name: 'ChiShona' }).check();
   await expect(page.locator('html')).toHaveAttribute('lang', 'sn');
-  // The draft notice sits under the language field inside Settings.
+  // The draft notice sits under the choice.
   await expect(page.locator('#review')).toBeVisible();
-  await page.keyboard.press('Escape'); // Settings is a modal: the page behind it is inert until it closes
+  await backToChat(page);
   await expect(page.locator('#send')).toHaveText('Tumira');
   await page.locator('#q').fill('hello');
   await page.locator('#q').press('Enter');
@@ -240,9 +239,9 @@ test('the prompts are in the page with no network, and in Shona they are Shona',
   await page.reload();
   await page.waitForSelector('html[data-ready="true"]');
   await expect(page.locator('#empty [data-example]')).toHaveCount(3);
-  await openAccount(page);
+  await openAccount(page, 'language');
   await page.getByRole('radio', { name: 'ChiShona' }).check();
-  await page.keyboard.press('Escape');
+  await backToChat(page);
   await expect(page.locator('#empty [data-example]').first()).toContainText('chibage');
 });
 
@@ -250,6 +249,7 @@ test('the composer is one rounded container below the messages: no divider rule,
   await openChat(page);
   const dock = await page.locator('.dock').evaluate((el) => parseFloat(getComputedStyle(el).borderTopWidth));
   expect(dock, 'no rule across the page above the composer').toBe(0);
+  await page.locator('#q').focus(); // expanded while drafting
   const composer = await page.locator('.composer').evaluate((el) => {
     const c = getComputedStyle(el);
     const bar = document.querySelector('.composer-bar')!.getBoundingClientRect();
@@ -270,18 +270,16 @@ test('Settings is in the drawer, there is no bell, and signing out brings the si
   // No account menu in the top bar: its three controls are the drawer, the brand and New chat.
   await expect(page.locator('[data-slot="app-topbar"] details')).toHaveCount(0);
 
-  // Signed in, Settings holds language, Delete history and the way to remove the key.
-  await openAccount(page);
-  await expect(page.locator('#lang')).toBeVisible();
-  await expect(page.locator('#signout')).toBeVisible();
+  // Signed in, Settings has the way to remove the key, on a page of its own.
+  await openAccount(page, 'sign-out');
   await expect(page.locator('#open-signin')).toHaveCount(0); // sign-in is shown once, on the page
-  await page.locator('#signout').click();
+  await page.getByRole('button', { name: 'Remove key' }).click();
   await expect(page.locator('#auth')).toBeVisible();
 });
 
 test('Settings is named in Shona, and Install stays visible after a question', async ({ page }) => {
   await openChat(page);
-  await openAccount(page);
+  await openAccount(page, 'language');
   await page.getByRole('radio', { name: 'ChiShona' }).check();
   await expect(page.locator('#open-settings')).toHaveText('Zvirongwa');
   // The install button lives outside the greeting, so asking a question (which hides the greeting) does not take it away.
@@ -290,9 +288,9 @@ test('Settings is named in Shona, and Install stays visible after a question', a
 
 test('the shell speaks the chosen language: new chat, the drawer buttons and the chats region', async ({ page }) => {
   await openChat(page);
-  await openAccount(page);
+  await openAccount(page, 'language');
   await page.getByRole('radio', { name: 'ChiShona' }).check();
-  await page.keyboard.press('Escape'); // close the drawer
+  await backToChat(page);
   await expect(page.getByRole('button', { name: 'Vhura hurukuro' })).toBeVisible();
   await page.getByRole('button', { name: 'Vhura hurukuro' }).click();
   await expect(page.getByRole('button', { name: 'Vhara hurukuro' })).toBeVisible();
@@ -313,11 +311,10 @@ test('picking an earlier chat closes the drawer, so the chat is not left covered
 
 test('the chat has no small print under it: a link opens the disclaimer and privacy page', async ({ page }) => {
   await openChat(page);
-  await expect(page.locator('[data-i18n="storedHere"]')).toHaveCount(0);
-  // Not under the chat: no footer is left on the page, and the link is a row in the drawer.
+  await expect(page.locator('#thread')).not.toContainText('Your chat history is saved');
+  // Not under the chat: no footer is left on the page, and the link is a row in Settings, under Privacy.
   await expect(page.locator('[data-slot="app-footer"]')).toHaveCount(0);
-  await openChats(page);
-  await openAccount(page);
+  await openPrivacy(page);
   await page.getByRole('link', { name: 'Disclaimer and privacy' }).click();
   await expect(page).toHaveURL(/\/chat\/disclaimer\/$/);
   await expect(page.getByText('not the text of your question or its answer')).toBeVisible();
@@ -339,15 +336,17 @@ test('the drawer pins a chat, files it in a project, keeps a saved answer, and d
   // A project, made from the drawer, and the open chat filed in it.
   await openChats(page);
   await makeProject(page, 'Know my rights');
-  await expect(page.locator('#project-list summary')).toContainText('Know my rights (0)');
-  await page.keyboard.press('Escape');
+  await expect(page.locator('#project-chats')).toHaveText('No chats in this project yet.');
+  await openSection(page, 'Chat');
+  await closeChats(page);
   await openChatMenu(page);
   await page.locator('#chat-project').selectOption({ label: 'Know my rights' });
-  await openChats(page);
-  await expect(page.locator('#project-list summary')).toContainText('Know my rights (1)');
+  await openSection(page, 'Projects');
+  await expect(listRow(page, 'project-list', 'Know my rights')).toContainText('1 chat');
 
   // Pin the chat: it is listed under Pinned.
-  await page.keyboard.press('Escape');
+  await openSection(page, 'Chat');
+  await closeChats(page);
   await openChatMenu(page);
   await page.locator('#pin-chat').click();
   await expect(page.locator('#pin-chat')).toHaveAttribute('aria-pressed', 'true');
@@ -356,27 +355,27 @@ test('the drawer pins a chat, files it in a project, keeps a saved answer, and d
   await expect(page.locator('#pinned-list')).toContainText('Is everyone equal');
   await page.keyboard.press('Escape');
 
-  // Keep the answer: it appears under Artifacts and opens in a dialog with its source.
+  // Keep the answer: it appears under Artifacts and opens in the panel with its source.
   await page.getByRole('button', { name: 'Save answer' }).click();
   await expect(page.locator('#toast')).toContainText('Saved to Artifacts');
   await openSection(page, 'Artifacts');
-  await page.locator('#artifact-list button').first().click();
-  await expect(page.locator('#artifact-view')).toBeVisible();
-  await expect(page.locator('#artifact-cites li').first()).toBeVisible();
+  await page.locator('#artifact-list a').first().click();
+  await expect(page.locator('#side-panel')).toBeVisible();
+  await expect(page.locator('#artifact-cites a').first()).toBeVisible();
   await page.getByRole('button', { name: 'Close', exact: true }).click();
 
   // It all survives a reload (it is on the device) and goes with Delete history.
   await page.reload();
   await page.waitForSelector('html[data-ready="true"]');
   await openSection(page, 'Artifacts');
-  await expect(page.locator('#artifact-list button')).toHaveCount(1);
+  await expect(page.locator('#artifact-list a')).toHaveCount(1);
   await openSection(page, 'Projects');
-  await expect(page.locator('#project-list summary')).toContainText('Know my rights');
+  await expect(listRow(page, 'project-list', 'Know my rights')).toBeVisible();
   await page.keyboard.press('Escape');
-  page.once('dialog', (d) => d.accept());
-  await openAccount(page);
-  await page.getByRole('button', { name: 'Delete history' }).click();
+  await openPrivacy(page, 'delete-history');
+  await page.getByRole('button', { name: 'Delete everything' }).click();
   await openSection(page, 'Artifacts');
-  await expect(page.locator('#artifact-list button')).toHaveCount(0);
-  await expect(page.locator('#project-list li')).toHaveCount(0);
+  await expect(page.locator('#artifact-list a')).toHaveCount(0);
+  await openSection(page, 'Projects');
+  await expect(page.locator('#project-list a')).toHaveCount(0);
 });

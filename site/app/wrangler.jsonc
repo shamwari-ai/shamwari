@@ -14,7 +14,7 @@
       "invocation_logs": true,
       "persist": true,
     },
-    "traces": { "enabled": false, "head_sampling_rate": 1, "persist": true },
+    "traces": { "enabled": true, "head_sampling_rate": 0.1, "persist": true },
     "issue_detection": { "enabled": true },
   },
 
@@ -52,6 +52,12 @@
     "WORKOS_CLIENT_ID": "client_01KQBBSMQTSMTBN7HEC9KQBJC0",
     "WORKOS_REDIRECT_URI": "https://shamwari.ai/callback",
   },
+
+  // Product signals (worker/signals.ts, docs/product-signals.md): counts of visits, failures and ratings, with no text and
+  // no id of any kind. The dataset is created on the first write.
+  "analytics_engine_datasets": [
+    { "binding": "PRODUCT", "dataset": "shamwari_product" },
+  ],
 
   // One instance per WorkOS session id. Refresh tokens are single-use, so every
   // refresh for a session passes through one place (worker/coordinator.ts).

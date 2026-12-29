@@ -132,8 +132,26 @@ to serve rather than silently routing everything to one tier. `npm test`
 validates the shipped file, so that failure lands in CI rather than in
 production.
 
-The keyword buckets are `en`, `sn` and `nd`. Ndebele is empty today; that is
-a visible gap rather than a hidden one.
+The keyword buckets are `en`, `sn` and `nd`. Each list is the hard-task words
+that escalate a turn. The Ndebele list is a draft pending native-speaker
+review, like the other Ndebele rules.
+
+### What a person has used: `GET /v1/usage`
+
+`GET /v1/usage` returns a signed-in person's plan, what they have used in the
+seven-hour, weekly and monthly windows, and when each starts again. Amounts are
+in `usage-limits.json`. See [docs/usage-limits.md](../docs/usage-limits.md).
+
+### What a profile still lacks: `GET /v1/profile/missing`
+
+For the chat app's "Complete your profile" row. `{"missing": ["family_name", "username"]}`: names of fields, never what
+is in them, and an empty list when nothing is missing. The Servers API decides who gets an answer; for everybody else
+this is a 404, and the app shows nothing. See [docs/chat-app.md](../docs/chat-app.md).
+
+### Saved chats: `/v1/conversations`
+
+A signed-in person's own chats, kept by the private Worker `shamwari-chats`. Off unless `SAVED_CHATS` says otherwise, and
+then it answers 404. The rules and how to turn it on: `docs/saved-chats.md`.
 
 ### Listing the models: `GET /v1/models`
 
@@ -142,14 +160,136 @@ shape (`{"object": "list", "data": [{"id", "object": "model", "owned_by"}]}`),
 so OpenAI-compatible clients can discover them. It needs the same
 `Authorization: Bearer` credential as the chat endpoint and answers a bad key
 or an auth outage the same way (401, 403, 503), but it is not metered or
-quota-checked. It carries no CORS headers, like every endpoint but the chat one.
+quota-checked. The chat app's origin may read it (`src/cors.ts`).
 
-The list is derived in `src/models.ts`, not written down: the aliases in
+Rows with `"kind": "model"` are the models a person may choose by name, with a
+`display_name`, a `provider` and `capabilities` (`CHAT_MODELS` in
+`src/router.ts`). One of them answers by itself or not at all: it is called
+directly, not through the dynamic route, and the last step tries the same model
+again. That also means the route's own spend limit does not see it; a person's
+plan limits do. A Workers AI id that is not offered is a 400
+`model_not_available`. The response names what answered in `shamwari.model_name`.
+
+The other rows are aliases. That part of the list is derived in `src/models.ts`, not written down: the aliases in
 `model_aliases` whose tier has a model configured in `targets()` and is
 `open_weight`. Premium is never listed, even if an alias for it is added
 (`test/models.test.ts`). `created` is left out because an alias has no creation
 date to report. Asking for a model id that is not an alias is not an error: the
 heuristic above picks the tier, as before.
+
+## Metrics and AI Gateway logs
+
+`METRICS` writes one Analytics Engine point per request: route, model, tier,
+status, cache, scope, Ground hit/miss, latency, TTFB and token counts. Prompt
+and answer text never enter a point (`src/metrics.ts`, `docs/analytics-engine.md`).
+A missing binding is a no-op.
+
+Every AI Gateway call sends `cf-aig-collect-log: true` and
+`cf-aig-collect-log-payload: false`, so metadata logs are kept and payloads
+are not stored.
+
+## Public docs AI Search
+
+When `AI_SEARCH` is `on` and a docs instance is bound, `ground()` retrieves
+public Shamwari/Bundu doc chunks with `search()` only (`src/ai-search.ts`,
+`docs/ai-search.md`). Ground remains the legal citation source. The binding
+is optional; default is off.
+
+### Plugins: `GET` and `POST /v1/mcp`
+
+`GET /v1/mcp` lists the official MCP servers (Kweli, Mukoko News, Events,
+Mzizi, Shamwari Docs). `POST /v1/mcp` makes one JSON-RPC call
+(`{ server, id, method, params }`). Both need the same Bearer credential as
+chat. The chat path does not call this yet, and a browser cannot (it is not on
+the CORS list): today it serves API callers only.
+
+The plugins are a module with a Worker of its own, `shamwari-plugins`,
+and a repository of its own, [shamwari-ai/plugins](https://github.com/shamwari-ai/plugins)
+(its README has the rules that hold it safe). The
+gateway reaches it over the `PLUGINS` service binding, with typed calls and no
+key. Every call, an example answer and the limits both sides count on are in
+`test/contract/plugins.json`, and that repository tests its side against the same
+file: change the Worker there first, then this one. What the gateway keeps
+(`src/mcp.ts`, `test/mcp.test.ts`):
+
+- **Who is calling.** The gateway checks the sign-in or the key and passes the
+  caller as an argument. A signed-in person's own token goes with it; an API
+  key never does.
+- **The size of the request:** 32 KB, counted as it is read.
+- **Rule 1.** Parameters that look like the person's own information are
+  refused here, before anything is sent.
+- **What happens when plugins are down.** If the plugins Worker is missing,
+  throws or takes over 10 seconds, `/v1/mcp` answers 503 with
+  `module_unavailable` and nothing else is affected. When one MCP server is
+  down, the answer names that server instead.
+
+### Skills that come with a built-in plugin
+
+A question that fits a skill of a built-in plugin (Mzizi's seven today) gets that skill after the constant prompt,
+without the person turning anything on (`src/plugin-skills.ts`). The plugins Worker holds the text and picks the
+skill; the gateway sends it the last question and the one before it, only after the personal-scope branch has
+returned, and waits 400 ms at most. Without the `PLUGINS` binding, or when that Worker fails, the question is
+answered without the skill. See the README of `workers/plugins` in shamwari-ai/plugins.
+
+The same question also gets what the plugin's server says about it, as sources to cite (`src/plugin-lookup.ts`,
+called from `ground()` under the gate that our own sites and live services use). The plugins Worker makes the one
+read-only search; the gateway waits 1.5 s at most and goes on without it when there is no answer.
+
+### Plugins a person adds from GitHub
+
+`POST /v1/plugins/read` with `{ "repository": "owner/name" }`, and `"path"` when the repository holds several plugins,
+shows what is in a plugin before a person adds it: its skills word for word, what was left out, and what Shamwari does
+not use. `GET /v1/plugins/checked` lists the plugins on [Shamwari's marketplace](https://github.com/shamwari-ai/marketplace),
+each with the commit we checked; sent as `"commit"` it shows that very version. Being checked changes what the page says, and
+nothing below. A chat request may then carry `added_skills: [{ repository, commit, path, name }]`. They count with `skills`,
+at most three together. Both are for signed-in people; an API key gets 403. The reading is done by
+`workers/plugins-external` in shamwari-ai/plugins, over the `PLUGINS_EXTERNAL` binding.
+
+What holds it safe (`src/added-skills.ts`, `test/added-skills.test.ts`):
+
+- A request says where a skill is, never what it says. The text comes from what the Worker kept of that commit, so it
+  is the text the person was shown, and it is public.
+- Nothing is loaded for a question about the person themselves, by our rules or by Core's (rule 1).
+- The text is a stranger's. Every line is quoted, after all our own instructions, with a note on what it may not do,
+  and it is refused on a request that can call tools or that names a private repository.
+- An answer written with one is never training material, is not stored as a conversation, and AI Gateway is told to
+  keep no copy of it. A request with an `Idempotency-Key` still has its answer kept for ten minutes, for that person only,
+  so that a retry gets the same one.
+- An answer names the skills it was written with (`shamwari.added_skills.used`) and those it was not, and why (`unread`,
+  with `gone`, `unavailable` or `own_information`). A summary and a compact answer take none.
+- When the Worker fails or takes over 1.5 seconds, the question is answered without the skill.
+
+### A project's GitHub repositories
+
+`POST /v1/projects/repositories` with `{ "repository": "owner/name" }` checks one
+before a project keeps it and answers with its number, name and description. A
+chat request may then carry `repositories: [{ repository, repository_id }]`, at
+most three, and the answer can draw on them. Both are for signed-in people; an
+API key gets 403. The reading is done by the Projects module
+(`workers/projects`).
+
+A repository with `"private": true` is read with the asking person's own GitHub account. They manage that account with
+`POST /v1/projects/github/<status|start|finish|repositories|remove>` (what each gives: `workers/projects/README.md`).
+The person is always the one in the checked sign-in; a request cannot name another. Linking is off until
+`shamwari-github-mcp` is set up for it, and `status` then answers `available: false`.
+
+What holds it safe (`src/repositories.ts`, `test/repositories.test.ts`):
+
+- Nothing is read when the question is about the person themselves, by our rules or
+  by Core's (rule 1). The question's words never go to GitHub, but which files are
+  read would hint at it.
+- A repository's text is written by other people. Every line of it is quoted in
+  the prompt, the model is told not to follow it, and it is refused on a request
+  that can call tools. It is never given word for word as a fallback answer.
+- An answer that used a repository is never training material, is not stored as a
+  conversation, and AI Gateway is told to keep no copy of it.
+- A private repository is not read when Core could not be asked whether the
+  question is about the person.
+- Each person has 6 repository reads a minute (`REPOSITORY_LIMITER`), and everybody
+  together 9 (`REPOSITORY_TOTAL_LIMITER`). With no counter nothing is read, and
+  the chat still answers.
+- `shamwari.repositories.unread` names what could not be read and why, so the
+  app never passes an answer off as having used it.
 
 ## AI Gateway dynamic route
 
@@ -256,9 +396,9 @@ exists when you wire its output:
 | #   | Node           | Type         | Settings                                                              | Wire outputs to                                  |
 | --- | -------------- | ------------ | --------------------------------------------------------------------- | ------------------------------------------------ |
 | 1   | `done`         | End          | —                                                                     | —                                                |
-| 2   | `workers_ai`   | Model        | Workers AI · `@cf/zai-org/glm-5.3` · timeout 15000 · retries 0        | success → `done`, fallback → `done`              |
-| 3   | `economy_glm`  | Model        | Workers AI · `@cf/zai-org/glm-5.3` · timeout 20000 · retries 1        | success → `done`, fallback → `workers_ai`        |
-| 4   | `standard_glm` | Model        | Workers AI · `@cf/zai-org/glm-5.3` · timeout 30000 · retries 1        | success → `done`, fallback → `economy_glm`       |
+| 2   | `workers_ai`   | Model        | Workers AI · `@cf/zai-org/glm-5.3` · timeout 5000 · retries 0         | success → `done`, fallback → `done`              |
+| 3   | `economy_glm`  | Model        | Workers AI · `@cf/zai-org/glm-5.3` · timeout 7000 · retries 0         | success → `done`, fallback → `workers_ai`        |
+| 4   | `standard_glm` | Model        | Workers AI · `@cf/zai-org/glm-5.3` · timeout 10000 · retries 0        | success → `done`, fallback → `economy_glm`       |
 | 5   | `tier_check`   | Conditional  | `metadata.tier` equals `standard`                                     | true → `standard_glm`, false → `economy_glm`     |
 | 6   | `budget_month` | Budget Limit | cost · key `metadata.ownerEntityId` · limit 50 · window 2592000 (30d) | success → `tier_check`, fallback → `economy_glm` |
 
@@ -349,6 +489,17 @@ The AI Gateway route runs a prompt guard (P1: BLOCK). It rejected our system pro
 
 The route's models are reasoning models, so both model calls send `reasoning_effort: "low"`. Without it a normal question can spend the whole token limit thinking and return no text.
 
+## Timeouts, retries, and payload bounds
+
+The chat client gives up at 45 s. The Worker therefore bounds every upstream wait:
+
+- AI Gateway `fetch` uses `AbortSignal.timeout` (`GATEWAY_TIMEOUT_MS`, 24 s). A hung gateway degrades to the Workers AI binding instead of stalling past the client.
+- Streaming uses the same bound only to open the stream (headers and the first content token). Once tokens are flowing the abort is released, so a long SSE answer is not cut off. Non-streaming JSON keeps the signal for the whole body read.
+- Workers AI `env.AI.run` has no abort signal, so the Worker stops waiting after `WORKERS_AI_TIMEOUT_MS` (10 s) and falls through to extractive Ground.
+- `dynamic-route.json` node timeouts are 10 s / 7 s / 5 s with **retries 0**. The previous 30 s×2 + 20 s×2 + 15 s chain could run 115 s. The live dashboard route must be updated to match this file.
+
+Conversation history is windowed in `src/limits.ts` before the scope gate: at most 24 messages and 24 000 characters, oldest turns dropped first, system messages and the latest user turn kept. A latest user turn longer than 8 000 characters is `413 message_too_large`. Embedding input is capped at 2 000 characters; Core still receives the windowed question for lexical search.
+
 ## Verify before deploy
 
 - Provider slugs in `src/router.ts` against the current AI Gateway provider list
@@ -407,6 +558,35 @@ from `usageEvents`. Reach changes nothing about scope: r0 to r2 all hand text to
 a provider, so personal scope is still a 409 on every one of them. The clamped
 tier's `licenseClass` still comes from `router.ts`, never from the policy file.
 
+## Streaming
+
+`"stream": true` on `/v1/chat/completions` returns `Content-Type: text/event-stream`.
+Chunks are OpenAI `chat.completion.chunk` objects as `data: {...}\n\n`, and the
+stream ends with `data: [DONE]\n\n`. The last chunk carries `usage` and the
+same `shamwari` object as the JSON body. Tokens are forwarded from AI Gateway
+(or the Workers AI fallback) as they arrive. Omitting `stream`, or sending
+`false`, is the JSON body this endpoint has always returned. Errors before any
+token is produced stay JSON (401, 409, 429, 503). `/v1/responses` with
+`"stream": true` uses the Open Responses event sequence and the same `[DONE]`.
+
+## Factory / agentic path
+
+Public chat stays grounded: Ground sets the system prompt, a caller system
+turn is dropped, and `tools` / `tool_choice` are refused with 403
+`agentic_scope_required`. The factory path (#429) is the same
+`POST /v1/chat/completions`, opened only when the data-scope gate has already
+chosen `platform` and the caller is authorised:
+
+- `X-Shamwari-Channel: factory` (the Factory Worker stamps this), or
+- an API key whose verify response lists `factory:run` or `agents:build`.
+
+On that path the gateway forwards `tools`, `tool_choice` and `stream`
+(including SSE `tool_calls` deltas), keeps the caller's system prompt rather
+than Ground's, still runs authentication, quota, `resolveScope` and the
+own-information rule first, and stores no conversation document. A question
+that needs the person's own information is still the extractive rung: no
+model, no tools. `/v1/responses` still refuses tools.
+
 ## Idempotent requests and the compact envelope
 
 Two opt-ins on `/v1/chat/completions` for callers on weak networks, where a
@@ -437,6 +617,86 @@ failed, Ground answered) is not stored, so the retry can get a proper one.
 instead of the OpenAI-shaped body. Every channel adapter reads this one shape.
 An unknown format is a 400 `invalid_format`. It is applied last, so the
 extractive rung and a replay agree with the inference rung.
+
+## Open Responses: `/v1/responses`
+
+`POST /v1/responses` speaks [Open Responses](https://www.openresponses.org),
+pinned to the dated specification **2026-04-24**
+(`src/specifications/2026-04-24.mdx` and `public/openapi/2026-04-24/openapi.json`
+in `openresponses/openresponses`; shamwari#291, "Model wire shape"). It is a
+translator, not a second chat path: `src/responses.ts` turns the request into a
+chat request and calls `/v1/chat/completions` in-process with the caller's own
+`Authorization`, as the channel adapters do. Auth, quota, the scope gate and the
+own-information rule (rule 1), provenance and training consent (rule 2),
+idempotency, metering and usage events and the Ground citations are therefore
+the chat endpoint's, unchanged. `test/responses.test.ts` sends the same question
+both ways and asserts the provider calls, Core calls and stored rows are the
+same.
+
+```bash
+curl localhost:8787/v1/responses \
+  -H "Authorization: Bearer sk_shamwari_..." -H "Content-Type: application/json" \
+  -d '{"model":"shamwari","input":"What does section 56 of the Constitution say?"}'
+```
+
+**Request.** `input` is a string (one user turn) or an array of `message` items:
+`user` content as a string or `input_text` parts (joined with a newline),
+`assistant` content as a string or `output_text` parts. `model` is passed to the
+router as on the chat endpoint. `metadata` (at most 16 string pairs) is checked
+and echoed, never stored. `truncation` (`auto` or `disabled`; nothing is
+truncated here), `tool_choice` `auto` or `none` with no tools, `store: false`,
+`stream` (`true` or `false`), `parallel_tool_calls`, `max_tool_calls`, `safety_identifier`
+and `prompt_cache_key` are accepted and echoed. Shamwari's own request fields
+`scope`, `reach` and `mode` are forwarded exactly as on the chat endpoint: an
+explicit `"scope": "personal"` is the same 409.
+
+**Response.** A `ResponseResource` with every field the 2026-04-24 schema
+requires: `id` (`resp_...`, derived from the chat request id, so an idempotent
+replay is the same id), `object: "response"`, `status`, `output` (one assistant
+`message` item with one `output_text` part), `usage` (input, output and total
+tokens), and the request's echoed settings. An answer cut off by the token
+budget is an `incomplete` item in an `incomplete` response, with
+`incomplete_details.reason: "max_output_tokens"` ("Items are state machines").
+The extractive rung answers in the same shape with `model:
+"shamwari-extractive"`.
+
+**Citations and provenance** ride in one optional `shamwari` object on the
+response, the same object the chat endpoint returns (`citations`, `scope`,
+`model_served`, `model_substituted`, `inference_path`,
+`answered_without_own_information`, `notice`, ...). This is the spec's
+"Extending existing schemas": optional, documented, and no core field changes
+meaning. `output_text.annotations` stays empty, because a `url_citation` needs a
+character span and a URL, and Ground citations have no span and not always a URL.
+
+**Streaming.** `"stream": true` is accepted. The response is
+`Content-Type: text/event-stream`: Open Responses events (`response.created`,
+`response.output_text.delta`, `response.completed` or `response.incomplete`)
+and a terminal `data: [DONE]`. Errors before the stream starts stay JSON.
+`"stream": false` or omitting it is the JSON `ResponseResource` as before.
+
+**Refused, never silently dropped** (400, `invalid_request`,
+`code: "unsupported_parameter"` with the `param`): `background: true`,
+`previous_response_id` (the spec says a server MUST load it, and nothing is
+stored), `store: true`, `conversation`, any `tools`, a `tool_choice` of
+`required`, a named function or `allowed_tools` (the spec makes each a MUST the
+gateway cannot meet), `instructions` and `system` or `developer` messages
+(Ground sets the system prompt; the chat endpoint does not use a caller's
+either), `include`, a `text.format` other than `text`, `text.verbosity`,
+`reasoning`, `temperature`, `top_p`, `presence_penalty`, `frequency_penalty`,
+`max_output_tokens`, a non-zero `top_logprobs`, a `service_tier` other than
+`auto` or `default`, and the chat endpoint's `format`. Input items other than
+messages (`function_call_output`, `reasoning`, `item_reference`, vendor items)
+are `unsupported_input_type`; image, file and video parts are
+`unsupported_content_type`.
+
+**Errors** use the spec's shape, `{"error": {"type", "code", "message",
+"param"}}`, keeping the chat endpoint's status and code: 401 `invalid_api_key`,
+403 `scope_not_permitted_for_key`, 409 `scope_requires_local_inference`, 409
+`request_in_progress`, 422 `idempotency_key_reuse` (all `invalid_request`), 429
+`quota_exceeded` (`too_many_requests`), 503 `auth_unavailable` or
+`ground_unavailable` (`server_error`, with `Retry-After`), and 500
+`model_unavailable` (`model_error`) when no inference path answered and Ground
+had nothing. CORS is the chat endpoint's (`src/cors.ts`, `CORS_PATHS`).
 
 ## Channels: SMS and USSD
 
@@ -498,6 +758,6 @@ When premium tier is added, `licenseClass` stays `restricted` in
 
 ## Not in this phase
 
-Streaming, semantic caching, premium tier, self-serve billing, Shamwari Mind,
+Semantic caching, premium tier, self-serve billing, Shamwari Mind,
 `code.shamwari.ai` sandboxes. Meter usage now and invoice the first ten
 customers by hand — you want to be talking to them anyway.

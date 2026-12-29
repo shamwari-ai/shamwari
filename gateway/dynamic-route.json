@@ -58,8 +58,8 @@
       "properties": {
         "provider": "workers-ai",
         "model": "@cf/zai-org/glm-5.3",
-        "timeout": 30000,
-        "retries": 1
+        "timeout": 10000,
+        "retries": 0
       },
       "outputs": {
         "success": {
@@ -76,8 +76,8 @@
       "properties": {
         "provider": "workers-ai",
         "model": "@cf/zai-org/glm-5.3",
-        "timeout": 20000,
-        "retries": 1
+        "timeout": 7000,
+        "retries": 0
       },
       "outputs": {
         "success": {
@@ -94,7 +94,7 @@
       "properties": {
         "provider": "workers-ai",
         "model": "@cf/zai-org/glm-5.3",
-        "timeout": 15000,
+        "timeout": 5000,
         "retries": 0
       },
       "outputs": {

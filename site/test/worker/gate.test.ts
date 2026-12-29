@@ -30,7 +30,7 @@ const ROUTES = ['/chat/', '/chat/index.html', '/chat/_astro/index.astro_astro_ty
 
 describe('the gate: no session, no app', () => {
   it('sends an unauthenticated page request straight to the hosted sign-in, and serves nothing', async () => {
-    for (const path of ['/chat/', '/chat/index.html']) {
+    for (const path of ['/chat/', '/chat/index.html', '/chat/github/?code=c&state=s']) {
       const { d, log } = deps();
       const res = await gate(req(path), d);
       expect(res.status, path).toBe(302);
@@ -39,6 +39,15 @@ describe('the gate: no session, no app', () => {
       expect(await res.text()).not.toContain('APP-CONTENT');
       expect(log.filter((l) => l.startsWith('asset')), path).toEqual([]);
     }
+  });
+
+  it("gives somebody GitHub sends back the app itself, asked for without GitHub's code", async () => {
+    const { d } = deps({ status: 'valid', accessToken: 'a', sid: 's' });
+    const asked: string[] = [];
+    const res = await gate(req('/chat/github/?code=c&state=s', 'S'), { ...d, asset: async (r) => (asked.push(r.url), new Response('APP-CONTENT')) });
+    // Its address holds GitHub's one-time code: no copy is kept, not even by the browser.
+    expect([res.status, res.headers.get('Cache-Control')]).toEqual([200, 'no-store']);
+    expect(asked).toEqual([`${HOST}/chat/`]);
   });
 
   it('refuses every other gated route without a session, without ever reading the asset', async () => {
@@ -103,6 +112,8 @@ describe('the gate: no session, no app', () => {
     const session = { status: 'valid', accessToken: 't', sid: 's' } as CheckResult;
     const script = await gate(req('/chat/_astro/index.astro_astro_type_script_index_0_lang.BwXFjztz.js', 'GOOD'), deps(session).d);
     expect(script.headers.get('Cache-Control')).toBe('private, max-age=31536000, immutable');
+    const font = await gate(req('/chat/_astro/noto-sans-latin-wght-normal.B1D3eLvH.woff2', 'GOOD'), deps(session).d);
+    expect(font.headers.get('Cache-Control')).toBe('private, max-age=31536000, immutable');
     const page = await gate(req('/chat/', 'GOOD'), deps(session).d);
     expect(page.headers.get('Cache-Control')).toBe('private, no-cache');
   });
@@ -157,6 +168,7 @@ describe('what is public', () => {
         '/chat/icons/icon-192.png',
         '/chat/icons/icon-512.png',
         '/chat/icons/maskable-512.png',
+        '/chat/icons/apple-touch-icon.png',
       ].sort(),
     );
     expect(isPublic('/chat/_astro/index.D2XOePsR.css')).toBe(true);

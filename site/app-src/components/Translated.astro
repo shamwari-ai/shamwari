@@ -1,0 +1,24 @@
+---
+// The shared parts take plain words and carry no translation hooks. Here a part is given `t:key` in place of its words, and this
+// turns each one into the hook src/chat/pages.ts writes the words by: `data-t` on a text, `data-t-attr` on an attribute. It writes
+// every text before the pages are shown, in English too, so a text is sent empty: its words come once, with the strings. A link to
+// another site also gets a new tab. An unknown key stops the build.
+import { en } from '../../src/chat/strings';
+import { PAGE_STRINGS } from '../../src/chat/page-strings';
+const words = { ...en, ...PAGE_STRINGS.en } as unknown as Record<string, unknown>;
+const say = (key: string): string => {
+  const text = words[key];
+  if (typeof text !== 'string') throw new Error(`Translated: there are no words for "${key}"`);
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+};
+const html = (await Astro.slots.render('default'))
+  // Mzizi's Tailwind classes do nothing here: the app has no Tailwind, and its stylesheets go by data-slot.
+  .replace(/<\w+[^>]*\bdata-slot="(?:page-header|empty-state|alert|icon)[^>]*>/g, (tag) => tag.replace(/ class="([^"]*)"/, (_, all: string) => (/(^| )i$/.test(all) ? ' class="i"' : '')))
+  .replace(/ placeholder="t:(\w+)"/g, (_, key: string) => ` placeholder="${say(key)}" data-t-attr="placeholder:${key}"`)
+  .replace(/ aria-label="t:(\w+)"/g, (_, key: string) => ` aria-label="${say(key)}" data-t-attr="aria-label:${key}"`)
+  .replace(/>(\s*)t:(\w+)(\s*)</g, (_, before: string, key: string, after: string) => (say(key), `>${before}<span data-t="${key}"></span>${after}<`))
+  .replace(/<a href="https:/g, '<a target="_blank" rel="noopener" href="https:');
+const left = html.match(/t:\w+(?=["<\s])/g)?.filter((x) => !/^t:\d/.test(x) && html.includes(`"${x}"`));
+if (left?.length) throw new Error(`Translated: not translated: ${left.join(', ')}`);
+---
+<Fragment set:html={html} />

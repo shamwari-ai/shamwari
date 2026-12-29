@@ -32,17 +32,24 @@ Each rule has tests. Read them before touching the files they cover.
 
 ## Layout
 
-| Path            | What                                                      | Stack                          |
-| --------------- | --------------------------------------------------------- | ------------------------------ |
-| `gateway/`      | the edge API: scope gate, routing, Ground retrieval, sink | TypeScript, Cloudflare Workers |
-| `core/`         | authoritative scope checks, Ground, auth, sink writes     | Python 3.11, FastAPI           |
-| `site/`         | shamwari.ai landing page and the chat app at `/chat/`     | Astro                          |
-| `mobile/`       | the mobile app                                            | Expo / React Native            |
-| `docs-site/`    | stale mirror; pages moved to `shamwari-ai/docs`           | Astro                          |
-| `db/`           | reference SQL and Mongo setup (not run by Core)           | SQL, JS                        |
-| `scripts/`      | `e2e.sh` (Worker against real Core) and generators        | bash                           |
-| `docs/`         | design notes, runbooks, decisions                         | Markdown                       |
-| `integrations/` | entries prepared for outside catalogs (models.dev)        | TOML, SVG                      |
+| Path                                  | What                                                        | Stack                            |
+| ------------------------------------- | ----------------------------------------------------------- | -------------------------------- |
+| `gateway/`                            | the edge API: scope gate, routing, Ground retrieval, sink   | TypeScript, Cloudflare Workers   |
+| `workers/`                            | parts in private Workers of their own (`workers/README.md`) | TypeScript, Cloudflare Workers   |
+| `workers/live/`                       | live facts (weather) from our own services, private Worker  | TypeScript, Cloudflare Workers   |
+| `workers/projects/`                   | a project's public GitHub repositories, private Worker      | TypeScript, Cloudflare Workers   |
+| `core/`                               | authoritative scope checks, Ground, auth, sink writes       | Python 3.11, FastAPI             |
+| `workers/core/`                       | Core on Cloudflare: checks each record again, saves it      | TypeScript, Cloudflare Workers   |
+| `site/`                               | shamwari.ai landing page and the chat app at `/chat/`       | Astro                            |
+| `mobile/`                             | the mobile app                                              | Expo / React Native              |
+| `factory/`                            | Shamwari Factory: OpenCode per person in a Container (#330) | TypeScript, Workers + Containers |
+| `docs-site/`                          | canonical public docs; shared Mzizi tokens                  | Astro                            |
+| `db/`                                 | reference SQL and Mongo setup (not run by Core)             | SQL, JS                          |
+| `scripts/`                            | `e2e.sh` (Worker against real Core) and generators          | bash                             |
+| `docs/`                               | design notes, runbooks, decisions                           | Markdown                         |
+| `integrations/`                       | entries prepared for outside catalogs (models.dev)          | TOML, SVG                        |
+| `skills/`                             | canonical Agent Skills and `@shamwari/skills`               | Markdown, JSON                   |
+| `.cursor-plugin/` / `.claude-plugin/` | official plugin manifests                                   | JSON                             |
 
 ## Build and test
 
@@ -54,6 +61,9 @@ you changed before you push.
 npm ci
 npm run typecheck          # tsc --noEmit
 npm test                   # vitest run
+
+# workers/live/, and the same in workers/core/ and workers/projects/
+npm ci && npm run typecheck && npm test
 
 # core/  (Python 3.11 in CI)
 pip install --require-hashes -r requirements.txt
@@ -71,8 +81,14 @@ npm run build:app && npm run check:app && npm run test:app && npm run e2e
 # mobile/
 npm ci && npm run typecheck && npm test
 
+# factory/
+npm ci && npm run typecheck && npm test
+
 # docs-site/
 npm ci && npm run build && npm run check
+
+# plugin manifests, MCP URLs, and skills package
+node scripts/validate-plugin.mjs
 ```
 
 There is no separate linter. The checks that stand in for one are the type
@@ -81,15 +97,15 @@ PR-title lint and the gitleaks secret scan, all in CI.
 
 ## Branches
 
-- **`staging` is the integration branch.** Open pull requests against it.
-- `main` is released from `staging` automatically: the organisation's
-  `bundu-release` app opens one release PR to `main` with auto-merge on, and it
-  merges with a merge commit, so `staging` stays part of `main`'s history. Do
-  not open feature PRs against `main`, and never squash a release PR.
-- A push to `main` deploys (`deploy.yml`); `staging` pushes get a patch version
-  tag (`staging-version.yml`).
-- CI runs on pull requests to `main`, `staging` and `claude/**`, so a stacked PR
-  targets the branch below it and still gets checks.
+- **Trunk-based: `main` is the only target.** Open every pull request against
+  `main`; it merges through the merge queue once CI is green. There is no
+  `staging` branch.
+- A push to `main` deploys: Workers Builds and Fly deploy what `main` holds
+  (`docs/domains-and-deploy.md`). The organisation's `bundu-release` app cuts
+  releases on `main`, tagging the merged commit `vX.Y.Z`; not every merge is a
+  release.
+- CI runs on every pull request whatever it targets, so a stacked PR targets the
+  branch below it and still gets checks.
 
 ## Commits and pull requests
 

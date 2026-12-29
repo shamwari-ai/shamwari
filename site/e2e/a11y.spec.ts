@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { openChatMenu, ask, makeProject, newChat, openAccount, openChat, openChats, seedLegacyQuestion, openSection, closeChats, underTheFloor } from './helpers';
+import { openChatMenu, ask, makeProject, newChat, openAccount, openChat, openChats, seedLegacyQuestion, openSection, closeChats, pickSkill, underTheFloor } from './helpers';
 
 // PW_CPU_THROTTLE=4 runs every test here on a CPU four times slower, to flush out timing races (animations, async renders)
 // that a quick machine hides. Off by default.
@@ -11,10 +11,6 @@ test.beforeEach(async ({ page }) => {
 
 const scan = async (page: Page) =>
   (await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']).analyze()).violations;
-
-/** The open drawer alone: with it open the page behind is inert, so page-level rules (one main, one h1) cannot apply. */
-const scanDrawer = async (page: Page) =>
-  (await new AxeBuilder({ page }).include('#chat-sidebar').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']).analyze()).violations;
 
 const summary = (v: Awaited<ReturnType<typeof scan>>) => v.map((x) => `${x.id}: ${x.nodes.map((n) => n.target.join(' ')).join(' | ')}`);
 
@@ -54,22 +50,26 @@ for (const scheme of ['light', 'dark'] as const) {
       await page.getByLabel('Name', { exact: true }).fill('my-farm');
       await page.getByLabel('Description', { exact: true }).fill('Facts about the farm.');
       await page.getByRole('button', { name: 'Save skill' }).click();
-      await page.getByRole('switch', { name: 'On in this chat: my-farm' }).click();
-      expect(summary(await scanDrawer(page)), 'list').toEqual([]);
+      await expect(page.locator('#skill-kind')).toBeVisible();
+      expect(summary(await scan(page)), 'a skill').toEqual([]);
+      await page.getByRole('main').getByRole('link', { name: 'Skills' }).last().click();
+      await expect(page.locator('#skill-list')).toBeVisible();
+      expect(summary(await scan(page)), 'list').toEqual([]);
       await page.locator('#skill-new').click();
       await page.getByLabel('Name', { exact: true }).fill('Bad Name');
       await expect(page.locator('#skill-name-err')).toBeVisible();
-      expect(summary(await scanDrawer(page)), 'builder with an error').toEqual([]);
+      expect(summary(await scan(page)), 'builder with an error').toEqual([]);
+      await openSection(page, 'Chat');
       await closeChats(page);
+      await pickSkill(page, 'my-farm');
       await expect(page.locator('#skills-note')).toBeVisible();
       expect(summary(await scan(page)), 'the note above the question box').toEqual([]);
     });
 
     test('Shona (draft) with its review note has no violations', async ({ page }) => {
       await openChat(page);
-      await openAccount(page);
+      await openAccount(page, 'language');
       await page.getByRole('radio', { name: 'ChiShona' }).check();
-      await closeChats(page); // the page behind an open drawer is inert; the draft note is read with the drawer closed
       await expect(page.locator('#review')).toBeVisible();
       expect(summary(await scan(page))).toEqual([]);
     });
@@ -106,7 +106,6 @@ test('Settings and the chats drawer meet the Bundu floor', async ({ page }) => {
   await newChat(page); // a second chat, so the drawer has something to list
   await openAccount(page);
   expect(await underTheFloor(page), 'settings open').toEqual([]);
-  await page.keyboard.press('Escape'); // Settings is a modal: Esc closes it (and the drawer it came from is already closed)
   await openChats(page);
   await expect(page.locator('#history-list button.chat-row').first()).toBeVisible();
   expect(await underTheFloor(page), 'drawer open').toEqual([]);
@@ -119,7 +118,8 @@ test('the drawer with a project, a pinned chat and a saved answer meets the Bund
   await page.getByRole('button', { name: 'Save answer' }).click();
   await openChats(page);
   await makeProject(page, 'Know my rights');
-  await page.keyboard.press('Escape');
+  await openSection(page, 'Chat');
+  await closeChats(page);
   await openChatMenu(page);
   await page.locator('#chat-project').selectOption({ label: 'Know my rights' });
   await openChatMenu(page);
@@ -127,7 +127,8 @@ test('the drawer with a project, a pinned chat and a saved answer meets the Bund
   await expect(page.locator('#chat-tools')).toBeVisible();
   expect(await underTheFloor(page), 'chat tools').toEqual([]);
   await openSection(page, 'Projects');
-  await page.locator('#project-list summary').click();
+  await page.locator('#project-list a').click();
+  await expect(page.locator('#project-chats a')).toBeVisible();
   expect(await underTheFloor(page), 'drawer with a project open').toEqual([]);
   // Every other section of the drawer is held to the same floor.
   for (const name of ['Chat', 'Artifacts', 'Plugins'] as const) {
@@ -150,9 +151,9 @@ test('reduced motion: nothing animates while waiting for an answer', async ({ pa
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await openChat(page);
   await ask(page, 'slow answer please');
-  const dots = page.locator('.pending .dots');
-  await expect(dots).toBeVisible();
-  expect(await dots.evaluate((el) => getComputedStyle(el).animationName)).toBe('none');
+  const mark = page.locator('.pending .run-mark');
+  await expect(mark).toBeVisible();
+  expect(await mark.evaluate((el) => getComputedStyle(el).animationName)).toBe('none');
 });
 
 test('weak network: the answer still arrives and the slow hint appears', async ({ page }) => {
@@ -182,7 +183,7 @@ for (const [name, width, height] of [['320px phone', 320, 568], ['390px phone', 
       // ... and with Settings open, which scrolls the column: the head and the first row must still be 7px apart.
       await openSection(page, 'Chat');
       await openAccount(page);
-      expect(await underTheFloor(page), `${name}: drawer, settings open`).toEqual([]);
+      expect(await underTheFloor(page), `${name}: settings`).toEqual([]);
     }
   });
 }
@@ -210,7 +211,7 @@ for (const [name, width, height] of [['320px phone', 320, 568], ['360px phone', 
     }
     await openSection(page, 'Chat');
     await openAccount(page);
-    expect(await underTheFloor(page), `${name} at 200%: drawer, settings open`).toEqual([]);
+    expect(await underTheFloor(page), `${name} at 200%: settings`).toEqual([]);
   });
 }
 });
@@ -218,11 +219,11 @@ for (const [name, width, height] of [['320px phone', 320, 568], ['360px phone', 
 test('a drawer row scrolled up under the head is measured where it is visible, at any scroll position', async ({ page }) => {
   await openChat(page);
   await newChat(page);
-  await openAccount(page); // Settings open makes the column tall enough to scroll that far
+  await openChats(page);
   // Park the column so the Projects row's rectangle starts 6px under the drawer head, whatever the scroll position was.
   await page.evaluate(() => {
     const chats = document.querySelector('.chats') as HTMLElement;
-    const head = document.querySelector('[data-slot="app-sidebar"] button')!.getBoundingClientRect().bottom;
+    const head = document.querySelector('[data-slot="sidebar-head"]')!.getBoundingClientRect().bottom;
     const row = [...chats.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Projects')!;
     chats.style.scrollBehavior = 'auto';
     chats.scrollTop += row.getBoundingClientRect().top - (head + 6);
@@ -241,5 +242,5 @@ test('the floor holds in dark: the home screen, every drawer section and Setting
   }
   await openSection(page, 'Chat');
   await openAccount(page);
-  expect(await underTheFloor(page), 'dark: drawer, settings open').toEqual([]);
+  expect(await underTheFloor(page), 'dark: settings').toEqual([]);
 });

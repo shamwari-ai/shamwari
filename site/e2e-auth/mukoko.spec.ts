@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
-import { closeChats, openAccount, openChats } from '../e2e/helpers';
+import { backToChat, closeChats, openAccount, openChats } from '../e2e/helpers';
+import { iconsOnScreen, sizesOnScreen } from '../e2e/type-scale';
 
 // Mukoko sign-in (WorkOS access token) against a STAND-IN for the session Worker and
 // the mock gateway. The flag is a build setting and is off in the normal build.
@@ -12,15 +13,12 @@ const EXPIRED = 'eyJhbGciOiJSUzI1NiJ9.expired.sig';
 const b64url = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
 const tokenFor = (sub: string) => `eyJhbGciOiJSUzI1NiJ9.${b64url({ sub })}.sig`;
 
-/** Sign out through the dialog: keeping the messages is the default, deleting them is a choice made in the dialog. */
+/** Sign out through its page in Settings: keeping the messages is the default, deleting them is a choice made there. */
 async function signOut(page: Page, opts: { alsoDelete?: boolean } = {}) {
-  await openAccount(page);
-  await page.locator('#signout').click();
-  const dialog = page.locator('#signout-dialog');
-  await expect(dialog).toBeVisible();
+  await openAccount(page, 'sign-out');
   await expect(page.locator('#signout-delete')).not.toBeChecked(); // keep is the default
   if (opts.alsoDelete) await page.locator('#signout-delete').check();
-  await dialog.getByRole('button', { name: 'Sign out' }).click();
+  await page.locator('#signout-confirm').click();
 }
 
 const steer = (page: Page, body: object) => page.request.post(STUB, { data: body });
@@ -72,6 +70,22 @@ test('signed in by the session cookie, it asks with the token as Bearer and gets
   expect(await seen(page)).toEqual([`Bearer ${VALID}`.replace('Bearer ', '')]);
 });
 
+test('a brand new person whose account is not ready yet is told so, and the question is kept and goes when it is', async ({ page }) => {
+  let ready = false;
+  await page.route(`${MOCK}/v1/chat/completions`, (route) => {
+    if (ready || route.request().method() === 'OPTIONS') return route.fallback();
+    return route.fulfill({ status: 403, headers: { 'Access-Control-Allow-Origin': '*' }, json: { error: 'not_provisioned', reason: 'no_person_id' } });
+  });
+  await open(page);
+  await ask(page, 'Is everyone equal under the law?');
+  await expect(page.getByText('We are still setting up your account.')).toBeVisible();
+  await expect(page.getByText('This key is not allowed')).toHaveCount(0);
+  ready = true;
+  await page.getByRole('button', { name: 'Send now' }).click();
+  await expect(page.locator('.cite').first()).toBeVisible();
+  await expect(page.getByText('We are still setting up your account.')).toHaveCount(0);
+});
+
 test('the token is never persisted anywhere the page can read', async ({ page }) => {
   await open(page);
   await ask(page, 'Is everyone equal under the law?');
@@ -121,10 +135,7 @@ test('the token is never persisted anywhere the page can read', async ({ page })
 
 test('sign-out clears the token, ends the session, and the next ask needs a sign-in', async ({ page }) => {
   await open(page);
-  await openAccount(page);
-  await expect(page.locator('#signout')).toHaveText('Sign out');
-  await page.locator('#signout').click();
-  await page.locator('#signout-dialog').getByRole('button', { name: 'Sign out' }).click();
+  await signOut(page);
 
   await SIGNIN_SCREEN_ONLY(page);
   await expect(page.locator('#signin-note')).toContainText('Signed out'); // said on the sign-in screen, where the person is looking
@@ -184,13 +195,11 @@ test('signing out keeps the messages on this device by default, and says they ar
   await open(page);
   await ask(page, 'Is everyone equal under the law?');
   await expect(page.locator('.cite').first()).toBeVisible();
-  await openAccount(page);
-  await page.locator('#signout').click();
-  await expect(page.locator('#signout-dialog')).toContainText('not encrypted');
-  await expect(page.locator('#signout-dialog')).toContainText('Also delete messages from this device');
-  await page.locator('#signout-dialog').getByRole('button', { name: 'Cancel' }).click();
-  await expect(page.locator('#signout-dialog')).toBeHidden();
-  await expect(page.locator('#log article')).not.toHaveCount(0); // cancelling signs nothing out
+  await openAccount(page, 'sign-out');
+  await expect(page.locator('#settings-page')).toContainText('not encrypted');
+  await expect(page.locator('#settings-page')).toContainText('Also delete messages from this device');
+  await backToChat(page);
+  await expect(page.locator('#log article')).not.toHaveCount(0); // leaving the page signs nothing out
   await signOut(page);
   await expect(page.locator('#signin-note')).toContainText('stay on this device');
   await expect(page.locator('#log article')).toHaveCount(0); // not on screen for the next person
@@ -391,4 +400,245 @@ test('while the first answer from the session is awaited, neither the sign-in no
   await expect(page.locator('html')).toHaveAttribute('data-view', 'app');
   await expect(page.locator('#q')).toBeVisible();
   await expect(page.locator('#auth')).toBeHidden();
+});
+
+const openProfile = async (page: Page) => {
+  await openAccount(page);
+  await page.locator('#settings-page [data-slot="mzizi-profile-card"]').getByRole('link').click();
+  await expect(page.locator('#profile-page [data-page="profile"]')).toBeVisible();
+};
+/** Mzizi's profile card (N13 identity), at the top of the Profile page. */
+const card = (page: Page) => page.locator('#profile-page [data-slot="mzizi-profile-card"]');
+
+test('the Profile page opens on the profile card every Mukoko app shows: the name, the email and the initials', async ({ page }) => {
+  await steer(page, { session: true, tokens: [tokenFor('user-A')], person: { name: 'Tendai Moyo', email: 'tendai@example.com' } });
+  await open(page);
+  await openProfile(page);
+  await expect(card(page).getByRole('heading', { name: 'Tendai Moyo' })).toBeVisible();
+  await expect(card(page).getByText('tendai@example.com')).toBeVisible();
+  await expect(card(page).locator('[data-slot="profile-photo"]')).toHaveText('TM');
+  // The shared look has arrived, and the card stays inside a 360px phone.
+  expect(await card(page).evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).toBe('21px');
+  expect(await page.locator('#profile-page').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  // A language change translates the page but never a person's name.
+  await page.locator('#profile-page [data-slot="mzizi-profile-card"]').getByRole('link').click();
+  await openAccount(page, 'language');
+  await page.getByRole('radio', { name: 'ChiShona' }).check();
+  await page.locator('#settings-page [data-slot="mzizi-profile-card"]').getByRole('link').click();
+  await expect(card(page).getByRole('heading', { name: 'Tendai Moyo' })).toBeVisible();
+  expect(await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage })), 'kept in the page only').not.toContain('Tendai');
+});
+
+test('when the details cannot be read the card says "Your profile", in the chosen language, and Settings still works', async ({ page }) => {
+  await steer(page, { session: true, tokens: [tokenFor('user-A')] });
+  await open(page);
+  await openProfile(page);
+  await expect(card(page).getByRole('heading', { name: 'Your profile' })).toBeVisible();
+  await page.locator('#profile-page [data-slot="mzizi-profile-card"]').getByRole('link').click();
+  await openAccount(page, 'language');
+  await page.getByRole('radio', { name: 'ChiShona' }).check();
+  await page.locator('#settings-page [data-slot="mzizi-profile-card"]').getByRole('link').click();
+  await expect(card(page).getByRole('heading', { name: 'Purofaira yako' })).toBeVisible();
+});
+
+test('after a sign-out the name is gone from the page', async ({ page }) => {
+  await steer(page, { session: true, tokens: [tokenFor('user-A')], person: { name: 'Tendai Moyo', email: 'tendai@example.com' } });
+  await open(page);
+  await openProfile(page);
+  await expect(card(page).getByRole('heading', { name: 'Tendai Moyo' })).toBeVisible();
+  await signOut(page);
+  await expect(page.locator('#auth')).toBeVisible();
+  await expect(card(page).locator('h1')).toHaveText('Your profile');
+  expect(await page.content()).not.toContain('Tendai');
+});
+
+test('Devices opens the one Security page of the Mukoko account, and this device signs out without it', async ({ page }) => {
+  await steer(page, { session: true, tokens: [tokenFor('user-A')] });
+  await open(page);
+  await openAccount(page);
+  await page.locator('#settings-page [data-page="settings"]').getByRole('link', { name: 'Devices' }).click();
+  const devices = page.locator('[data-page="settings/devices"]');
+  await expect(devices.getByRole('link', { name: 'Where you are signed in' })).toHaveAttribute('href', 'https://identity.mukoko.com/security?app=shamwari');
+  await expect(devices).toContainText('up to five hours');
+  await devices.getByRole('link', { name: 'Sign out', exact: true }).click();
+  await page.locator('#signout-confirm').click();
+  await expect(page.locator('#auth')).toBeVisible();
+});
+
+test.describe('the usage page (docs/usage-limits.md)', () => {
+  const report = {
+    plan: 'free',
+    windows: [
+      { window: 'seven_hours', used: 30_000, limit: 60_000, resets_at: new Date(Date.now() + 3_600_000).toISOString() },
+      { window: 'week', used: 60_000, limit: 240_000, resets_at: '2027-01-03T22:00:00.000Z' },
+      { window: 'month', used: 60_000, limit: 600_000, resets_at: '2026-12-31T22:00:00.000Z' },
+    ],
+    models: [{ model: '@cf/zai-org/glm-5.3', answers: 12, tokens: 60_000 }],
+  };
+  const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization' };
+
+  test('Usage shows what is used, what is left and the models, and asks again each time it is opened', async ({ page }) => {
+    await steer(page, { session: true, tokens: [tokenFor('user-A')] });
+    const keys: string[] = [];
+    await page.route(`${MOCK}/v1/usage`, async (route) => {
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+      keys.push(route.request().headers().authorization ?? '');
+      await route.fulfill({ json: report, headers: cors });
+    });
+    await open(page);
+    await page.evaluate(() => void (location.hash = '#profile'));
+    await page.locator('#profile-page [data-page="profile"]').getByRole('link', { name: 'Usage' }).click();
+    const usage = page.locator('#usage');
+    await expect(usage).toContainText('Mukoko Free');
+    await expect(usage).toContainText('50% used');
+    await expect(usage).toContainText('glm-5.3');
+    expect(keys).toHaveLength(1);
+    expect(keys[0]).toMatch(/^Bearer eyJ/);
+    await page.locator('#profile-page [data-page="profile/usage"]').getByRole('link', { name: 'Apps' }).click();
+    await page.goBack();
+    await expect(usage).toContainText('50% used');
+    expect(keys).toHaveLength(2);
+  });
+
+  test('Usage and Devices keep to the one text scale and icon scale (e2e/type-scale.spec.ts holds every other screen to it)', async ({ page }) => {
+    await steer(page, {
+      session: true,
+      tokens: [tokenFor('user-A')],
+    });
+    await page.route(`${MOCK}/v1/usage`, (route) =>
+      route.request().method() === 'OPTIONS' ? route.fulfill({ status: 204, headers: cors }) : route.fulfill({ json: report, headers: cors }),
+    );
+    await open(page);
+    for (const [at, ready] of [['profile/usage', 'glm-5.3'], ['settings/devices', 'Where you are signed in']] as const) {
+      await page.evaluate((hash) => void (location.hash = hash), at);
+      await expect(page.locator(`[data-page="${at}"]`)).toContainText(ready);
+      const { '17px': _main, '15px': _note, ...other } = await sizesOnScreen(page);
+      expect(other, at).toEqual({});
+      const { '16px': _small, '20px': _icon, '24px': _bar, ...odd } = await iconsOnScreen(page);
+      expect(odd, `icons, ${at}`).toEqual({});
+    }
+  });
+
+  test('when it cannot be read the page says so, and Try again reads it', async ({ page }) => {
+    await steer(page, { session: true, tokens: [tokenFor('user-A')] });
+    let broken = true;
+    await page.route(`${MOCK}/v1/usage`, async (route) => {
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+      await (broken ? route.fulfill({ status: 503, json: {}, headers: cors }) : route.fulfill({ json: report, headers: cors }));
+    });
+    await open(page);
+    await page.evaluate(() => void (location.hash = '#profile/usage'));
+    await expect(page.locator('#usage')).toContainText('could not be read');
+    broken = false;
+    await page.locator('#usage').getByRole('button', { name: 'Try again' }).click();
+    await expect(page.locator('#usage')).toContainText('50% used');
+  });
+
+  test('offline mode makes no request, and says why there is nothing to show', async ({ page }) => {
+    await steer(page, { session: true, tokens: [tokenFor('user-A')] });
+    let calls = 0;
+    await page.route(`${MOCK}/v1/usage`, (route) => ((calls += 1), route.abort()));
+    await open(page);
+    await openAccount(page, 'offline');
+    await page.locator('#offline-mode').click();
+    await page.evaluate(() => void (location.hash = '#profile/usage'));
+    await expect(page.locator('#usage')).toContainText('You are offline');
+    expect(calls).toBe(0);
+  });
+});
+
+test.describe('did this help (docs/product-signals.md)', () => {
+  /** Every count the page sends, in order. */
+  async function counts(page: Page) {
+    const sent: Record<string, unknown>[] = [];
+    await page.route('**/chat/signals', async (route) => {
+      sent.push(route.request().postDataJSON() as Record<string, unknown>);
+      await route.fulfill({ status: 204 });
+    });
+    return sent;
+  }
+  // Several copies of the token: a first visit may renew the session more than once (the service worker taking over the page),
+  // and the stand-in's fallback token names nobody.
+  const of = (sent: Record<string, unknown>[], ...kinds: string[]) => sent.filter((s) => kinds.includes(String(s.kind)));
+
+  test('a visit and an answer are counted once, and a rating carries no words from the chat', async ({ page }) => {
+    const sent = await counts(page);
+    await steer(page, { session: true, tokens: Array(5).fill(tokenFor('user_rating')) });
+    await open(page);
+    await ask(page, 'maize planting question');
+    const reply = page.locator('article.msg.bot:not(.pending)').last();
+    const down = reply.locator('.rate-down');
+    await expect(reply.locator('.rate-reasons')).toBeHidden();
+    await down.click();
+    await expect(down).toHaveAttribute('aria-pressed', 'true');
+    await expect(down.locator('svg')).toBeVisible(); // a tick, so chosen does not look like merely pressed
+    await expect(reply.locator('.rate-thanks')).toHaveText('Thanks for telling us.');
+    await reply.getByRole('button', { name: 'Hard to understand' }).click();
+    await expect.poll(() => of(sent, 'rating', 'reason').length).toBe(2);
+    expect(of(sent, 'rating', 'reason').map((s) => [s.kind, s.detail, s.undo])).toEqual([['rating', 'down', false], ['reason', 'unclear', false]]);
+    await expect.poll(() => of(sent, 'open', 'answered').map((s) => s.kind)).toEqual(['open', 'answered']);
+    expect(JSON.stringify(sent)).not.toMatch(/maize|user_rating/i);
+
+    // A thumb slips on a phone: pressing again takes both back, so the totals come out right.
+    await down.click();
+    await expect(down).toHaveAttribute('aria-pressed', 'false');
+    await expect(down.locator('svg')).toHaveCount(0);
+    await expect(reply.locator('.rate-thanks')).toHaveText('');
+    await expect(reply.locator('.rate-reasons')).toBeHidden();
+    await expect.poll(() => of(sent, 'rating', 'reason').filter((s) => s.undo).length).toBe(2);
+  });
+
+  test('a rating is still there after a reload, and the same day is not a second visit', async ({ page }) => {
+    const sent = await counts(page);
+    await steer(page, { session: true, tokens: Array(5).fill(tokenFor('user_kept')) });
+    await open(page);
+    await ask(page, 'maize planting question');
+    const up = page.locator('article.msg.bot:not(.pending)').last().locator('.rate-up');
+    await up.click();
+    await expect.poll(() => of(sent, 'open', 'answered', 'rating').length).toBe(3);
+    // The count can leave before the device has finished writing the rating down: wait for the write, then reload.
+    await expect
+      .poll(() =>
+        page.evaluate(async () => {
+          for (const { name } of await indexedDB.databases()) {
+            const db = await new Promise<IDBDatabase>((ok) => {
+              const open = indexedDB.open(name!);
+              open.onsuccess = () => ok(open.result);
+            });
+            const threads = await new Promise<unknown[]>((ok) => {
+              const all = db.transaction('threads').objectStore('threads').getAll();
+              all.onsuccess = () => ok(all.result);
+            });
+            db.close();
+            if (JSON.stringify(threads).includes('"rating":{"vote":"up"}')) return true;
+          }
+          return false;
+        }),
+      )
+      .toBe(true);
+    await page.reload();
+    await page.waitForSelector('html[data-auth-ready="true"]');
+    await expect(up).toHaveAttribute('aria-pressed', 'true');
+    expect(of(sent, 'open')).toHaveLength(1);
+  });
+
+  test('the buttons fit a small phone and meet the 45px touch floor', async ({ page }) => {
+    await counts(page);
+    await open(page);
+    await ask(page, 'maize planting question');
+    const reply = page.locator('article.msg.bot:not(.pending)').last();
+    const up = reply.locator('.rate-up');
+    const place = async () => {
+      const [b, r] = [(await up.boundingBox())!, (await reply.boundingBox())!];
+      return [b.x - r.x, b.y - r.y];
+    };
+    const before = await place();
+    await up.click();
+    await expect(reply.locator('.rate-thanks')).toBeVisible();
+    // The tapped button stays under the thumb (it may grow for its tick), measured in the answer because the page may scroll.
+    expect(await place()).toEqual(before);
+    await reply.locator('.rate-down').click();
+    for (const b of await reply.locator('.btn.rate').all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(45);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
 });

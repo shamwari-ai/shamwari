@@ -14,6 +14,10 @@ export interface QueuedAsk {
   id: string; // also the Idempotency-Key
   question: string;
   createdAt: number;
+  /** Platform-scope skill ids that were on when this was asked. */
+  skills?: string[];
+  /** A personal-scope skill was on (or skills could not be read). */
+  ownInformation?: true;
 }
 
 export type EnqueueResult =
@@ -46,7 +50,13 @@ export function parseQueue(raw: string | null): QueuedAsk[] {
     return v.filter(
       (a): a is QueuedAsk =>
         !!a && typeof a.id === 'string' && typeof a.question === 'string' && typeof a.createdAt === 'number',
-    );
+    ).map((a) => ({
+      id: a.id,
+      question: a.question,
+      createdAt: a.createdAt,
+      ...(Array.isArray(a.skills) ? { skills: a.skills.filter((id): id is string => typeof id === 'string') } : {}),
+      ...(a.ownInformation === true ? { ownInformation: true as const } : {}),
+    }));
   } catch {
     return [];
   }

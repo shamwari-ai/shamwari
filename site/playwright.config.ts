@@ -8,6 +8,7 @@ const SITE = 'http://127.0.0.1:4322';
 // The same app built with NO auth setting at all (the default is Mukoko sign-in; an empty PUBLIC_CHAT_AUTH below so an ambient PUBLIC_CHAT_AUTH cannot
 // hide a broken default), served with a stand-in for the session Worker. The other build asks for the developer-key screen by name.
 const SITE_MUKOKO = 'http://127.0.0.1:4323';
+// It also has the "Complete your profile" row switched on (chat/features.ts), which stays hidden unless a test's gateway names what is missing.
 // Its own mock gateway, so the credentials it records are only this project's.
 const MOCK_MUKOKO = 'http://127.0.0.1:8789';
 
@@ -31,6 +32,7 @@ export default defineConfig({
       name: 'mukoko-auth',
       testDir: 'e2e-auth',
       fullyParallel: false, // one stub session, one mock log: these tests take turns
+      workers: 1, // and so do the files
       use: { ...devices['Pixel 5'], viewport: { width: 360, height: 640 }, baseURL: SITE_MUKOKO },
     },
   ],
@@ -42,7 +44,7 @@ export default defineConfig({
       command:
         `export PUBLIC_SHAMWARI_API=${MOCK} && ` +
         'PUBLIC_CHAT_AUTH=developer-key npx astro build --config astro.app.config.mjs --outDir dist-e2e && PUBLIC_CHAT_AUTH=developer-key node scripts/post-build.mjs dist-e2e && ' +
-        `PUBLIC_CHAT_AUTH= PUBLIC_SHAMWARI_API=${MOCK_MUKOKO} npx astro build --config astro.app.config.mjs --outDir dist-e2e-mukoko && PUBLIC_CHAT_AUTH= PUBLIC_SHAMWARI_API=${MOCK_MUKOKO} node scripts/post-build.mjs dist-e2e-mukoko && ` +
+        `PUBLIC_CHAT_AUTH= PUBLIC_CHAT_PROFILE_CARD=true PUBLIC_SHAMWARI_API=${MOCK_MUKOKO} npx astro build --config astro.app.config.mjs --outDir dist-e2e-mukoko && PUBLIC_CHAT_AUTH= PUBLIC_SHAMWARI_API=${MOCK_MUKOKO} node scripts/post-build.mjs dist-e2e-mukoko && ` +
         '(node e2e/serve.mjs 4323 dist-e2e-mukoko --stub-auth & node e2e/serve.mjs 4324 dist-e2e-mukoko --stub-auth --gate & node e2e/serve.mjs 4322 dist-e2e & wait)',
       url: `${SITE}/chat/`,
       timeout: 180_000,

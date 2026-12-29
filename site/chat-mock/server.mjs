@@ -9,6 +9,7 @@
 // Magic keys and magic words steer the failures the UI must handle:
 //   key  sk_shamwari_mock_ok        answers normally
 //   key  sk_shamwari_mock_402       -> 402        key  ..._429  -> 429 + Retry-After
+//   key  sk_shamwari_mock_limit     -> 429 with the used-up window and when it starts again
 //   key  sk_shamwari_mock_503       -> 503        key  ..._403  -> 403
 //   anything else not starting with sk_shamwari_  -> 401
 //   body.scope === 'personal'       -> 409 scope_requires_local_inference
@@ -16,6 +17,8 @@
 //   a question containing "slow"    -> answers after 3 s
 //   a question containing "hang"    -> answers after 60 s (a test stops it)
 //   a question containing "nosource"-> an answer with no citations
+//   a question containing "blocked" -> 503 inference_unavailable WITH the gateway's reasons and request id,
+//                                      the shape gateway/src/failure.ts gives (an AI Gateway guardrail block)
 import { createServer } from 'node:http';
 
 export const FIXTURES = [
@@ -134,6 +137,9 @@ export function createMock() {
     if (key.endsWith('_403')) return send(res, 403, { error: 'scope_not_permitted_for_key' });
     if (key.endsWith('_429'))
       return send(res, 429, { error: 'quota_exceeded', upgrade: 'https://platform.shamwari.ai/billing' }, { 'Retry-After': '30' });
+    // A signed-in person's used-up weekly limit, the shape gateway/src/index.ts gives.
+    if (key.endsWith('_limit'))
+      return send(res, 429, { error: 'quota_exceeded', plan: 'free', window: 'week', resets_at: '2027-01-03T22:00:00.000Z' }, { 'Retry-After': '86400' });
     if (key.endsWith('_503')) return send(res, 503, { error: 'auth_unavailable' }, { 'Retry-After': '5' });
 
     let raw = '';
@@ -159,9 +165,29 @@ export function createMock() {
     }
 
     const idem = req.headers['idempotency-key'];
-    if (idem && replays.has(idem)) return send(res, 200, replays.get(idem));
+    if (idem && replays.has(idem)) {
+      const stored = replays.get(idem);
+      if (body.stream === true) return sendStream(req, res, stored);
+      return send(res, 200, stored);
+    }
 
     const q = String(body.messages.at(-1)?.content ?? '');
+    if (/\bblocked\b/i.test(q)) {
+      return send(
+        res,
+        503,
+        {
+          error: 'inference_unavailable',
+          retry: true,
+          request_id: '7a9ee814-3ff5-4bdf-95bc-2339047fabe6',
+          reasons: [
+            { step: 'ai-gateway', status: 424, code: 2016, message: 'Prompt blocked due to security configurations' },
+            { step: 'workers-ai', message: 'workers ai returned no text' },
+          ],
+        },
+        { 'Retry-After': '15' },
+      );
+    }
     if (/slow/i.test(q)) await new Promise((r) => setTimeout(r, 3000));
     if (/\bhang\b/i.test(q)) {
       // Never answers in time; a test stops it. The wait ends when the caller goes away, so it does not hold the server open.
@@ -190,8 +216,41 @@ export function createMock() {
       },
     };
     if (idem) replays.set(idem, out);
+    if (body.stream === true) return sendStream(req, res, out);
     send(res, 200, out);
   });
+}
+
+/** OpenAI-style SSE: role, a few content chunks, a finish chunk with shamwari, then [DONE]. */
+function sendStream(req, res, out) {
+  res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache', ...cors });
+  const text = out.choices[0].message.content;
+  const created = Math.floor(Date.now() / 1000);
+  const chunk = (delta, finish, extra = {}) =>
+    `data: ${JSON.stringify({ id: out.id, object: 'chat.completion.chunk', created, model: out.model, choices: [{ index: 0, delta, finish_reason: finish }], ...extra })}\n\n`;
+  const write = (s) => {
+    if (!res.writableEnded) res.write(s);
+  };
+  write(chunk({ role: 'assistant', content: '' }, null));
+  const parts = [];
+  for (let i = 0; i < text.length; i += 24) parts.push(text.slice(i, i + 24));
+  if (!parts.length) parts.push('');
+  let i = 0;
+  const tick = () => {
+    if (res.writableEnded) return;
+    if (i < parts.length) {
+      write(chunk({ content: parts[i++] }, null));
+      setTimeout(tick, 15);
+      return;
+    }
+    write(chunk({}, out.choices[0].finish_reason ?? 'stop', { usage: out.usage, shamwari: out.shamwari }));
+    write('data: [DONE]\n\n');
+    res.end();
+  };
+  req.on('close', () => {
+    if (!res.writableEnded) res.end();
+  });
+  tick();
 }
 
 // Run directly: start listening.

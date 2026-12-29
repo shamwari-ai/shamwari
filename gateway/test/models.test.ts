@@ -8,6 +8,7 @@ import worker from "../src/index";
 import { modelList, publicModelIds } from "../src/models";
 import { policy, route, targets } from "../src/router";
 import type { Env } from "../src/types";
+import { estimateCostUsd } from "../src/pricing";
 
 const AUTH = {
   apiKeyId: "k1",
@@ -109,8 +110,9 @@ describe("the list is the router, not a copy of it", () => {
   it("has the OpenAI list shape", () => {
     const list = modelList(makeEnv());
     expect(list.object).toBe("list");
-    for (const m of list.data)
+    for (const m of list.data.filter((x) => !x.kind))
       expect(m).toEqual({ id: m.id, object: "model", owned_by: "shamwari" });
+    expect(new Set(list.data.map((m) => m.id)).size).toBe(list.data.length);
   });
 });
 
@@ -158,12 +160,39 @@ describe("GET /v1/models", () => {
     expect(res.status).toBe(404);
   });
 
-  it("carries no CORS headers: only the chat endpoint is readable from a browser", async () => {
+  it("can be read by the chat app in a browser, and by no other site", async () => {
     const res = await get(makeEnv(), {
       Authorization: `Bearer ${KEY}`,
       Origin: "https://shamwari.ai",
     });
     expect(res.status).toBe(200);
-    expect(res.headers.get("Access-Control-Allow-Origin")).toBeNull();
+    expect(res.headers.get("Access-Control-Allow-Origin")).toBe("https://shamwari.ai");
+    const other = await get(makeEnv(), {
+      Authorization: `Bearer ${KEY}`,
+      Origin: "https://evil.example",
+    });
+    expect(other.headers.get("Access-Control-Allow-Origin")).toBeNull();
+    const pre = await worker.fetch(
+      new Request("https://gw.example/v1/models", {
+        method: "OPTIONS",
+        headers: { Origin: "https://shamwari.ai", "Access-Control-Request-Method": "GET", "Access-Control-Request-Headers": "authorization" },
+      }),
+      makeEnv(),
+      ctx,
+    );
+    expect(pre.status).toBe(204);
+    expect(pre.headers.get("Access-Control-Allow-Methods")).toBe("GET, OPTIONS");
+  });
+
+  it("offers named chat models, none dearer than the plan amounts assume", async () => {
+    const rows = modelList(makeEnv()).data.filter((m) => m.kind === "model");
+    expect(rows.map((r) => r.display_name)).toEqual(["GLM-5.3", "Qwen 3.8 27B", "DeepSeek V4.1 Flash"]);
+    const glm = estimateCostUsd("workers-ai/@cf/zai-org/glm-5.3", 3400, 600)!;
+    for (const r of rows) {
+      expect(r.capabilities).toContain("chat");
+      const cost = estimateCostUsd(`workers-ai/${r.id}`, 3400, 600);
+      expect(cost, r.id).not.toBeNull();
+      expect(cost!, r.id).toBeLessThanOrEqual(glm);
+    }
   });
 });

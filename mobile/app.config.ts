@@ -1,4 +1,5 @@
 import type { ExpoConfig } from 'expo/config';
+import { MziziColors } from './src/lib/mzizi-tokens';
 
 /**
  * The EAS project `@nyuchi-web-services/shamwari`. A project id is an identifier, not a secret (it is
@@ -14,7 +15,7 @@ const config: ExpoConfig = {
   owner: 'nyuchi-web-services',
   // The redirect scheme is the app's own id, not a generic word: any other app on the phone can claim a generic scheme.
   scheme: 'ai.shamwari.app',
-  version: '0.3.0',
+  version: '0.4.0',
   orientation: 'portrait',
   icon: './assets/icon.png',
   userInterfaceStyle: 'automatic',
@@ -22,13 +23,13 @@ const config: ExpoConfig = {
   android: {
     package: 'ai.shamwari.app',
     adaptiveIcon: {
-      backgroundColor: '#283593',
+      backgroundColor: MziziColors.sodaliteLight,
       foregroundImage: './assets/android-icon-foreground.png',
       backgroundImage: './assets/android-icon-background.png',
       monochromeImage: './assets/android-icon-monochrome.png',
     },
   },
-  plugins: ['expo-secure-store', 'expo-localization', 'expo-web-browser', 'expo-updates'],
+  plugins: ['expo-secure-store', 'expo-localization', 'expo-web-browser', 'expo-updates', 'expo-status-bar'],
   // Same app version, same native runtime: updates only reach builds that can run them.
   runtimeVersion: { policy: 'appVersion' },
   ...(projectId ? { updates: { url: `https://u.expo.dev/${projectId}` } } : {}),

@@ -6,10 +6,11 @@ import '../../../src/chat/chat.css';
 import { en } from '../../../src/chat/strings';
 import { sn } from '../../../src/chat/strings-sn';
 import { nd } from '../../../src/chat/strings-nd';
+import { PAGE_STRINGS } from '../../../src/chat/page-strings';
 const versions = [
-  { lang: 'en', s: en },
-  { lang: 'sn', s: sn },
-  { lang: 'nd', s: nd },
+  { lang: 'en', s: { ...en, ...PAGE_STRINGS.en } },
+  { lang: 'sn', s: { ...sn, ...PAGE_STRINGS.sn } },
+  { lang: 'nd', s: { ...nd, ...PAGE_STRINGS.nd } },
 ];
 ---
 <!doctype html>
@@ -21,7 +22,7 @@ const versions = [
   <link rel="canonical" href="https://shamwari.ai/chat/disclaimer/" />
   <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
   <link rel="icon" type="image/png" href="/favicon.png" sizes="256x256" />
-  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <link rel="apple-touch-icon" href="/chat/icons/apple-touch-icon.png" />
   <!-- The browser bar takes the page's own colour in each scheme (the page background token), not the brand indigo. -->
   <meta name="theme-color" content="#f3f3f1" media="(prefers-color-scheme: light)" />
   <meta name="theme-color" content="#0e0d0c" media="(prefers-color-scheme: dark)" />
@@ -34,6 +35,7 @@ const versions = [
         <p>{s.footer}</p>
         <p>{s.storedHere}</p>
         <p>{s.privacyDetail}</p>
+        <p>{s.countsDetail}</p>
       </section>
     ))}
     <p><a class="btn" href="/chat/">{en.backToChat}</a></p>

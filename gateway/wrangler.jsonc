@@ -15,17 +15,91 @@
       "invocation_logs": true,
       "persist": true,
     },
-    "traces": { "enabled": false, "head_sampling_rate": 1, "persist": true },
+    "traces": { "enabled": true, "head_sampling_rate": 0.1, "persist": true },
     "issue_detection": { "enabled": true },
   },
 
   // Embeddings only. Also the last-resort inference fallback.
   "ai": { "binding": "AI" },
 
+  // Privacy-safe request metrics (#427). Dataset is created on first write.
+  // Blobs are routing dimensions only: never a prompt, answer, key or email.
+  "analytics_engine_datasets": [
+    { "binding": "METRICS", "dataset": "shamwari_gateway" },
+    // How often each plan limit is reached (docs/usage-limits.md): a plan and a window, nothing about who.
+    { "binding": "LIMITS", "dataset": "shamwari_limits" },
+  ],
+
+  // Retrieval-only AI Search over public docs (#428). Bind only after the
+  // instance exists (docs/ai-search.md); an unknown instance_name fails deploy.
+  // "ai_search": [
+  //   { "binding": "SHAMWARI_DOCS", "instance_name": "shamwari-docs" },
+  //   { "binding": "BUNDU_DOCS", "instance_name": "bundu-docs" },
+  // ],
+
+  // One instance per signed-in person: how much of their plan they have used (src/allowance.ts,
+  // docs/usage-limits.md). Counts only. Its own small SQLite storage, not D1.
+  "durable_objects": {
+    "bindings": [{ "name": "PERSON_USAGE", "class_name": "PersonUsage" }],
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PersonUsage"] }],
+
+  // Workers Builds runs `wrangler preview` for non-production branches, which refuses a Worker with a
+  // Durable Object unless this block is here. Empty on purpose: previews inherit the bindings.
+  "previews": {},
+
   "kv_namespaces": [
     // Created 2026-10-21 as "shamwari-gateway-AUTH_CACHE" in the Nyuchi Web
     // Services account. A namespace id is not a credential.
     { "binding": "AUTH_CACHE", "id": "aef87f10881e4ba99f68045026ce18b1" },
+  ],
+
+  // The Workers this gateway calls. One list: a second "services" key would silently replace this one.
+  "services": [
+    // Plugins, the official MCP servers (src/mcp.ts, shamwari-ai/plugins). `props` name this gateway, and the plugins
+    // Worker answers nobody else. Take this entry out to switch `/v1/mcp` off: it then answers 503.
+    {
+      "binding": "PLUGINS",
+      "service": "shamwari-plugins",
+      "props": { "caller": "shamwari-gateway" },
+    },
+    // Plugins other people wrote, read from GitHub (src/added-skills.ts, shamwari-ai/plugins). It answers only a caller
+    // named here. Take this entry out to switch them off.
+    {
+      "binding": "PLUGINS_EXTERNAL",
+      "service": "shamwari-plugins-external",
+      "props": { "caller": "shamwari-gateway" },
+    },
+    // The Projects module (workers/projects): reads the public GitHub repositories chosen for a project.
+    { "binding": "PROJECTS", "service": "shamwari-projects" },
+    // Weather, events and places for a general question (src/live.ts, workers/live). Take this line out to switch it off.
+    { "binding": "LIVE", "service": "shamwari-live" },
+    // Saved chats (src/saved-chats.ts, workers/chats). SAVED_CHATS below says who they are on for.
+    { "binding": "CHATS", "service": "shamwari-chats" },
+    // The Servers API: plans and usage records. The sink queue also writes over this binding with no key: `props`
+    // tells the Servers API who is calling, and nobody outside this Cloudflare account can set it (src/servers-api.ts).
+    {
+      "binding": "SERVERS_API",
+      "service": "nyuchi-servers-api-edge",
+      "props": { "caller": "shamwari-gateway" },
+    },
+  ],
+
+  // Rate Limiting bindings, not keys. KV cannot count these: it loses counts under a burst. Plugin calls are counted
+  // in the plugins Worker (shamwari-ai/plugins), not here.
+  "ratelimits": [
+    // Each person's reads of GitHub repositories (REPOSITORY_RATE_LIMIT in src/repositories.ts).
+    {
+      "name": "REPOSITORY_LIMITER",
+      "namespace_id": "457003",
+      "simple": { "limit": 6, "period": 60 },
+    },
+    // And everybody's together (REPOSITORY_TOTAL_LIMIT).
+    {
+      "name": "REPOSITORY_TOTAL_LIMITER",
+      "namespace_id": "457004",
+      "simple": { "limit": 9, "period": 60 },
+    },
   ],
 
   // STOPGAP (2026-11-12): SHAMWARI_AI_TOKEN (stored 2026-10-22) is rejected by the AI Gateway (401 on every
@@ -53,17 +127,14 @@
   // paths are not being relied on enough to be worth keeping.
   "triggers": { "crons": ["0 6 * * 1"] },
 
+  // Which version is running. `npm run deploy` tags it with the commit, and /health says it, so a
+  // release can be checked from outside (.github/workflows/smoke-production.yml).
+  "version_metadata": { "binding": "CF_VERSION_METADATA" },
+
   "queues": {
     "producers": [{ "binding": "SINK", "queue": "shamwari-sink" }],
-    "consumers": [
-      {
-        "queue": "shamwari-sink",
-        "max_batch_size": 100,
-        "max_batch_timeout": 10,
-        "max_retries": 5,
-        "dead_letter_queue": "shamwari-sink-dlq",
-      },
-    ],
+    // Read by Core, a Worker of its own (workers/core/). A queue has one consumer: put it back here only after
+    // disconnecting that one (workers/core/README.md, "To undo it").
   },
 
   "vars": {
@@ -76,9 +147,21 @@
     // Core's Fly address (docs/core-fly-runbook.md, "Point the Worker at Core"). The
     // core.shamwari.ai name was never created; the Fly hostname needs no DNS of ours.
     "CORE_URL": "https://shamwari-core.fly.dev",
+    // Ground in Mongo through the Nyuchi API (src/ground-store.ts), called with the signed-in person's own WorkOS
+    // session: no service key (owner, 2026-11-23).
+    "NYUCHI_API_URL": "https://api.nyuchi.com",
+    // Our own sites read live beside Ground (src/own-sites.ts): travel-info, Nyuchi, Shamwari, Mzizi, SiafuDB,
+    // Open NTL and Bundu docs. Nothing is copied.
+    "OWN_SITES": "on",
+    // Off until the public-docs AI Search instance is provisioned and bound.
+    "AI_SEARCH": "off",
     "EMBEDDING_MODEL": "@cf/baai/bge-m3",
     "GROUND_TOP_K": "6",
     "AUTH_CACHE_TTL": "60",
+    // Saved chats that follow a person's account (src/saved-chats.ts, #179): sha256:<hex of a person id>, comma separated.
+    // On for the owner's own account only, by their yes of 2026-12-29. "on" for everyone needs another yes, and the limits in
+    // docs/saved-chats.md first. "off" switches it off; chats already on devices stay there.
+    "SAVED_CHATS": "sha256:bc743159b8f9b59948c555878e35f3b5c5567362a1e1c370fec0813a573667c7",
     // Browser origins that may call the chat endpoint (src/cors.ts): the Shamwari
     // Chat web app. Exact match, never "*".
     "CORS_ORIGINS": "https://shamwari.ai",
@@ -105,6 +188,8 @@
     // Servers API. Off until that service exists and the owner says so. When
     // on, set SERVERS_API_URL here and SERVERS_API_TOKEN as a secret. Contract:
     // docs/servers-api-contract.md. If on but unconfigured, auth fails closed.
+    // Leave it off for now: the live Servers API has no ledger, so it answers these routes 503.
+    // The sink queue does not wait for it (the SERVERS_API binding above).
     "SERVERS_API_ENABLED": "false",
 
     // WorkOS sign-in for people (docs/chat-signin.md). None of these is a secret. The
@@ -121,9 +206,10 @@
     // If every token is refused, Workers Logs has a "workos token refused: claim=iss iss=..." line with the real value.
     // The signature (JWKS), client_id and exp stay required whatever the issuer. A trailing slash is tolerated.
     "WORKOS_ISSUER": "https://auth.mukoko.com,https://auth.mukoko.com/user_management/client_01KQBBSMQTSMTBN7HEC9KQBJC0,https://accounts.mukoko.com,https://accounts.mukoko.com/user_management/client_01KQBBSMQTSMTBN7HEC9KQBJC0",
-    // Tokens per person per month. Set for about $0.20 at GLM-5.3-Flash's blended price (85% input
+    // Tokens per person per month where the PERSON_USAGE counter is not bound. The limits people
+    // actually get are in usage-limits.json, by plan (docs/usage-limits.md). Set for about $0.20 at GLM-5.3-Flash's blended price (85% input
     // at $0.15/M, 15% output at $0.50/M). With economy on GLM-5.3 (85% at $1.40/M, 15% at $4.40/M,
-    // about $1.85/M) the same cap is worth about $1.85 per person. The owner decides the new number.
+    // about $1.85/M) the same cap is worth about $1.85 per person.
     "WORKOS_MONTHLY_TOKEN_CAP": "1000000",
   },
 
@@ -135,5 +221,5 @@
   // wrangler secret put:
   //   SHAMWARI_CORE_TOKEN shared with Core
   //   SERVERS_API_TOKEN   only when SERVERS_API_ENABLED is true
-  //   SERVERS_API_INTERNAL_KEY  likewise (x-nyuchi-internal-key second factor)
+  //   SERVERS_API_INTERNAL_KEY  the same; the sink queue needs no key
 }

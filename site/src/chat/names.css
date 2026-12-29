@@ -1,0 +1,95 @@
+/* The chat's own names: what Mzizi has no token for yet, written once. chat.css and pages.css only use names from here and
+ * from tokens.css (Mzizi's, generated); test/app/names.test.ts fails on a colour, a shadow, a text size or a border typed
+ * anywhere else (owner, 2026-12-28: anything inline or repeated moves to a reusable place). */
+:root {
+  --sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', Arial, sans-serif;
+  --serif: 'Noto Serif', ui-serif, Georgia, serif;
+  /* One scale for the whole app: 17px on a phone, 16px with a mouse, and 15px for what says something about another thing.
+     The floor's 14px is a minimum, so nothing sits on it (issue #488). --read is what a person reads or types and --ui a name
+     or a control: the same size, because a chat set larger than the app around it looked wrong (owner, 2026-12-28). */
+  --ui: var(--fs-body);
+  --read: var(--ui);
+  --meta: 0.9375rem;
+  /* One scale for icons too, from the sizes in Mzizi's icon guide: 16px beside a note, 20px beside words, 24px alone in a bar.
+     @bundu/ui has no token for them yet; when it does, these three names point at it. */
+  --icon-note: 1rem;
+  --icon: 1.25rem;
+  --icon-bar: 1.5rem;
+  --mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+  /* Quiet text that still reaches the floor's 7:1: the page text mixed 80% into its background. */
+  --quiet: color-mix(in oklab, var(--foreground) 80%, var(--background));
+  /* Surfaces come from Mzizi's ladder, not mixes of our own: the page is the base step (--background), panels (the
+     sidebar) the surface step, a hover the container step, a selected row the overlay step. Opaque, so text on them is
+     measured against what is really drawn. */
+  --fill: var(--container);
+  --fill-on: var(--overlay);
+  --tint: var(--container);
+  --line: var(--border);
+  /* A control's size: the floor's hit region on touch (45px), the density size (33px) only with a mouse and nothing coarse,
+     the same test Mzizi's own density layer uses, so a touch laptop or a tablet with a mouse keeps the touch size. */
+  --ctl: var(--target-floor);
+  /* Radii are Mzizi's scale: 7px controls and rows, 12px menus and chips of content, 14px cards and dialogs, 17px the
+     prompt box. */
+  --box: var(--radius-lg);
+  /* 20px, not the 14px floor: at the floor the words sat against the glass on a phone (owner, 2026-11-23). */
+  --page-inset: max(1.25rem, env(safe-area-inset-left), env(safe-area-inset-right));
+  /* Expanded drawer reveals 85% of a phone, or one quarter of a laptop. */
+  --side-w: min(85vw, calc(100vw - var(--ctl) - var(--inset-floor)));
+  --rail-w: 5rem; /* the sidebar collapsed to icons: 52px of room between the 14px page insets, enough for a 49px control */
+  --col: 46rem;
+  /* Lines: a hairline round or between things, a bar beside a note, the ring on what has the keyboard. */
+  --hairline: 1px solid var(--line);
+  --control-line: 1px solid var(--border-control);
+  --quote-bar: 2px solid var(--line);
+  --note-bar: 2px solid var(--info);
+  --focus-ring: 2px solid var(--ring);
+  /* The brand colour laid lightly over the page, and the brand button under a pointer. */
+  --primary-tint: color-mix(in oklab, var(--primary) 15%, var(--background));
+  /* The brand colour for words, icons and the mark. On a dark page the brand blue is only 3.8:1, enough for a button but dim as
+     a word, so there they take it halfway to Mzizi's light sodalite (over 6:1), and the bubble takes Mzizi's dark one. */
+  --brand-ink: var(--primary);
+  --primary-hover: color-mix(in oklab, var(--primary) 85%, var(--color-sodalite-container));
+  /* A small round mark: the account's picture in the sidebar, the receipt on a message, the room a radio leaves. */
+  --mark: 1.75rem;
+  /* Shadows, by how far a thing floats: a button over the thread, a menu. */
+  --shade: color-mix(in oklab, var(--foreground) 14%, transparent);
+  /* A page's title, as Mzizi draws it on Settings and the profile card, where it types the size itself. */
+  --page-title: 1.5625rem;
+  --shadow-button: 0 2px 8px var(--shade);
+  --shadow-menu: 0 8px 24px var(--shade);
+  /* How fast a thing answers a tap, and how long a panel takes to slide. */
+  --quick: 0.15s;
+  --slide: 200ms;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --brand-ink: color-mix(in oklab, var(--color-sodalite), var(--color-sodalite-on-container));
+    --primary-tint: var(--color-sodalite-container);
+  }
+}
+:root[data-theme='dark'] {
+  --brand-ink: color-mix(in oklab, var(--color-sodalite), var(--color-sodalite-on-container));
+  --primary-tint: var(--color-sodalite-container);
+}
+@media (min-width: 64rem) {
+  :root {
+    --side-w: 25vw;
+  }
+}
+@media (min-width: 64rem) and (pointer: fine) and (hover: hover) and (not (any-pointer: coarse)) {
+  :root {
+    --ui: 1rem;
+    --ctl: var(--size-control-sm);
+  }
+}
+@media (prefers-contrast: more), (forced-colors: active) {
+  :root {
+    --line: var(--border-control);
+  }
+}
+/* fonts.ts sets this once both files are here, so there is one change of face and never a blank word. */
+html[data-fonts='noto'] {
+  --sans: 'Shamwari Sans', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  --serif: 'Shamwari Serif', Georgia, serif;
+  --font-family-serif: var(--serif); /* Mzizi's own parts (the profile card's name) take the same loaded serif */
+}

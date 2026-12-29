@@ -42,7 +42,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await openChat(page);
     for (const sel of ['.lead', '#empty .try']) expect(await contrastOf(page, sel), `${sel} on the home screen`).toBeGreaterThanOrEqual(7);
     await openAccount(page);
-    for (const sel of ['.settings-section h3', '.settings-hint']) expect(await contrastOf(page, sel), `${sel} in Settings`).toBeGreaterThanOrEqual(7);
+    for (const sel of ['[data-slot="settings-group-title"]', '[data-slot="settings-row-description"]']) expect(await contrastOf(page, `#settings-page ${sel}`), `${sel} in Settings`).toBeGreaterThanOrEqual(7);
   });
 }
 

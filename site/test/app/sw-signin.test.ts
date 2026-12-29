@@ -24,7 +24,7 @@ function load() {
     skipWaiting: () => Promise.resolve(),
     clients: { claim: () => Promise.resolve() },
   };
-  new Function('self', 'caches', 'Request', 'fetch', readFileSync(sw, 'utf8'))(self, { match: () => Promise.resolve(undefined), open: () => Promise.resolve({}), keys: () => Promise.resolve([]) }, class {}, () => Promise.resolve(new Response('net')));
+  new Function('self', 'caches', 'Request', 'fetch', readFileSync(sw, 'utf8'))(self, { match: () => Promise.resolve(undefined), open: () => Promise.resolve({ match: () => Promise.resolve(undefined) }), keys: () => Promise.resolve([]) }, class {}, () => Promise.resolve(new Response('net')));
   return listeners.fetch!;
 }
 

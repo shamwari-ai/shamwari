@@ -1,6 +1,7 @@
 /**
  * Updates are forced: the service worker of a new release takes over the moment it is installed (sw.js calls
- * skipWaiting and claims every page), and the page then reloads ONCE to run the new files. Three guards:
+ * skipWaiting and claims every page), and the page then reloads ONCE to run the new files. An app
+ * that was opened a moment ago and not touched yet just moves to the new release; later than that it asks. Three guards:
  *
  *  - the first install claiming a page that had no worker is not an update, and does not reload;
  *  - never mid-send or mid-draft: the reload waits for `whenIdle` (chat/busy.ts). Messages live in IndexedDB, so
@@ -19,6 +20,16 @@ export interface ReloadDeps {
   storage: Pick<Storage, 'getItem' | 'setItem'>;
   whenIdle: (fn: () => void) => void;
   setTimeout: (fn: () => void, ms: number) => void;
+  /** Called once a new release has taken over: the page shows "a new version is available" and offers it now. */
+  onReady?: () => void;
+  /**
+   * While the page is in view the reload waits for the person (their "Update now", or the page going to the
+   * background), so nothing they are looking at changes under them. Without these two the reload is automatic.
+   */
+  visible?: () => boolean;
+  onHidden?: (fn: () => void) => void;
+  /** The app was opened a moment ago and the person has not touched it yet: a new release applies at once, with nothing to press. */
+  opening?: () => boolean;
 }
 
 /** Returns the handler for the service worker container's `controllerchange`. */
@@ -50,15 +61,54 @@ export function reloadOnTakeover(hadController: boolean, deps: ReloadDeps): () =
         }
         deps.reload();
       });
-    if (wait > 0) deps.setTimeout(go, wait);
-    else go();
+    const start = () => {
+      if (wait > 0) deps.setTimeout(go, wait);
+      else go();
+    };
+    if (wait <= 0 && deps.opening?.()) return start();
+    deps.onReady?.();
+    if (deps.visible?.() && deps.onHidden) deps.onHidden(start);
+    else start();
   };
 }
 
-export const UPDATE_CHECK_EVERY_MS = 60 * 60 * 1000;
+/** Every two minutes in the foreground: sw.js is a few KB, fetched no-cache, so a check is cheap and a release reaches an open tab soon. */
+export const UPDATE_CHECK_EVERY_MS = 2 * 60 * 1000;
+
+export type UpdateCheck = 'latest' | 'updating' | 'failed';
 
 /**
- * Ask for a newer worker now, whenever the tab comes back to the front, and every hour. The browser fetches sw.js
+ * The person asked "is there a newer version?". `latest`: the browser fetched sw.js and nothing changed. `updating`: a
+ * newer worker is installing or waiting; it takes over by itself (sw.js skipWaiting) and the page reloads. `failed`:
+ * offline, or the check could not reach the server.
+ */
+export async function checkForUpdate(reg: Pick<ServiceWorkerRegistration, 'update' | 'installing' | 'waiting'>): Promise<UpdateCheck> {
+  try {
+    await reg.update();
+  } catch {
+    return 'failed';
+  }
+  return reg.installing || reg.waiting ? 'updating' : 'latest';
+}
+
+/**
+ * How a new worker's installation ended. A worker whose files could not all be fetched is thrown away by the browser without a
+ * word, so whoever told the person "updating" has to watch for it and say so.
+ */
+export function settled(worker: Pick<ServiceWorker, 'state' | 'addEventListener' | 'removeEventListener'> | null): Promise<'active' | 'failed'> {
+  return new Promise((done) => {
+    const look = () => {
+      if (worker && worker.state !== 'activated' && worker.state !== 'redundant') return;
+      worker?.removeEventListener('statechange', look);
+      done(worker?.state === 'redundant' ? 'failed' : 'active');
+    };
+    worker?.addEventListener('statechange', look);
+    look();
+  });
+}
+
+/**
+ * Ask for a newer worker now, whenever the tab comes back to the front, and every two minutes while visible. The browser fetches sw.js
  * itself (served no-cache, and registered with updateViaCache: 'none'), so a check is never answered from a stale copy.
  */
 export function startUpdateChecks(
@@ -74,5 +124,7 @@ export function startUpdateChecks(
   env.document.addEventListener('visibilitychange', () => {
     if (env.document.visibilityState === 'visible') check();
   });
-  env.setInterval(check, UPDATE_CHECK_EVERY_MS);
+  env.setInterval(() => {
+    if (env.document.visibilityState === 'visible') check();
+  }, UPDATE_CHECK_EVERY_MS);
 }

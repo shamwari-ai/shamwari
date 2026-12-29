@@ -4,6 +4,8 @@ import { dequeue, enqueue, type QueuedAsk } from '../lib/queue';
 import type { Answer, ChatRequest, Result } from '../lib/types';
 import type { AskOptions } from '../lib/client';
 import type { SignInResult } from '../auth/session';
+import { contextFor } from './history';
+import { requestFields, type SkillRecord } from '../lib/skills';
 
 /**
  * Everything the chat screen DECIDES, with none of what it draws.
@@ -14,7 +16,7 @@ import type { SignInResult } from '../auth/session';
  * Every outside thing (network, keystore, timers, ids) is a port, so a test supplies fakes.
  */
 export type Item =
-  | { kind: 'q'; id: string; text: string; pending: boolean }
+  | { kind: 'q'; id: string; text: string; pending: boolean; ownInformation?: true }
   | { kind: 'a'; id: string; answer: Answer }
   | { kind: 'note'; id: string; msg: MsgKey };
 
@@ -27,6 +29,8 @@ export interface ChatState {
   /** A pasted developer key exists. The key itself is deliberately NOT in view state. */
   hasKey: boolean;
   showSettings: boolean;
+  /** A request is in flight. The screen shows Stop while this is true. */
+  busy: boolean;
 }
 
 export interface ChatPorts {
@@ -41,6 +45,12 @@ export interface ChatPorts {
     saveKey(key: string): Promise<void>;
     loadQueue(): Promise<QueuedAsk[]>;
     saveQueue(q: QueuedAsk[]): Promise<void>;
+  };
+  /** Skills on in this chat. Optional so older tests keep working. */
+  skills?: {
+    onIds(): readonly string[];
+    list(): Promise<SkillRecord[]>;
+    clear(): Promise<void>;
   };
   setTimer(fn: () => void, ms: number): unknown;
   clearTimer(handle: unknown): void;
@@ -71,13 +81,15 @@ const RETRY_BASE_MS = 10_000;
 const RETRY_MAX_MS = 300_000;
 
 export class ChatController {
-  private state: ChatState = { items: [], queue: [], status: null, signedIn: false, hasKey: false, showSettings: false };
+  private state: ChatState = { items: [], queue: [], status: null, signedIn: false, hasKey: false, showSettings: false, busy: false };
   private listeners = new Set<() => void>();
   /** The pasted developer key. Held here and in the keystore only, never in view state. */
   private key: string | null = null;
   private timer: unknown = null;
   private attempts = 0;
   private busy = false;
+  /** The in-flight ask, so Stop can abort it. Null when nothing is on the wire. */
+  private inflight: AbortController | null = null;
   /** Bumped by sign-out. A send already in flight sees the change and discards its answer. */
   private generation = 0;
   private started = false;
@@ -100,9 +112,20 @@ export class ChatController {
   dispose(): void {
     this.disposed = true;
     this.generation++; // work in flight belongs to the old run: its answers are dropped and it arms nothing
+    this.inflight?.abort();
+    this.inflight = null;
     this.clearRetry();
     this.listeners.clear();
     this.started = false;
+  }
+
+  /**
+   * Abort the answer currently on the wire. The question is taken off the queue
+   * (it is not retried by itself) and a note is shown under it. Later queued
+   * questions still send.
+   */
+  stop(): void {
+    this.inflight?.abort();
   }
 
   private set(patch: Partial<ChatState>): void {
@@ -172,7 +195,13 @@ export class ChatController {
       return false;
     }
     this.set({ status: null });
-    const ask: QueuedAsk = { id: this.p.newId(), question: q, createdAt: this.p.now() };
+    const on = this.p.skills?.onIds() ?? [];
+    const ask: QueuedAsk = {
+      id: this.p.newId(),
+      question: q,
+      createdAt: this.p.now(),
+      ...(on.length ? { skills: [...on] } : {}),
+    };
     // Scope is always 'platform': the app has no on-device Mind yet, and a personal-scope ask must
     // never be queued (queue.ts refuses it).
     const r = enqueue(this.state.queue, ask, 'platform');
@@ -191,16 +220,45 @@ export class ChatController {
   async flush(): Promise<void> {
     if (this.busy) return;
     this.busy = true;
+    this.set({ busy: true });
     const gen = this.generation;
     try {
       // Re-read the queue each round so a question typed mid-flush is sent too, and is never overwritten.
       for (;;) {
         const ask = this.state.queue[0];
         if (!ask) break;
+        const ac = new AbortController();
+        this.inflight = ac;
         // Same id every retry: the gateway replays instead of metering twice.
-        const r = await this.p.ask({ messages: [{ role: 'user', content: ask.question }], scope: 'platform' }, { idempotencyKey: ask.id });
+        // Prior answered turns travel with the question, bounded by count and bytes.
+        let skillFields: Pick<ChatRequest, 'own_information' | 'skills'> = {};
+        if (ask.skills?.length && this.p.skills) {
+          try {
+            skillFields = await requestFields({ skills: () => this.p.skills!.list() }, ask.skills);
+          } catch {
+            // Fail closed: unread skills make the question personal (Rule 1).
+            skillFields = { own_information: true };
+          }
+        }
+        if (gen !== this.generation) break;
+        if (skillFields.own_information) {
+          this.setItems((items) => items.map((item) =>
+            item.kind === 'q' && item.id === ask.id ? { ...item, ownInformation: true as const } : item,
+          ));
+        }
+        const r = await this.p.ask(
+          { messages: contextFor(this.state.items, ask.id, ask.question), scope: 'platform', ...skillFields },
+          { idempotencyKey: ask.id, signal: ac.signal },
+        );
+        this.inflight = null;
         // Signed out while this was in flight: the answer belongs to the person who left. Drop it.
         if (gen !== this.generation) break;
+        if (ac.signal.aborted && !r.ok) {
+          // The person stopped it and nothing came back: the question stays on screen, not queued, not retried.
+          this.persist(dequeue(this.state.queue, ask.id));
+          this.setItems((p) => settle(p, ask.id, { kind: 'note', id: ask.id + ':e', msg: 'stopped' }));
+          continue;
+        }
         if (r.ok) {
           const text = clampBytes(r.value.text, BUDGET.maxAnswerBytes);
           this.attempts = 0;
@@ -235,7 +293,9 @@ export class ChatController {
         }
       }
     } finally {
+      this.inflight = null;
       this.busy = false;
+      this.set({ busy: false });
       // Signed out mid-request, and someone has already asked something new: the old loop could not
       // send it (it was busy), so start again now rather than leave it waiting for the next nudge.
       if (gen !== this.generation && !this.disposed && this.state.queue.length > 0) void this.flush();
@@ -259,6 +319,8 @@ export class ChatController {
     // Wipe this phone's copy of the person FIRST, before the browser opens: if the app is killed or the
     // browser hangs, the next person must still find nothing of theirs and nothing able to send as them.
     this.generation++;
+    this.inflight?.abort();
+    this.inflight = null;
     this.clearRetry();
     this.attempts = 0;
     this.key = null;
@@ -266,7 +328,7 @@ export class ChatController {
     // The screen is clear. Now make the STORAGE match, and say so if it does not: a locked or flaky
     // keystore must never leave the last person's key or questions behind while the screen says they are gone.
     // (Called directly, not through persist(), so a failure here cannot overwrite this message.)
-    const wipe = () => Promise.allSettled([this.p.store.saveKey(''), this.p.store.saveQueue([])]);
+    const wipe = () => Promise.allSettled([this.p.store.saveKey(''), this.p.store.saveQueue([]), this.p.skills?.clear() ?? Promise.resolve()]);
     let results = await wipe();
     if (results.some((r) => r.status === 'rejected')) results = await wipe(); // one more try
     if (results.some((r) => r.status === 'rejected')) this.set({ status: 'wipeFailed' });

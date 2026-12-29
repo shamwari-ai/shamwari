@@ -140,6 +140,43 @@ export async function makePort(env: WorkerEnv, workosOverride?: WorkOS): Promise
       }
     },
 
+    async person(sealed) {
+      try {
+        const user = (await um.getSessionFromCookie({ sessionData: sealed, cookiePassword }))?.user;
+        if (!user) return null;
+        const name = [user.firstName, user.lastName].map((part) => part?.trim()).filter(Boolean).join(' ');
+        return { name: name || null, email: user.email || null };
+      } catch {
+        return null;
+      }
+    },
+
+    async account(sealed) {
+      const user = (await um.getSessionFromCookie({ sessionData: sealed, cookiePassword }))?.user;
+      return user ? { id: user.id, email: user.email, first_name: user.firstName, last_name: user.lastName } : null;
+    },
+
+    async sessions(userId) {
+      try {
+        const all = await (await um.listSessions(userId, { limit: 100 })).autoPagination();
+        return all
+          .filter((s) => s.status === 'active' && s.expiresAt.getTime() > Date.now())
+          .map((s) => ({ id: s.id, userAgent: s.userAgent, updatedAt: s.updatedAt.toISOString() }));
+      } catch (err) {
+        console.error('workos session list failed:', reason(err));
+        throw err;
+      }
+    },
+
+    async endSession(id) {
+      try {
+        await um.revokeSession({ sessionId: id });
+      } catch (err) {
+        console.error('workos session end failed:', reason(err));
+        throw err;
+      }
+    },
+
     async revoke(sealed) {
       // Not authenticate(): that fails for an expired access token, which is the usual state of a
       // cookie when someone comes back and signs out, and the WorkOS session would stay alive.

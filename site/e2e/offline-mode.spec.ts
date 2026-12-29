@@ -1,16 +1,16 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ask, openAccount, openChat } from './helpers';
+import { ask, backToChat, openAccount, openChat } from './helpers';
 
 // OFFLINE MODE: a switch in Settings, with a badge in the top bar only while it is on. While it is on nothing is sent, no queue replays, and it is remembered.
 
 const OFFLINE_KEY = 'shamwari.offlineMode';
-const state = (page: Page) => page.locator('#offline-mode');
-/** Flip the switch in Settings, then close Settings so the page is reachable again. */
+/** The mode the whole page is in (the switch itself arrives with the Settings pages). */
+const expectMode = (page: Page, on: boolean) => expect(page.locator('html[data-offline-mode]')).toHaveCount(on ? 1 : 0);
+/** Flip the switch in Settings, then go back to the chat. */
 const toggle = async (page: Page) => {
-  await openAccount(page);
+  await openAccount(page, 'offline');
   await page.getByRole('switch', { name: /offline mode/i }).click();
-  await page.keyboard.press('Escape');
-  await expect(page.locator('#settings-dialog')).toBeHidden();
+  await backToChat(page);
 };
 
 /** Every request the page itself makes with fetch, XHR, a beacon, an event stream or a socket. */
@@ -25,7 +25,7 @@ const watchNetwork = (page: Page) => {
 test('the switch is in Settings, a real switch with the floor size and a visible state; the top bar shows a badge only while it is on', async ({ page }) => {
   await openChat(page);
   await expect(page.locator('#offline-badge'), 'no badge while it is off').toBeHidden();
-  await openAccount(page);
+  await openAccount(page, 'offline');
   const s = page.getByRole('switch', { name: /offline mode/i });
   await expect(s).toBeVisible();
   await expect(s).toHaveAttribute('aria-checked', 'false');
@@ -35,7 +35,7 @@ test('the switch is in Settings, a real switch with the floor size and a visible
   await s.click();
   await expect(s).toHaveAttribute('aria-checked', 'true');
   await expect(s).toContainText('On');
-  await page.keyboard.press('Escape');
+  await backToChat(page);
   await expect(page.locator('#offline-mode-note')).toBeVisible();
   await expect(page.locator('#offline-mode-note')).toContainText('Nothing is sent');
   const badge = page.locator('#offline-badge');
@@ -44,11 +44,14 @@ test('the switch is in Settings, a real switch with the floor size and a visible
   const bar = (await page.locator('[data-slot="app-topbar"]').boundingBox())!;
   const bb = (await badge.boundingBox())!;
   expect(bb.height).toBeGreaterThanOrEqual(45);
-  expect(bb.x + bb.width, 'inside the screen with a 14px edge').toBeLessThanOrEqual(page.viewportSize()!.width - 14);
+  await expect.poll(async () => {
+    const box = (await badge.boundingBox())!;
+    return box.x + box.width;
+  }, { message: 'inside the screen with a 14px edge after the drawer closes' }).toBeLessThanOrEqual(page.viewportSize()!.width - 14);
   expect(bb.y).toBeGreaterThanOrEqual(bar.y);
   // The badge opens Settings, where the switch is.
   await badge.click();
-  await expect(page.locator('#settings-dialog')).toBeVisible();
+  await expect(s).toBeVisible();
 });
 
 test('it is remembered across reloads', async ({ page }) => {
@@ -56,20 +59,20 @@ test('it is remembered across reloads', async ({ page }) => {
   await toggle(page);
   await page.reload();
   await page.waitForSelector('html[data-ready="true"]');
-  await expect(state(page)).toHaveAttribute('aria-checked', 'true');
+  await expectMode(page, true);
   await expect(page.locator('#offline-mode-note')).toBeVisible();
   expect(await page.evaluate((k) => localStorage.getItem(k), OFFLINE_KEY)).toBe('1');
   await toggle(page);
   await page.reload();
   await page.waitForSelector('html[data-ready="true"]');
-  await expect(state(page)).toHaveAttribute('aria-checked', 'false');
+  await expectMode(page, false);
 });
 
 test('while it is on, nothing is sent: not on load, not when asking, not when the network comes back', async ({ page, context }) => {
   await page.addInitScript((k) => localStorage.setItem(k, '1'), OFFLINE_KEY);
   const seen = watchNetwork(page);
   await openChat(page);
-  await expect(state(page)).toHaveAttribute('aria-checked', 'true');
+  await expectMode(page, true);
   await ask(page, 'Is everyone equal under the law?');
   const q = page.locator('article.msg.user').first();
   await expect(q).toContainText('Is everyone equal');
@@ -108,7 +111,7 @@ test('turning it off sends nothing by itself; "Send now" is the person\'s own ac
   await ask(page, 'to be discarded');
   const seen = watchNetwork(page);
   await toggle(page); // off
-  await expect(state(page)).toHaveAttribute('aria-checked', 'false');
+  await expectMode(page, false);
   await page.waitForTimeout(1200);
   expect(seen.filter((s) => s.includes('/v1/')), 'turning the mode off does not send what was written in it').toEqual([]);
   const first = page.locator('article.msg.user').first();

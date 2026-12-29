@@ -2,13 +2,11 @@ name: CI
 
 on:
   push:
-    branches: [main, staging]
+    branches: [main]
+  # Every pull request, whatever it targets. A stacked pull request targets the branch below it, and a filter on
+  # branch names silently gives it zero checks when that branch is called something else (#479 sat on fix/* that way
+  # and was first tested ten hours after it was opened).
   pull_request:
-    # Not just main. Stacked pull requests target the branch below them in
-    # the stack, and a filter of [main] silently gives every layer but the
-    # bottom one zero checks — the failure looks like a green PR, which is
-    # the worst shape for it to take.
-    branches: [main, staging, "claude/**"]
   # Merge queue. A queued pull request is re-tested on a temporary
   # gh-readonly-queue/* branch, and that run only starts if the workflow
   # listens for this event. Without it every queued PR waits on checks that
@@ -34,12 +32,17 @@ jobs:
     outputs:
       gateway: ${{ steps.f.outputs.gateway }}
       core: ${{ steps.f.outputs.core }}
+      core_worker: ${{ steps.f.outputs.core_worker }}
+      projects: ${{ steps.f.outputs.projects }}
       docs_site: ${{ steps.f.outputs.docs_site }}
       site: ${{ steps.f.outputs.site }}
       app: ${{ steps.f.outputs.app }}
       mobile: ${{ steps.f.outputs.mobile }}
+      factory: ${{ steps.f.outputs.factory }}
+      chats: ${{ steps.f.outputs.chats }}
+      live: ${{ steps.f.outputs.live }}
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           fetch-depth: 0
 
@@ -65,13 +68,20 @@ jobs:
           {
             # The gateway's tests read some of the docs (the status and sign-in pages) and two files
             # from core/ (the usage-field list and main.py), so those count.
-            echo "gateway=$(hit '^(gateway/|core/|docs/)')"
-            # Core's end-to-end contract runs the gateway Worker against Core.
-            echo "core=$(hit '^(core/|gateway/|scripts/|db/|\.github/workflows/deploy\.yml)')"
+            echo "gateway=$(hit '^(gateway/|core/|docs/|skills/)')"
+            # Core's end-to-end contract runs the gateway Worker against Core. Its tests also read the two
+            # production workflows (core/test_deploy_workflow.py).
+            echo "core=$(hit '^(core/|gateway/|scripts/|db/|\.github/workflows/(deploy|smoke-production)\.yml)')"
+            # Its tests also check that the gateway no longer reads the queue.
+            echo "core_worker=$(hit '^(workers/core/|gateway/wrangler\.jsonc)')"
+            echo "projects=$(hit '^workers/projects/')"
             echo "docs_site=$(hit '^docs-site/')"
-            echo "site=$(hit '^(site/|docs/)')"
-            echo "app=$(hit '^site/')"
+            echo "site=$(hit '^(site/|docs/|skills/)')"
+            echo "app=$(hit '^(site/|skills/)')"
             echo "mobile=$(hit '^mobile/')"
+            echo "factory=$(hit '^factory/')"
+            echo "chats=$(hit '^workers/chats/')"
+            echo "live=$(hit '^workers/live/')"
           } >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
 
@@ -81,9 +91,9 @@ jobs:
     if: needs.changes.outputs.gateway == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
@@ -103,6 +113,90 @@ jobs:
         run: npm test
         working-directory: gateway
 
+  live:
+    name: Live services Worker (types, tests, bundle)
+    needs: changes
+    if: needs.changes.outputs.live == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: workers/live
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: workers/live/package-lock.json
+
+      - run: npm ci
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+      # Needs no Cloudflare credential: it bundles the Worker and reads its bindings.
+      - name: Bundle
+        run: npx wrangler deploy --dry-run
+
+  core-worker:
+    name: Core Worker (types, tests)
+    needs: changes
+    if: needs.changes.outputs.core_worker == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: workers/core/package-lock.json
+
+      - run: npm ci
+        working-directory: workers/core
+
+      - name: Type check
+        run: npm run typecheck
+        working-directory: workers/core
+
+      # The second check on the two rules in AGENTS.md, on its own copy of them.
+      - name: Unit tests
+        run: npm test
+        working-directory: workers/core
+
+  projects:
+    name: Projects Worker (types, tests, bundle)
+    needs: changes
+    if: needs.changes.outputs.projects == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: workers/projects
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: workers/projects/package-lock.json
+
+      - run: npm ci
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+      # Needs no Cloudflare credential: it bundles the Worker and reads its bindings.
+      - name: Bundle
+        run: npx wrangler deploy --dry-run
+
   core:
     name: Core (imports, syntax)
     needs: changes
@@ -115,9 +209,9 @@ jobs:
       SHAMWARI_CORE_TOKEN: placeholder
       NYUCHI_API_INTERNAL_KEY: nyk_placeholder.nys_placeholder
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
           cache: pip
@@ -188,9 +282,9 @@ jobs:
     if: needs.changes.outputs.docs_site == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
@@ -221,9 +315,9 @@ jobs:
     if: needs.changes.outputs.site == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
@@ -251,15 +345,15 @@ jobs:
         working-directory: site
 
   app:
-    name: Chat app (build, check, unit, e2e)
+    name: Chat app (build, check, unit)
     needs: changes
     if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38  # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
           node-version: 22
           cache: npm
@@ -284,6 +378,31 @@ jobs:
         run: npm run test:app
         working-directory: site
 
+  # The browser tests are most of the wait on a chat change (3.4 of 3.9 minutes in one job), and the merge queue runs
+  # them again, so they are split over three machines. Every test still runs, once. All three report even if one
+  # fails, and a shard stops after ten failures: past that it is one broken thing, not ten.
+  app-e2e:
+    name: Chat app e2e (${{ matrix.shard }}/3)
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+
+      - run: npm ci
+        working-directory: site
+
       # End to end against the gateway mock, in a 360 px Android viewport:
       # asks and citations, the personal-scope explanation, honest errors,
       # local-only history, offline queue, axe, and the Mukoko sign-in (flag
@@ -302,7 +421,7 @@ jobs:
 
       - name: Cache the browser
         id: pw-cache
-        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae  # v5.0.5
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
@@ -314,7 +433,7 @@ jobs:
         working-directory: site
 
       - name: End-to-end tests
-        run: npm run e2e
+        run: npm run e2e -- --shard=${{ matrix.shard }}/3 --max-failures=10
         timeout-minutes: 15
         working-directory: site
 
@@ -324,9 +443,9 @@ jobs:
     if: needs.changes.outputs.mobile == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38  # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
           node-version: 22
           cache: npm
@@ -341,11 +460,83 @@ jobs:
       - run: npm test
         working-directory: mobile
 
+  factory:
+    name: Factory (types, tests)
+    needs: changes
+    if: needs.changes.outputs.factory == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: factory/package-lock.json
+
+      - run: npm ci
+        working-directory: factory
+
+      - name: Type check
+        run: npm run typecheck
+        working-directory: factory
+
+      # Unauthenticated access refused, the egress allow-list (gateway and
+      # github.com only), no credential in the container, one workspace per
+      # person, OpenCode's config pinned to the image's version, and a guard
+      # that fails if wrangler.jsonc gains a route or anything else that
+      # would switch the factory on.
+      - name: Unit tests
+        run: npm test
+        working-directory: factory
+
+  chats:
+    name: Saved chats (types, tests)
+    needs: changes
+    if: needs.changes.outputs.chats == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: workers/chats/package-lock.json
+
+      - run: npm ci
+        working-directory: workers/chats
+
+      - name: Type check
+        run: npm run typecheck
+        working-directory: workers/chats
+
+      # A personal exchange never leaves, only listed requests pass, and the Worker has no address of its own.
+      - name: Unit tests
+        run: npm test
+        working-directory: workers/chats
+
+  plugin:
+    name: Plugin (manifests, MCP, skills)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      # JSON syntax, required plugin fields, the seven official MCP URLs, and
+      # every path the manifests name. No network: a live probe would make CI
+      # flake when an endpoint is briefly down.
+      - name: Validate plugin package
+        run: node scripts/validate-plugin.mjs
+
   gitleaks:
     name: Secret scan (gitleaks)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 

@@ -2,6 +2,8 @@ import { developerKey } from './auth';
 import type { Attach } from './attach';
 import { mukokoAuth } from './auth-mukoko';
 import { createClient } from './client';
+import { createSignals, type Rating, type Reason } from './signals';
+import { chooseModel } from './model-picker';
 import { readStoredUser, rememberUser, subjectOf, userKeyOf } from './user';
 import { applyStrings, currentLanguage, hasSavedLanguage, saveLanguage } from './i18n';
 import {
@@ -13,14 +15,20 @@ import {
   renderError,
   renderPending,
   renderUser,
+  updatePendingText,
+  setMessageReceipt,
   updateUser,
   type ErrorActions,
   type QueueActions,
 } from './render';
-import { newId, openSwitchableStore, titleOf, type Artifact, type Project, type StoredMessage, type Thread } from './store';
+import { contextFor, memoryChars, newId, openSwitchableStore, titleOf, type Artifact, type AttachmentMeta, type Project, type StoredMessage, type Thread } from './store';
 import { LANGUAGES, isLanguage, loadStrings } from './strings';
-import type { AskErrorKind, ChatMessage, Scope } from './types';
+import type { Language, AskErrorKind, Scope } from './types';
 import { setBusy } from './busy';
+import { changeSaved, savedState } from './saved-state';
+import type { Sync } from './sync';
+import { answered, join, remember, writes } from './merge';
+import { showMenuBeside } from './place-menu';
 import { applyTheme } from './theme';
 import type { AuthMode } from './auth-mode';
 
@@ -35,7 +43,7 @@ const RETRY_MAX_MS = 5 * 60_000;
 /** Unanswered tries, while the browser reports online, before it stops retrying quietly. */
 const MAX_SILENT_ATTEMPTS = 3;
 /** Failures that say nothing about the question itself, so it waits and is sent again by itself. */
-const TRANSIENT: AskErrorKind[] = ['offline', 'unavailable', 'busy'];
+const TRANSIENT: AskErrorKind[] = ['offline', 'unavailable', 'busy', 'setting_up'];
 
 /** How many earlier messages travel with a question. Fewer on Data Saver. */
 const CONTEXT = 6;
@@ -75,6 +83,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   }
   /** Messages with a request in flight. Replaces one global lock, so asking and the queue never block each other. */
   const inflight = new Set<string>();
+  const stoppers = new Map<string, AbortController>();
   let flushing = false;
   let flushAgain = false;
   let retryMs = RETRY_FIRST_MS;
@@ -108,10 +117,34 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   };
 
   const log = $('#log');
+  const threadEl = $('#thread');
   const input = $<HTMLTextAreaElement>('#q');
   const form = $<HTMLFormElement>('#composer');
   const strings = () => LANGUAGES[lang].strings;
   const nodes = new Map<string, HTMLElement>();
+  const nearLatest = () => threadEl.scrollHeight - threadEl.scrollTop - threadEl.clientHeight <= 64;
+  const scrollLatest = () => {
+    readIntent = false;
+    threadEl.scrollTo({ top: thread.messages.length ? threadEl.scrollHeight : 0, behavior: 'instant' });
+  };
+  let renderedThread: string | undefined;
+  let readIntent = false;
+  let unreadDivider: HTMLElement | null = null;
+  const updateUnread = () => {
+    unreadDivider?.remove();
+    unreadDivider = null;
+    const first = thread.messages.find((m) => thread.unreadReplyIds?.includes(m.id) && nodes.has(m.id));
+    if (!first) return;
+    unreadDivider = h('div', { class: 'unread-divider', role: 'separator', 'aria-label': strings().newMessages }, strings().newMessages);
+    nodes.get(first.id)!.before(unreadDivider);
+  };
+  const restoreFeed = () => {
+    if (document.documentElement.dataset.view !== 'app') return;
+    readIntent = false;
+    if (unreadDivider) unreadDivider.scrollIntoView({ block: 'start', behavior: 'instant' });
+    else scrollLatest();
+  };
+
 
   /**
    * The one place a thread is written. An empty thread is deleted, not skipped,
@@ -123,12 +156,25 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
    */
   const save = async (th: Thread) => {
     th.updatedAt = Date.now();
+    const had = th.messages.length;
     try {
-      if (th.messages.length) await store.put(th);
+      if (had) await store.put(th); // what another tab added to this chat joins it here (chat/merge.ts)
       else await store.remove(th.id);
+      if (!store.durable) $('#toast').textContent = strings().storageFailed;
     } catch {
       $('#toast').textContent = strings().storageFailed;
     }
+    if (th.messages.length > had) catchUp(th);
+    if (store.key && savedState(store.key).on) void sync()?.then((k) => k?.soon());
+  };
+
+  /** Another tab added to the chat on screen: draw it again, but not under an answer that is still arriving. */
+  let behind = false;
+  const catchUp = (th?: Thread) => {
+    if (th === thread) behind = true;
+    if (!behind || thread.messages.some((m) => inflight.has(m.id))) return;
+    behind = false;
+    rebuild();
   };
 
   /**
@@ -149,17 +195,33 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     return changed;
   };
 
-  /** Every stored thread, newest first; a failing store reads as empty, never as a crash. */
+  let historyReadFailed = false;
+  /** Every stored thread, newest first; distinguish a failed read from an empty history. */
   const listThreads = async (): Promise<Thread[]> => {
     const gen = store.generation;
-    const stored = await store.list().catch(() => [] as Thread[]);
+    const before = writes;
+    let failed = false;
+    const stored = await store.list().catch(() => {
+      failed = true;
+      return [] as Thread[];
+    });
     // The store was switched (to another person, or to nobody) while this read was out: what it returned belongs to the
     // store it began on, and must reach neither the screen nor the in-memory threads of whoever is there now.
     if (gen !== store.generation) return [];
+    historyReadFailed = failed;
+    const current = before === writes;
     return stored.map((t) => {
       const known = live.get(t.id);
-      if (known) return known;
+      if (known) {
+        if (current) {
+          const noted = remember(known, t);
+          if (join(known, t)) catchUp(known);
+          noted();
+        }
+        return known;
+      }
       live.set(t.id, t);
+      remember(t)();
       if (recover(t)) void save(t); // only a thread seen for the first time can hold an interrupted send
       return t;
     });
@@ -186,6 +248,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     sendNow: () => void deliver(thread, m),
     discard: async () => {
       for (const a of m.attachments ?? []) void store.removeFile(a.id).catch(() => undefined);
+      await listThreads(); // what another tab added first, or a chat left empty here would be removed with it
       thread.messages = thread.messages.filter((x) => x !== m);
       nodes.get(m.id)?.remove();
       nodes.delete(m.id);
@@ -232,15 +295,46 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     },
   };
 
+  // Counts only, and only from the signed-in web chat (chat/signals.ts). Offline mode sends nothing, these included.
+  const signals = createSignals({
+    allowed: () => auth.kind === 'mukoko' && auth.signedIn() && navigator.onLine && !offlineMode,
+    who: () => store.key,
+  });
+  /** An answer is rated only where the rating can be counted: never a button that does nothing. */
+  const rateActionsFor = (m: StoredMessage, th: Thread) => {
+    if (auth.kind !== 'mukoko') return undefined;
+    const keep = (rating: StoredMessage['rating']) => {
+      if (rating) m.rating = rating;
+      else delete m.rating;
+      void store.put(th).catch(() => undefined); // not save(): a rating is not a new message and must not reorder the chats
+    };
+    return {
+      vote(v: Rating | undefined) {
+        const was = m.rating;
+        keep(v && { vote: v });
+        if (was?.reason) signals.reason(m, was.reason, true, lang);
+        if (was) signals.rating(m, was.vote, true, lang);
+        if (v) signals.rating(m, v, false, lang);
+      },
+      reason(r: Reason | undefined) {
+        const was = m.rating?.reason;
+        keep({ vote: 'down', ...(r ? { reason: r } : {}) });
+        if (was) signals.reason(m, was, true, lang);
+        if (r) signals.reason(m, r, false, lang);
+      },
+    };
+  };
+
   const mount = (m: StoredMessage) => {
     const s = strings();
     if (m.role === 'assistant' && m.answer) {
-      place(m.id, renderAnswer(m, m.answer, s, lang, () => void saveAnswer(m)));
+      place(m.id, renderAnswer(m, m.answer, s, lang, () => void saveAnswer(m), rateActionsFor(m, thread)));
       return;
     }
     const existing = nodes.get(m.id);
-    if (existing) updateUser(existing, m, s, queueActionsFor(m));
-    else place(m.id, renderUser(m, s, queueActionsFor(m), attachmentActions));
+    const answered = thread.messages[thread.messages.indexOf(m) + 1]?.role === 'assistant';
+    if (existing) updateUser(existing, m, s, queueActionsFor(m), answered);
+    else place(m.id, renderUser(m, s, queueActionsFor(m), attachmentActions, answered));
     if (m.error) place(`${m.id}:error`, renderError(m.id, m.error, s, actionsFor(m)), m.id);
   };
 
@@ -260,38 +354,34 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     }
   };
 
-  // ---- skills on in this chat (chat/skills.ts; the Skills tab is chat/skills-ui.ts, loaded with the Plugins section) ----
-  let skillsUi: { refresh(): void } | null = null;
-  /** The quiet line above the question box: which skills are on here, and what a personal one means for the answer. */
-  /** The mode chip in the prompt box says what kind of question this chat asks; it never chooses one (see GENERAL). */
+  // ---- skills on in this chat (chat/skills.ts; the Skills page is chat/skills-ui.ts) ----
   let personalOn = false;
-  const syncMode = () => {
-    const s = strings();
-    const mode = offlineMode ? 'offline' : personalOn ? 'personal' : 'general';
-    document.documentElement.dataset.mode = mode;
-    $('#mode-text').textContent = mode === 'offline' ? s.offlineMode : mode === 'personal' ? s.skillPersonal : s.skillGeneral;
+  const SKILLS_WAIT_MS = 1500;
+  const syncModel = () => {
+    $('#selected-model').textContent = thread.model?.label ?? strings().modelAutomatic;
+    $<HTMLButtonElement>('#choose-model').disabled = personalOn; // the personal-scope path never invokes a hosted model
   };
+  /** The chip at the top of the box: the skills picked with "/" in this chat, and what a personal one means for the answer. */
   const syncSkills = () => {
-    skillsUi?.refresh();
     const note = $('#skills-note');
     const th = thread;
     const ids = th.skills ?? [];
     if (!ids.length) {
       note.hidden = true;
       personalOn = false;
-      syncMode();
+      syncModel();
       return;
     }
     void import('./skills')
-      .then((k) => k.skillsForAsk(store, ids))
-      .catch(() => ({ skills: [] as string[], ownInformation: true }))
+      .then(async (k) => ({ ...(await k.skillsForAsk(store, ids)), names: await k.titlesFor(store, ids) }))
+      .catch(() => ({ skills: [] as string[], ownInformation: true, names: [] as string[] }))
       .then((on) => {
         if (th !== thread) return; // another chat is open now
         const s = strings();
         note.hidden = !on.ownInformation && !on.skills.length;
         personalOn = on.ownInformation;
-        syncMode();
-        $('#skills-note-text').textContent = on.ownInformation ? s.skillsOnPersonal : s.skillsOn.replace('{n}', String(on.skills.length));
+        syncModel();
+        $('#skills-note-text').textContent = on.ownInformation ? s.skillsOnPersonal : s.skillsUsed.replace('{names}', on.names.join(', '));
       });
   };
   const setSkillsOn = async (ids: string[]) => {
@@ -299,92 +389,160 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     else delete thread.skills;
     if (thread.messages.length) await save(thread); // a chat with no question yet is kept in memory until it has one
     syncSkills();
+    refreshPages();
   };
 
   const rebuild = () => {
+    const changed = renderedThread !== thread.id;
+    const previousTop = threadEl.scrollTop;
+    const wasLatest = nearLatest();
+    renderedThread = thread.id;
+    if (changed) readIntent = false;
     // Off while rebuilding: replacing the whole thread must not be read aloud again.
     log.setAttribute('aria-live', 'off');
     log.replaceChildren();
     nodes.clear();
     thread.messages.forEach(mount);
+    updateUnread();
     log.setAttribute('aria-live', 'polite');
     syncEmpty();
+    if (changed || wasLatest) restoreFeed();
+    else threadEl.scrollTo({ top: previousTop, behavior: 'instant' });
     // Stored answers are drawn formatted by a part loaded on first use. Until it is here they show as plain words, and
     // once it is, the thread is drawn again (with the log not live, so nothing is read out twice).
     if (!markdownReady() && thread.messages.some((x) => x.role === 'assistant' && x.answer)) {
       void loadMarkdown().then(() => markdownReady() && rebuild());
     }
     syncSkills();
+    syncComposer();
   };
 
   /** Close the chats drawer (a popover below 64rem) and the account menu: after an action they must not stay over the page. */
   const closeDrawer = () => (document.getElementById('chat-sidebar') as (HTMLElement & { hidePopover?: () => void }) | null)?.hidePopover?.();
-  const settingsDialog = document.getElementById('settings-dialog') as HTMLDialogElement;
-  const closeAccount = () => {
-    if (settingsDialog.open) settingsDialog.close();
+  // Every page but the chat (Projects, Artifacts, Settings, ...), their look and their markup come in one lazy part (pages.ts), fetched
+  // once the chat is up.
+  let pagesCode: Promise<typeof import('./pages') | null> | null = null;
+  const loadPages = () =>
+    (pagesCode ??= import('./pages').catch(() => {
+      pagesCode = null; // no network: the next opening tries again
+      return null;
+    }));
+  const pagesHost = {
+    apiBase: opts.apiBase,
+    strings,
+    lang: () => lang,
+    store,
+    // Offline mode makes no request at all.
+    canAsk: () => auth.kind === 'mukoko' && auth.signedIn() && navigator.onLine && !offlineMode,
+    renew: () => auth.ensureKey(),
+    offlineMode: () => offlineMode,
+    toggleOfflineMode: () => toggleOfflineMode(),
+    setLanguage: (next: Language) => void setLanguage(next),
+    deleteHistory: () => deleteHistory(),
+    signOut: (alsoDelete: boolean) => signOut(alsoDelete),
+    sync,
+    chats: async () => (await listThreads()).filter((t) => t.messages.length),
+    whenOf: (at: number) => whenOf(at),
+    openChat: (id: string) => openThread(id),
+    newChatIn: (projectId: string) => {
+      $('#new-chat').click();
+      thread.projectId = projectId;
+      syncChatTools();
+    },
+    saveProject: async (p: Project) => {
+      const saved = await saveProject(p);
+      await renderHistory();
+      return saved;
+    },
+    deleteProject: (p: Project) => deleteProject(p),
+    showArtifact: (a: Artifact) => showArtifact(a),
+    thread: () => thread,
+    inChat: () => !document.querySelector('main#main > [data-panel]:not([hidden])'),
+    openFile: (a: AttachmentMeta) => void attachmentActions.open(a),
+    changed: () => void renderHistory(),
+    onInChat: () => thread.skills ?? [],
+    setOnInChat: (ids: string[]) => setSkillsOn(ids),
+    say: (text: string) => void ($('#toast').textContent = text),
+    newId,
+    go: (section: 'projects' | 'tasks' | 'plugins', item?: string) => showSection(section, true, item),
   };
-  // Settings is a modal: the drawer closes first, so nothing is left under it. Esc, the close button and a tap on the dim edge close it.
-  document.getElementById('open-settings')?.addEventListener('click', () => {
-    closeDrawer();
-    settingsDialog.showModal();
-  });
-  // The badge in the top bar (shown only while offline mode is on) opens Settings, where the switch is.
-  document.getElementById('offline-badge')?.addEventListener('click', () => settingsDialog.showModal());
-  document.getElementById('settings-close')?.addEventListener('click', () => settingsDialog.close());
-  // A tap on the dim edge closes it: the dialog element itself is only the area outside its box. A drag that began inside
-  // (selecting text, a select list) and ended out there must not close it, so the press has to start on the edge too.
-  let pressedOutside = false;
-  settingsDialog.addEventListener('pointerdown', (e) => {
-    pressedOutside = e.target === settingsDialog;
-  });
-  settingsDialog.addEventListener('click', (e) => {
-    if (e.target === settingsDialog && pressedOutside) settingsDialog.close();
-  });
-  settingsDialog.addEventListener('close', () => {
-    // The button that opened it sat in a drawer that has closed; focus goes to the chat box rather than nowhere.
-    setTimeout(() => {
-      const at = document.activeElement as HTMLElement | null;
-      if (!at || at === document.body || !at.checkVisibility()) document.getElementById('q')?.focus();
-    }, 0); // after the browser has put focus back where it was
-  });
-  /**
-   * The drawer is a popover below 64rem, laid over the page with a dim backdrop (CSS; the page does not move). While it is
-   * open, html[data-drawer] is set and the page frame is inert so nothing behind the drawer can be reached by keyboard or screen reader, the opening button says it is expanded, and
-   * focus goes into the drawer and comes back to that button when it closes.
-   */
+  const showPage = async (name: Exclude<Section, 'chat'>, page?: string) => {
+    const failed = document.querySelector<HTMLElement>(`#${name}-page > [data-page-failed]`);
+    if (failed) {
+      failed.hidden = true;
+      failed.querySelector('button')!.onclick = () => void showPage(name, page);
+    }
+    try {
+      const code = await loadPages();
+      if (!code) throw new Error('chat: the pages did not load');
+      await code.show(pagesHost, name, page);
+    } catch {
+      if (failed) failed.hidden = false;
+    }
+  };
+  /** What a page shows has changed: the language, offline mode, who is signed in. */
+  const syncPages = () => void pagesCode?.then((p) => p?.sync());
+  /** A chat, project or saved answer has changed. */
+  const refreshPages = () => void pagesCode?.then((p) => p?.refresh());
+  /** Another person, or nobody: the name on the card goes at once. */
+  const forgetProfile = () => {
+    void pagesCode?.then((p) => p?.forget());
+    void syncCode?.then((k) => k?.forget());
+  };
+  // The badge in the top bar (shown only while offline mode is on) opens the page with the switch.
+  document.getElementById('offline-badge')?.addEventListener('click', () => showSection('settings', true, 'offline'));
+  /** The reveal drawer keeps the same top toggle reachable; the remaining page controls are inert. */
   const drawer = document.getElementById('chat-sidebar') as HTMLElement | null;
   const drawerToggle = document.querySelector<HTMLElement>('[data-slot="app-topbar"] > button[popovertarget]');
   const pageFrame = document.querySelector<HTMLElement>('[data-slot="app-main"]');
+  const pageControls = [...(pageFrame?.children ?? [])].flatMap((el) =>
+    el.matches('[data-slot="app-topbar"]') ? [...el.children].filter((child) => child !== drawerToggle) : [el],
+  ).filter((el): el is HTMLElement => el instanceof HTMLElement);
   drawerToggle?.setAttribute('aria-expanded', 'false');
-  // `beforetoggle` runs synchronously inside show/hidePopover(), so a caller that closes the drawer and then focuses the
-  // question box (New chat) finds the page already reachable again. `toggle` runs after, for focus.
   drawer?.addEventListener('beforetoggle', (e) => {
     const open = (e as Event & { newState?: string }).newState === 'open';
-    if (open) document.documentElement.setAttribute('data-drawer', 'open');
-    else document.documentElement.removeAttribute('data-drawer');
+    document.documentElement.toggleAttribute('data-drawer', open);
+    if (open) document.documentElement.dataset.drawer = 'open';
     drawerToggle?.setAttribute('aria-expanded', String(open));
-    if (pageFrame) pageFrame.inert = open;
+    drawerToggle?.setAttribute('aria-label', open ? strings().closeChats : strings().openChats);
+    for (const el of pageControls) el.inert = open;
   });
-  // From 64rem the drawer is a permanent column, not a popover: if the screen grows while it is open (a tablet turned
-  // sideways), close it so the page is not left inert.
   window.matchMedia('(min-width: 64rem)').addEventListener('change', (e) => {
-    if (e.matches && drawer?.matches(':popover-open')) (drawer as HTMLElement & { hidePopover(): void }).hidePopover();
+    if (e.matches && drawer?.matches(':popover-open')) drawer.hidePopover();
   });
   drawer?.addEventListener('toggle', (e) => {
     if ((e as Event & { newState?: string }).newState === 'open') {
-      drawer.querySelector<HTMLElement>('button[popovertargetaction="hide"]')?.focus();
+      drawer.querySelector<HTMLElement>('#side-search')?.focus();
     } else if (!document.activeElement || document.activeElement === document.body || drawer.contains(document.activeElement)) {
-      // Back to the button that opened it, unless the person already moved on to something else.
       drawerToggle?.focus();
     }
   });
 
-  /** Mzizi's AppShell names its menu and close buttons in English; name them in the chosen language. */
+  // Swipe the exposed page left to dismiss. Vertical scrolling and gestures
+  // that start inside the sidebar (including the chat list) are not dismissal.
+  let swipe: { pointer: number; x: number; y: number } | null = null;
+  pageFrame?.addEventListener('pointerdown', (e) => {
+    if (drawer?.matches(':popover-open') && e.isPrimary && e.pointerType === 'touch' && !(e.target instanceof Node && drawerToggle?.contains(e.target))) {
+      swipe = { pointer: e.pointerId, x: e.clientX, y: e.clientY };
+      pageFrame.setPointerCapture(e.pointerId);
+    }
+  });
+  pageFrame?.addEventListener('pointercancel', () => { swipe = null; });
+  pageFrame?.addEventListener('pointerup', (e) => {
+    if (!swipe || e.pointerId !== swipe.pointer) return;
+    const dx = swipe.x - e.clientX;
+    const dy = Math.abs(swipe.y - e.clientY);
+    swipe = null;
+    if (dx >= 40 && dx > dy * 1.5) closeDrawer();
+  });
+  pageFrame?.addEventListener('click', (e) => {
+    if (drawer?.matches(':popover-open') && !(e.target instanceof Node && drawerToggle?.contains(e.target))) closeDrawer();
+  });
+
   const labelShell = () => {
     const s = strings();
-    document.querySelector('[data-slot="app-topbar"] > button[popovertarget]')?.setAttribute('aria-label', s.openChats);
-    document.querySelector('[data-slot="app-sidebar"] button[popovertargetaction="hide"]')?.setAttribute('aria-label', s.closeChats);
-    document.querySelector('[data-slot="app-sidebar"]')?.setAttribute('aria-label', s.yourChats);
+    drawerToggle?.setAttribute('aria-label', drawer?.matches(':popover-open') ? s.closeChats : s.openChats);
+    drawer?.setAttribute('aria-label', s.yourChats);
   };
 
   // ---- the drawer: pinned, projects, chats, artifacts ------------------------------------------------
@@ -394,41 +552,108 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     if (!found) return;
     thread = found;
     attach.clear(); // what was being added belongs to the chat it was added in
+    showSection('chat'); // first: a hidden thread cannot be scrolled to where the reader left off
     rebuild();
     void renderHistory();
-    showSection('chat');
     closeDrawer();
-    $('#thread').focus();
+    threadEl.focus({ preventScroll: true });
   };
 
+  // ---- chats that follow the person's account (chat/sync.ts, loaded after the chat; off until they turn it on) ----------
+  let syncCode: Promise<Sync | null> | null = null;
+  function sync(): Promise<Sync | null> | null {
+    if (auth.kind !== 'mukoko') return null;
+    return (syncCode ??= import('./sync')
+      .then((k) =>
+        k.createSync({
+          apiBase: opts.apiBase,
+          canAsk: () => auth.signedIn() && navigator.onLine && !offlineMode,
+          // The sign-in is shared by every tab: another person may have signed in beside this one since it opened.
+          key: async (person) => {
+            const token = await auth.ensureKey();
+            const sub = subjectOf(token);
+            return sub && (await userKeyOf(sub)) === person ? token : null;
+          },
+          renew: () => auth.refresh(),
+          store,
+          turn: () => `${epoch}.${store.generation}`,
+          threads: listThreads,
+          drop: async (t) => {
+            t.messages = [];
+            live.delete(t.id);
+            void store.removeFilesOf(t.id).catch(() => undefined);
+            await store.remove(t.id);
+            if (t === thread) thread = fresh();
+          },
+          changed: (ids) => {
+            if (ids.has(thread.id) || ids.has(renderedThread!)) rebuild();
+            void renderHistory();
+          },
+          told: () => void pagesCode?.then((p) => p?.drawSaved()),
+        }),
+      )
+      .catch(() => {
+        syncCode = null; // no network: the next chance tries again
+        return null;
+      }));
+  }
+  /** See what the person's other devices did. */
+  const syncLook = (now = false) => void sync()?.then((k) => k?.look(now));
+
   // ---- the drawer's sections: Chat, Projects, Artifacts, Plugins ------------------------------------------
-  type Section = 'chat' | 'projects' | 'artifacts' | 'plugins';
-  let pluginsLoaded = false;
-  const showSection = (name: Section) => {
-    document.querySelectorAll<HTMLElement>('[data-panel]').forEach((p) => (p.hidden = p.dataset.panel !== name));
+  type Section = 'chat' | 'search' | 'projects' | 'tasks' | 'artifacts' | 'plugins' | 'profile' | 'settings';
+  /** `item` is one page inside a section: a project's or a task's id, `privacy` in Settings. */
+  const showSection = (name: Section, updateHistory = true, item?: string) => {
+    if (updateHistory && (name !== 'chat' || /^#(?:search|projects|artifacts|plugins|tasks|profile|settings)(?:\/|$)/.test(location.hash))) {
+      const url = new URL(location.href);
+      url.hash = name === 'chat' ? '' : item ? `${name}/${item}` : name;
+      if (url.href !== location.href) history.pushState(null, '', url);
+    }
+    document.querySelectorAll<HTMLElement>('main#main > [data-panel]').forEach((p) => (p.hidden = p.dataset.panel !== name));
     document.querySelectorAll<HTMLElement>('[data-section]').forEach((b) => {
       if (b.dataset.section === name) b.setAttribute('aria-current', 'page');
       else b.removeAttribute('aria-current');
     });
-    if (name === 'plugins' && !pluginsLoaded) {
-      pluginsLoaded = true;
-      // Loaded on first use: the chat's first load does not carry the tabs or the skill builder.
-      void Promise.all([import('./plugins'), import('./skills-ui')])
-        .then(([p, k]) => {
-          p.initPlugins(document);
-          skillsUi = k.initSkills(document, {
-            store,
-            strings,
-            onInChat: () => thread.skills ?? [],
-            setOnInChat: setSkillsOn,
-            say: (text) => ($('#toast').textContent = text),
-            newId,
-          });
-        })
-        .catch(() => (pluginsLoaded = false));
+    document.querySelectorAll<HTMLAnchorElement>('[data-slot="bottom-nav-item"]').forEach((link) => {
+      const current = link.hash === '#' + name;
+      if (current) link.setAttribute('aria-current', 'page');
+      else link.removeAttribute('aria-current');
+    });
+    if (name !== 'chat') {
+      closeDrawer();
+      document.getElementById(name + '-heading')?.focus({ preventScroll: true });
     }
+    if (name !== 'chat') void showPage(name, item);
+    void pagesCode?.then((p) => p?.moved());
   };
   document.querySelectorAll<HTMLElement>('[data-section]').forEach((b) => b.addEventListener('click', () => showSection(b.dataset.section as Section)));
+  const syncWorkspaceLocation = () => {
+    const [name, ...rest] = location.hash.slice(1).split('/');
+    let item = rest.join('/');
+    try { item = decodeURIComponent(item); } catch { /* a broken link opens the section's first page */ }
+    if (name && name !== 'chat' && document.querySelector('main#main > [data-panel="' + CSS.escape(name) + '"]')) {
+      showSection(name as Section, false, item);
+    } else if (document.querySelector('main#main > [data-panel]:not([hidden])')) {
+      showSection('chat', false);
+    }
+  };
+  window.addEventListener('hashchange', syncWorkspaceLocation);
+  window.addEventListener('popstate', syncWorkspaceLocation);
+  const mobileNav = document.querySelector<HTMLElement>('[data-slot="mzizi-bottom-nav"]');
+  mobileNav?.setAttribute('data-i18n-attr', 'aria-label:sections');
+  const mobileLabels = { chat: 'navChat', projects: 'projects', artifacts: 'artifacts', plugins: 'navPlugins', settings: 'settings' };
+  mobileNav?.querySelectorAll<HTMLAnchorElement>('a[data-slot="bottom-nav-item"]').forEach((link) => {
+    const name = link.hash.slice(1) as keyof typeof mobileLabels;
+    link.querySelector('[data-slot="bottom-nav-label"]')?.setAttribute('data-i18n', mobileLabels[name]);
+    if (name !== 'chat') link.setAttribute('aria-controls', `${name}-page`);
+    link.addEventListener('click', (event) => {
+      event.preventDefault();
+      input.blur();
+      showSection(name);
+      closeDrawer();
+    });
+  });
+
 
   /** The muted time at the right of a history row: the hour today, the weekday this week, else the day and month. */
   const whenOf = (at: number): string => {
@@ -452,11 +677,11 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   const threadButton = (t: Thread): HTMLElement => {
     const b = h(
       'button',
-      { type: 'button', class: 'btn link side-row chat-row', title: t.title || '' },
-      h('span', { class: 'chat-row-title' }, t.title || '…'),
+      { type: 'button', class: 'side-row chat-row', 'data-nav-row': '', title: t.title || '' },
+      h('span', { 'data-slot': 'nav-label' }, t.title || '…'),
       h('span', { class: 'chat-row-when', 'aria-hidden': 'true' }, whenOf(t.updatedAt)),
     );
-    if (t.id === thread.id) b.setAttribute('aria-current', 'true');
+    if (t.id === thread.id) b.setAttribute('aria-current', 'page');
     b.addEventListener('click', () => void openThread(t.id));
     // The row's own "...": shown on hover and on focus (always on touch), it opens the shared menu for THIS chat.
     const more = h(
@@ -465,7 +690,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       h('span', { 'aria-hidden': 'true' }, '…'),
     );
     more.addEventListener('click', () => openRowMenu(t, more));
-    return h('li', { class: 'chat-li', 'data-id': t.id }, b, more);
+    return h('li', { class: 'chat-li', 'data-slot': 'nav-item', 'data-id': t.id }, b, more);
   };
 
   // ---- the menu of one chat in the list -------------------------------------------------------------------
@@ -495,16 +720,8 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     const sel = $<HTMLSelectElement>('#row-project');
     sel.replaceChildren(h('option', { value: '' }, s.noProject), ...projectsNow.map((p) => h('option', { value: p.id }, p.name)));
     sel.value = t.projectId && projectsNow.some((p) => p.id === t.projectId) ? t.projectId : '';
-    const r = anchor.getBoundingClientRect();
     anchor.setAttribute('aria-expanded', 'true');
-    rowMenu.style.top = `${Math.round(r.bottom + 4)}px`;
-    rowMenu.style.left = `${Math.round(r.left)}px`;
-    rowMenu.showPopover();
-    // Not off the screen: measured after it is shown. It opens above the "..." if there is no room below, and slides left if
-    // there is none at the right.
-    const box = rowMenu.getBoundingClientRect();
-    if (r.bottom + 4 + box.height > innerHeight - 8) rowMenu.style.top = `${Math.max(8, Math.round(r.top - box.height - 4))}px`;
-    rowMenu.style.left = `${Math.max(8, Math.min(Math.round(r.left), Math.round(innerWidth - box.width - 8)))}px`;
+    showMenuBeside(rowMenu, anchor, 'below');
     $('#row-pin').focus();
   };
   const togglePin = async (t: Thread) => {
@@ -524,7 +741,13 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       $('#toast').textContent = strings().deleteWait; // its answer would bring it back
       return false;
     }
-    if (!confirm(strings().deleteChatConfirm)) return false;
+    if (!confirm(t.synced ? strings().deleteSavedChatConfirm : strings().deleteChatConfirm)) return false;
+    // Written down before anything else, so it reaches the account even when there is no connection now. A chat that may
+    // still be on its way there counts too.
+    if (store.key && (t.synced || (savedState(store.key).on && t.place !== 'device'))) {
+      changeSaved(store.key, (x) => void x.deletes.push(t.id));
+      void sync()?.then((k) => k?.soon());
+    }
     live.delete(t.id);
     void store.removeFilesOf(t.id).catch(() => undefined); // its attachments go with it
     const wasOpen = t.id === thread.id;
@@ -575,39 +798,17 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     }
     return buckets
       .filter(([, list]) => list.length)
-      .map(([name, list]) => h('li', { class: 'side-date-group' }, h('h2', { class: 'side-date' }, name), h('ul', { class: 'side-list' }, ...list.map(threadButton))));
+      .map(([name, list]) => h('li', { class: 'side-date-group' }, h('h2', { class: 'side-date', 'data-slot': 'nav-group-label' }, name), h('ul', { class: 'side-list' }, ...list.map(threadButton))));
   };
-
-  // Search: a row that opens a field; typing narrows the chat lists to titles that contain the words.
-  let filterText = '';
-  const filterWrap = $('#side-filter-wrap');
-  const filterBox = $<HTMLInputElement>('#side-filter');
-  const searchRow = $('#side-search');
-  searchRow.addEventListener('click', () => {
-    const open = filterWrap.hidden;
-    filterWrap.hidden = !open;
-    searchRow.setAttribute('aria-expanded', String(open));
-    if (open) filterBox.focus();
-    else {
-      filterBox.value = '';
-      filterText = '';
-      void renderHistory();
-    }
-  });
-  filterBox.addEventListener('input', () => {
-    filterText = filterBox.value.trim().toLowerCase();
-    void renderHistory();
-  });
-  filterBox.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') searchRow.click();
-  });
 
   const saveProject = async (p: Project) => {
     p.updatedAt = Date.now();
     try {
       await store.putProject(p);
+      return true;
     } catch {
       $('#toast').textContent = strings().storageFailed;
+      return false;
     }
   };
 
@@ -616,67 +817,55 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   const renderHistory = async () => {
     const s = strings();
     const gen = store.generation;
-    const everyChat = (await listThreads()).filter((t) => t.messages.length);
-    const all = filterText ? everyChat.filter((t) => (t.title || '').toLowerCase().includes(filterText)) : everyChat;
-    projectsNow = await store.projects().catch(() => [] as Project[]);
-    const artifacts = await store.artifacts().catch(() => [] as Artifact[]);
+    const all = (await listThreads()).filter((t) => t.messages.length);
+    let unread = false;
+    projectsNow = await store.projects().catch(() => {
+      unread = true;
+      return [] as Project[];
+    });
     if (gen !== store.generation) return; // a switch happened while this was reading: the next render is the right one
 
     // Pinned: pinned projects, then pinned chats that are not already inside a project.
     const pinnedProjects = projectsNow.filter((p) => p.pinned);
     const pinnedChats = all.filter((t) => t.pinned);
     $('#pinned-list').replaceChildren(
-      ...pinnedProjects.map((p) => projectItem(p, everyChat, s)),
+      ...pinnedProjects.map((p) => projectItem(p, all)),
       ...pinnedChats.map(threadButton),
     );
     $('#side-pinned').hidden = pinnedProjects.length + pinnedChats.length === 0;
 
-    // Projects (the pinned ones are listed again here: Pinned is a shortcut, not a move).
-    $('#project-list').replaceChildren(...projectsNow.map((p) => projectItem(p, everyChat, s)));
-
-    // Loose chats: not pinned, not in a project. The one on screen is among them, marked as the current one.
-    const loose = all.filter((t) => !t.pinned && !t.projectId);
+    // Loose chats: not pinned, not in a project (or in one that cannot be read now). The one on screen is among them, marked as the current one.
+    const loose = all.filter((t) => !t.pinned && (unread || !t.projectId));
     $('#history-list').replaceChildren(...groupedChats(loose, s));
     $('#side-chats').hidden = loose.length === 0;
     const none = loose.length + pinnedProjects.length + pinnedChats.length === 0;
-    $('#chats-empty').hidden = !none;
-    $('#chats-empty').textContent = filterText && none ? s.noMatches : s.chatsEmpty;
+    const unavailable = !store.durable || historyReadFailed || store.adoptionPending;
+    $('#history-unavailable').hidden = !unavailable;
+    $('#history-unavailable').textContent = s.historyUnavailable;
+    $('#chats-empty').hidden = !none || unavailable;
+    $('#chats-empty').textContent = s.chatsEmpty;
 
-    $('#artifact-list').replaceChildren(
-      ...artifacts.map((a) => {
-        const b = h('button', { type: 'button', class: 'btn link' }, a.title || '…');
-        b.addEventListener('click', () => showArtifact(a));
-        return h('li', {}, b);
-      }),
-    );
-    $('#side-artifacts').hidden = artifacts.length === 0;
-    $('#artifacts-empty').hidden = artifacts.length > 0;
-
+    refreshPages();
     syncChatTools();
   };
 
-  /** One project: its chats, and the two things a person does to a project (pin it, delete it). */
-  const projectItem = (p: Project, all: Thread[], s: ReturnType<typeof strings>): HTMLElement => {
-    const inside = all.filter((t) => t.projectId === p.id);
-    const pin = h('button', { type: 'button', class: 'btn', 'aria-pressed': String(!!p.pinned) }, p.pinned ? s.unpinProject : s.pinProject);
-    pin.addEventListener('click', async () => {
-      p.pinned = !p.pinned;
-      await saveProject(p);
-      void renderHistory();
-    });
-    const del = h('button', { type: 'button', class: 'btn danger' }, s.deleteProject);
-    del.addEventListener('click', async () => {
-      if (!confirm(s.deleteProjectConfirm)) return;
-      // Its chats are kept: they go back to being loose chats.
-      for (const t of inside) {
-        delete t.projectId;
-        await save(t);
-      }
-      await store.removeProject(p.id).catch(() => undefined);
-      void renderHistory();
-    });
-    const summary = h('summary', {}, `${p.name} (${inside.length})`);
-    return h('li', {}, h('details', { class: 'project' }, summary, h('ul', { class: 'side-list' }, ...inside.map(threadButton)), h('div', { class: 'row' }, pin, del)));
+  /** A pinned project in the side menu: a way to its page. */
+  const projectItem = (p: Project, all: Thread[]): HTMLElement =>
+    h('li', { 'data-slot': 'nav-item' }, h('a', { class: 'side-row chat-row', 'data-nav-row': '', href: `#projects/${p.id}` }, h('span', { 'data-slot': 'nav-label' }, p.name), h('span', { 'data-slot': 'nav-count' }, String(all.filter((t) => t.projectId === p.id).length))));
+  /** Its chats are kept: they go back to being loose chats. */
+  const deleteProject = async (p: Project): Promise<boolean> => {
+    if (!confirm(strings().deleteProjectConfirm)) return false;
+    for (const t of (await listThreads()).filter((x) => x.projectId === p.id)) {
+      delete t.projectId;
+      await save(t);
+    }
+    const { editTask } = await import('./task');
+    for (const t of (await store.tasks().catch(() => [])).filter((x) => x.projectId === p.id)) {
+      await store.putTask(editTask(t, { projectId: '' }, Date.now())).catch(() => undefined);
+    }
+    await store.removeProject(p.id).catch(() => undefined);
+    await renderHistory();
+    return true;
   };
 
   /** The open chat's tools: pin, project, delete. Only a chat with a question in it has any. */
@@ -705,66 +894,46 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
 
   $('#pin-chat').addEventListener('click', () => void togglePin(thread));
   $('#chat-project').addEventListener('change', () => void moveToProject(thread, $<HTMLSelectElement>('#chat-project').value));
+  $('#chat-task').addEventListener('click', () => {
+    $('#chat-tools').hidePopover?.();
+    showSection('tasks', true, `edit/new/chat/${thread.id}`);
+  });
   $('#delete-chat').addEventListener('click', async () => {
     $('#chat-tools').hidePopover?.();
     await deleteThread(thread);
   });
-  const projectForm = $<HTMLFormElement>('#project-form');
-  const newProjectButton = $('#new-project');
-  newProjectButton.addEventListener('click', () => {
-    projectForm.hidden = !projectForm.hidden;
-    newProjectButton.setAttribute('aria-expanded', String(!projectForm.hidden));
-    if (!projectForm.hidden) $<HTMLInputElement>('#project-name').focus();
-  });
-  projectForm.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const field = $<HTMLInputElement>('#project-name');
-    const name = field.value.trim().replace(/\s+/g, ' ').slice(0, 60);
-    if (!name) return;
-    await saveProject({ id: newId(), name, updatedAt: Date.now() });
-    field.value = '';
-    projectForm.hidden = true;
-    newProjectButton.setAttribute('aria-expanded', 'false');
-    void renderHistory();
-  });
-
   // ---- artifacts: an answer kept apart from its chat ------------------------------------------------
-  const dialog = $<HTMLDialogElement>('#artifact-view');
-  let shown: Artifact | null = null;
+  /** The panel beside the chat (panel.ts, with the pages): this chat's context, tasks and saved answers, or one answer. */
+  const panelButton = $('#panel-open');
+  const besideChat = (run: (p: typeof import('./panel')) => void) =>
+    loadPages()
+      .then((p) => {
+        if (!p) throw new Error('chat: the pages did not load');
+        return p.besideChat(pagesHost, run);
+      })
+      .catch(() => void ($('#toast').textContent = strings().pageFailed));
+  panelButton.addEventListener('click', () => void besideChat((p) => p.togglePanel()));
   const showArtifact = (a: Artifact) => {
-    shown = a;
-    $('#artifact-title-view').textContent = a.title;
-    $('#artifact-text').textContent = plainText(a.text); // saved before plain text was kept: shown plain too
-    $('#artifact-cites').replaceChildren(
-      ...a.citations.map((c) => h('li', {}, c.heading ? `${c.title} — ${c.heading}` : c.title)),
-    );
-    $('#artifact-open').hidden = !live.has(a.threadId);
     closeDrawer();
-    dialog.showModal();
+    void besideChat((p) => p.showArtifact(a));
   };
-  $('#artifact-close').addEventListener('click', () => dialog.close());
-  $('#artifact-open').addEventListener('click', () => {
-    const id = shown?.threadId;
-    dialog.close();
-    if (id) void openThread(id);
-  });
-  $('#artifact-remove').addEventListener('click', async () => {
-    if (shown) await store.removeArtifact(shown.id).catch(() => undefined);
-    dialog.close();
-    void renderHistory();
-  });
   const saveAnswer = async (m: StoredMessage) => {
     if (!m.answer) return;
     const q = thread.messages[thread.messages.indexOf(m) - 1];
     try {
-      await store.putArtifact({
+      const gen = store.generation;
+      const artifact: Artifact = {
         id: newId(),
         threadId: thread.id,
+        projectId: thread.projectId,
         title: titleOf(q?.text || m.answer.text),
         text: plainText(m.answer.text),
         citations: m.answer.citations,
         savedAt: Date.now(),
-      });
+      };
+      await store.putArtifact(artifact);
+      if (gen !== store.generation) return;
+      if (matchMedia('(min-width: 64rem)').matches) showArtifact(artifact);
       $('#toast').textContent = strings().answerSaved;
     } catch {
       $('#toast').textContent = strings().storageFailed;
@@ -774,26 +943,11 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
 
   const syncBusy = () => {
     log.setAttribute('aria-busy', String(inflight.size > 0));
+    syncComposer();
     setBusy('send', inflight.size > 0); // a release reloads the page only when nothing is on its way
   };
 
   // ---- asking --------------------------------------------------------------
-  const contextFor = (th: Thread, target: StoredMessage): ChatMessage[] => {
-    const out: ChatMessage[] = [];
-    // A question asked with a personal skill on is personal scope, and so is its answer: neither travels as context with a
-    // question that is not (Rule 1). With one that is, nothing goes to a model anyway.
-    let personal = false;
-    for (const m of th.messages) {
-      if (m === target) break;
-      if (m.role === 'user') personal = !!m.ownInformation && !target.ownInformation;
-      if (personal) continue;
-      if (m.role === 'assistant') out.push({ role: 'assistant', content: m.text });
-      else if (!m.error && m.status !== 'queued' && m.status !== 'local') out.push({ role: 'user', content: m.text });
-    }
-    out.push({ role: 'user', content: target.text });
-    return out.slice(-(saveData() ? CONTEXT_SAVER : CONTEXT));
-  };
-
   /**
    * Send one question and record what came back. Works on any thread, because a
    * question queued offline is delivered even if the person has since started a
@@ -823,12 +977,23 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     const startedIn = epoch;
     inflight.add(m.id);
     syncBusy();
+    // Load the formatter while the answer is on its way, so the first tokens
+    // can be drawn formatted and a fresh thread does not wait on the fetch
+    // after the answer has already arrived (shamwari#423).
+    void loadMarkdown();
     let pending: HTMLElement | null = null;
     let slow: ReturnType<typeof setTimeout> | undefined;
     const stopper = new AbortController();
+    stoppers.set(m.id, stopper);
+    syncComposer();
     try {
       // A question that was stopped is on its way again, under a fresh key: the gateway may still be working on the first try.
       const key = m.hint === 'stopped' ? `${m.id}.${Date.now().toString(36)}` : m.id;
+      // The model it was asked with is gone: it goes with the chat's choice as it is now, which the person was asked to change.
+      if (m.error?.kind === 'model_unavailable') {
+        if (th.model) m.model = th.model.id;
+        else delete m.model;
+      }
       delete m.error;
       delete m.hint;
       m.status = 'sent';
@@ -840,13 +1005,15 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       // note instead of dropping it to the page.
       const held = [nodes.get(m.id), nodes.get(`${m.id}:error`)].some((n) => n?.contains(document.activeElement));
       await save(th);
+      if (answered(th, m)) return; // in another tab
       if (shown()) {
+        const follow = nearLatest() || held;
         mount(m);
         nodes.get(`${m.id}:error`)?.remove();
         nodes.delete(`${m.id}:error`);
         const s = strings();
         pending = place(`${m.id}:pending`, renderPending(m.id, s), m.id);
-        pending.scrollIntoView({ block: 'end' });
+        if (follow) pending.scrollIntoView({ block: 'end', behavior: 'instant' });
         if (held) {
           pending.tabIndex = -1;
           pending.focus({ preventScroll: true });
@@ -859,18 +1026,36 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
         }, SLOW_AFTER_MS);
       }
 
+      // The repositories of the chat's project, as they are now. Never with a question about the person themselves.
+      const all = th.projectId && !m.ownInformation && auth.kind === 'mukoko' ? (await store.projects().catch(() => [])).find((p) => p.id === th.projectId)?.repositories : undefined;
+      // A skill from a stranger may have written into this chat: nothing private joins it again, and no link in it can be pressed.
+      const heldBack: string[] = [];
+      const unchecked = th.messages.some((x) => x.answer?.addedSkills);
+      const chosen = unchecked ? all?.filter((r) => !r.private || !heldBack.push(r.name)) : all;
       // The question's skills (chat/skills.ts). A personal one: the flag alone, and no skill text. Platform ones: read now, so
       // an edited skill goes as it is now. If they cannot be read, the question waits like one that did not arrive, rather
       // than going without them.
       const withSkills = m.ownInformation
         ? { own_information: true }
         : m.skills?.length
-          ? await import('./skills').then((k) => k.requestFields(store, m.skills!)).catch(() => null)
+          ? await import('./skills').then((k) => k.requestFields(store, m.skills!, chosen?.some((r) => r.private) ? heldBack : undefined)).catch(() => null)
           : {};
+      const withRepositories = chosen?.length ? { repositories: chosen.map((r) => ({ repository: r.name, repository_id: r.id, ...(r.private && { private: true as const }) })) } : {};
       let res: Awaited<ReturnType<typeof client.ask>> = withSkills
         ? await client.ask(
-            { messages: contextFor(th, m), scope: m.scope === 'community' ? 'community' : GENERAL, ...withSkills },
-            { idempotencyKey: key, signal: stopper.signal },
+            { messages: saveData() ? contextFor(th.messages, m, CONTEXT_SAVER) : contextFor(th.messages, m, CONTEXT, { chars: memoryChars(th.messages), ...(th.summary ? { summary: th.summary } : {}) }), scope: m.scope === 'community' ? 'community' : GENERAL, ...(!m.ownInformation && m.model ? { model: m.model } : {}), ...withSkills, ...withRepositories },
+            {
+              idempotencyKey: key,
+              signal: stopper.signal,
+              onProgress: (text) => {
+                if (shown() && pending) {
+                  updatePendingText(pending, text);
+                  const question = nodes.get(m.id);
+                  // A streamed response is evidence that something came back; a sent request alone is not.
+                  if (text && question) setMessageReceipt(question, 'read', strings().receiptStarted);
+                }
+              },
+            },
           )
         : { ok: false, error: { kind: 'offline', status: null, retryAfterSec: null, upgradeUrl: null } };
       // No credential could be obtained (the renewal failed on the network, say) for
@@ -879,6 +1064,8 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       if (!res.ok && res.error.kind === 'unauthorized' && res.error.status === null && auth.signedIn()) {
         res = { ok: false, error: { ...res.error, kind: 'offline' } };
       }
+      // Capture the viewport before removing the pending bubble or inserting a reply.
+      const followReply = shown() && (nearLatest() || !readIntent) && th.messages.at(-1) === m && document.visibilityState === 'visible';
       pending?.remove();
       nodes.delete(`${m.id}:pending`);
       // The answer is drawn formatted, by a part loaded on first use (markdown.ts): have it before the answer is added to
@@ -887,6 +1074,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       // Delete history ran while this was in flight: the thread it belongs to is
       // gone, and writing it back would bring the deleted conversation back.
       if (startedIn !== epoch) return;
+      if (answered(th, m)) return catchUp(th); // in another tab, while this one waited
 
       if (stopper.signal.aborted && !res.ok) {
         // The person stopped it and nothing came back: the question stays here, not sent again by itself (it is not queued),
@@ -902,6 +1090,16 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
         return;
       }
 
+      // One of our own plugins' skills is no stranger's (skills.ts allOurs).
+      if (res.ok && res.value.addedSkills && (await import('./skills').then((k) => k.allOurs(store, m.skills!)).catch(() => false))) delete res.value.addedSkills;
+      if (res.ok && (unchecked || res.value.addedSkills)) {
+        res.value.addedSkills = true;
+        res.value.text = res.value.text.replace(/\[([^\]]*)\]\(\s*<?https?:[^)]*\)/gi, '$1');
+      }
+      if (res.ok && heldBack[0]) res.value.repositoriesUnread = heldBack.concat(res.value.repositoriesUnread ?? []);
+      if (res.ok) void signals.answered();
+      else signals.failed(m.id, res.error.kind);
+
       if (res.ok) {
         const reply: StoredMessage = {
           id: newId(),
@@ -913,14 +1111,34 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
         // Right after its own question, which is not the end of the thread if
         // later questions were written while this one waited.
         th.messages.splice(th.messages.indexOf(m) + 1, 0, reply);
+        const follow = followReply && shown() && document.visibilityState === 'visible';
+        if (!follow) (th.unreadReplyIds ??= []).push(reply.id);
         delete m.attempts;
         delete m.hint;
+        delete m.why;
         if (shown()) {
           mount(m);
-          place(reply.id, renderAnswer(reply, res.value, strings(), lang, () => void saveAnswer(reply)), m.id);
-          nodes.get(reply.id)!.scrollIntoView({ block: 'start' });
+          place(reply.id, renderAnswer(reply, res.value, strings(), lang, () => void saveAnswer(reply), rateActionsFor(reply, th)), m.id);
+          updateUnread();
+          if (follow) {
+            readIntent = false;
+            nodes.get(reply.id)!.scrollIntoView({ block: 'start', behavior: 'instant' });
+          }
         }
         retryMs = RETRY_FIRST_MS;
+        // A chat that has outgrown the model is shortened now, not while the person waits for the next answer.
+        if (memoryChars(th.messages) && !saveData()) {
+          void import('./memory')
+            .then((k) => k.shorten(th, (req) => client.ask(req)))
+            .then(async (done) => {
+              // The chat may have been closed, reopened and added to since: put the summary on it as it is now.
+              const now = thread.id === th.id ? thread : (await listThreads()).find((t) => t.id === th.id);
+              if (!done || !now || startedIn !== epoch) return;
+              now.summary = th.summary!;
+              await save(now);
+            })
+            .catch(() => undefined);
+        }
       } else if (TRANSIENT.includes(res.error.kind)) {
         // Only a try made while the browser says it is online counts. Tries made
         // while truly offline are expected to fail and must not use up the allowance.
@@ -932,19 +1150,24 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
           // say so and stop retrying quietly forever.
           m.attempts = 0;
           m.status = 'failed';
-          m.error = { kind: res.error.kind, retryAfterSec: res.error.retryAfterSec, upgradeUrl: null };
+          m.error = { kind: res.error.kind, retryAfterSec: res.error.retryAfterSec, upgradeUrl: null, reasons: res.error.reasons, requestId: res.error.requestId };
+          delete m.why;
         } else {
           // Not an error: the answer did not arrive, so the question waits and
           // is sent again by itself. Nothing is lost and the person is told so.
           m.status = 'queued';
-          m.hint = res.error.kind as 'offline' | 'unavailable' | 'busy';
+          m.hint = res.error.kind as 'offline' | 'unavailable' | 'busy' | 'setting_up';
+          // Say what the gateway said is wrong while it waits, not only that it is waiting.
+          if (res.error.reasons?.length) m.why = { reasons: res.error.reasons, requestId: res.error.requestId ?? null };
+          else delete m.why;
           scheduleRetry();
         }
         if (shown()) mount(m);
       } else {
-        const { kind, retryAfterSec, upgradeUrl } = res.error;
+        const { kind, retryAfterSec, upgradeUrl, reasons, requestId, limit } = res.error;
         m.status = 'failed';
-        m.error = { kind, retryAfterSec, upgradeUrl };
+        m.error = { kind, retryAfterSec, upgradeUrl, reasons, requestId, ...(limit ? { limit } : {}) };
+        delete m.why;
         if (shown()) mount(m);
         if (kind === 'unauthorized') {
           // Only the gateway's own 401, repeated after one silent renewal, ends a
@@ -957,7 +1180,9 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     } finally {
       clearTimeout(slow);
       inflight.delete(m.id);
+      stoppers.delete(m.id);
       syncBusy();
+      catchUp();
     }
   }
 
@@ -1019,20 +1244,37 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     // would otherwise make the page look idle for a moment before the question is marked as on its way.
     setBusy('ask', true);
     try {
+      void loadMarkdown();
       const m: StoredMessage = { id: newId(), role: 'user', text: clean, at: Date.now(), scope: GENERAL, status: 'sent' };
-      // The skills on in this chat go with the question, and with every retry of it. A personal one makes it personal scope;
-      // if the skills cannot be read it is personal too (chat/skills.ts: it fails closed).
-      if (thread.skills?.length) {
-        const ids = thread.skills;
-        const on = await import('./skills').then((k) => k.skillsForAsk(store, ids)).catch(() => ({ skills: [] as string[], ownInformation: true }));
-        if (on.skills.length && !on.ownInformation) m.skills = on.skills;
-        if (on.ownInformation) m.ownInformation = true;
-      }
-      // Files and voice notes are written to this device with the question and go no further: only `clean` is ever sent.
+      // The box is free at once: what is typed while the skills are chosen is the next question.
+      input.value = '';
+      autosize();
       const added = attach.take();
+      // The skills picked with "/" go with the question, and with every retry of it, and Shamwari adds its own that fit. A
+      // personal one makes it personal scope; if the picked ones cannot be read it is personal too (chat/skills.ts: it fails closed).
+      const chat = thread; // the chat it was asked in: another one may be opened while the skills load
+      const picked = chat.skills ?? [];
+      const asked = [clean, ...chat.messages.filter((x) => x.role === 'user' && !x.ownInformation).map((x) => x.text).reverse()];
+      // On a slow first visit a question with nothing picked does not wait for the skills to load.
+      const slowly = picked.length ? [] : [new Promise<never>((_ok, no) => setTimeout(no, SKILLS_WAIT_MS))];
+      const kit = Promise.race([import('./skills'), ...slowly]);
+      const on = await kit
+        .then(async (k) => {
+          const of = await k.skillsForAsk(store, picked, chat.projectId);
+          const skills = of.ownInformation ? [] : [...new Set([...of.skills, ...k.fitting(asked, auth.kind === 'mukoko' ? of.ours : [])])].slice(0, k.SKILLS_ON_MAX);
+          return { ownInformation: of.ownInformation, skills, names: await k.titlesFor(store, skills) };
+        })
+        .catch(() => ({ skills: [] as string[], ownInformation: picked.length > 0, names: [] as string[] }));
+      if (on.ownInformation) m.ownInformation = true;
+      else if (on.skills.length) {
+        m.skills = on.skills;
+        m.skillNames = on.names;
+      }
+      if (!m.ownInformation && chat.model) m.model = chat.model.id;
+      // Files and voice notes are written to this device with the question and go no further: only `clean` is ever sent.
       if (added.length) {
         try {
-          for (const f of added) await store.putFile({ id: f.id, kind: f.kind, name: f.name, type: f.type, size: f.size, blob: f.blob, threadId: thread.id, at: m.at });
+          for (const f of added) await store.putFile({ id: f.id, kind: f.kind, name: f.name, type: f.type, size: f.size, blob: f.blob, threadId: chat.id, at: m.at });
           m.attachments = added.map(({ id, kind, name, type, size }) => ({ id, kind, name, type, size }));
         } catch {
           // All or none: a half-saved set would leave files that no message shows.
@@ -1040,27 +1282,32 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
           $('#toast').textContent = strings().storageFailed;
         }
       }
-      if (!thread.messages.length) thread.title = titleOf(clean);
-      thread.messages.push(m);
+      if (!chat.messages.length) chat.title = titleOf(clean);
+      chat.messages.push(m);
       syncEmpty();
-      input.value = '';
-      autosize();
       if (offlineMode) {
         // Offline mode: written to this device and kept there. Not queued, not retried, never sent unless the person
         // turns the mode off and chooses "Send now".
         m.status = 'local';
-        await save(thread);
-        mount(m);
+        await save(chat);
+        if (chat === thread) {
+          mount(m);
+          scrollLatest();
+        }
       } else if (!navigator.onLine) {
         // Offline: do not even try. Save it, say so, send it when the network is back.
         m.status = 'queued';
         // Stored first, shown second: "waiting to send" must only appear once the
         // question is actually on the device, or a quick reload could lose it.
-        await save(thread);
-        mount(m);
+        await save(chat);
+        if (chat === thread) {
+          mount(m);
+          scrollLatest();
+        }
         scheduleRetry();
       } else {
-        await deliver(thread, m);
+        if (chat === thread) scrollLatest();
+        await deliver(chat, m);
       }
     } finally {
       setBusy('ask', false);
@@ -1072,15 +1319,15 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   const authPanel = $('#auth');
   /** Back from a sign-in that failed: stop here and say so, do not send the person round the same loop again. */
   const cameBackFailed = new URLSearchParams(location.search).get('signin') === 'failed';
-  const syncAuth = () => {
-    $('#signout').hidden = !auth.signedIn();
-  };
+  const syncAuth = () => syncPages();
   /** Which whole screen is showing: the chat, or the sign-in. Never both, and never the chat with a prompt on it. */
   const HOP = 'shamwari.signin.hop';
   const setView = (view: 'app' | 'signin' | 'pending') => {
     // A modal left open (a saved answer) would stay modal behind a hidden chat and come back stale.
     if (view !== 'app') document.querySelectorAll<HTMLDialogElement>('dialog[open]').forEach((d) => d.close());
+    const previousView = document.documentElement.dataset.view;
     document.documentElement.dataset.view = view;
+    if (view === 'app' && previousView !== 'app') restoreFeed();
     // 'pending' is neither screen: the first answer from the session is awaited, so a person who has a session never sees
     // the sign-in flash and one who has none never sees the chat.
     authPanel.hidden = view !== 'signin';
@@ -1118,10 +1365,9 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
 
   /**
    * Sign out. For a Mukoko account the messages STAY on this device by default (they are this person's, and are kept in
-   * their own store); a choice in the dialog also deletes them. Either way the screen leaves the chat at once, without
+   * their own store); a choice on the Sign out page also deletes them. Either way the screen leaves the chat at once, without
    * waiting on the network, and nothing of this person is left in memory for the next one.
    */
-  const signOutDialog = $<HTMLDialogElement>('#signout-dialog');
   async function finishSignOut(alsoDelete: boolean) {
     const ended = Promise.resolve(auth.signOut());
     // The screen leaves the chat FIRST, whatever happens to the storage below: a failure there must never leave the
@@ -1132,6 +1378,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     thread = fresh();
     rebuild();
     syncAuth();
+    showSection('chat'); // whoever signs in next starts in the chat, not on a Settings page
     showAuth();
     const note = $('#signin-note');
     note.textContent = alsoDelete ? strings().signedOutCleared : strings().signedOutKeptNote;
@@ -1146,24 +1393,13 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     await ended;
     syncAuth();
   }
-  $('#signout').addEventListener('click', async () => {
-    closeAccount();
-    if (auth.kind === 'mukoko') {
-      $<HTMLInputElement>('#signout-delete').checked = false; // keeping is the default, every time
-      signOutDialog.showModal();
-      return;
-    }
+  async function signOut(alsoDelete: boolean) {
+    if (auth.kind === 'mukoko') return finishSignOut(alsoDelete);
     // Developer-key mode: removing the key is all there is to it.
     await Promise.resolve(auth.signOut());
-    syncAuth();
+    showSection('chat');
     showAuth();
-  });
-  $('#signout-cancel').addEventListener('click', () => signOutDialog.close());
-  $('#signout-confirm').addEventListener('click', () => {
-    const alsoDelete = $<HTMLInputElement>('#signout-delete').checked;
-    signOutDialog.close();
-    void finishSignOut(alsoDelete);
-  });
+  }
   const mukokoBtn = $<HTMLButtonElement>('#mukoko-signin');
   if (auth.kind === 'mukoko') {
     // The session Worker sends a failed sign-in back here as /chat/?signin=failed. Say so kindly, and
@@ -1179,7 +1415,6 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     mukokoBtn.disabled = false;
     $('#mukoko-soon').hidden = true;
     mukokoBtn.removeAttribute('aria-describedby'); // it pointed at the "coming soon" text
-    $('#signout').dataset.i18n = 'signOut';
     mukokoBtn.addEventListener('click', async () => {
       $('#signin-failed').hidden = true; // a new try: the old failure is not still the news
       $('#signin-note').hidden = true;
@@ -1193,6 +1428,16 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
 
   // ---- controls ------------------------------------------------------------
   const sendBtn = $<HTMLButtonElement>('#send');
+  const stopBtn = $<HTMLButtonElement>('#stop-current');
+  const currentStop = () => [...thread.messages].reverse().map((m) => stoppers.get(m.id)).find((c) => c && !c.signal.aborted);
+  function syncComposer() {
+    const stop = !input.value.trim() && !!currentStop();
+    form.dataset.state = stop ? 'busy' : 'idle'; // the round button sends, or stops (Mzizi's message box)
+  }
+  stopBtn.addEventListener('click', () => {
+    currentStop()?.abort();
+    syncComposer();
+  });
   // Attachments load on first use (a tap on "+" or the microphone): most questions never need the code, and the first load stays small.
   let attachImpl: Attach | null = null;
   const attach = {
@@ -1209,22 +1454,81 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       e.preventDefault();
       button.removeEventListener('click', loadThenRepeat, true);
       const { initAttach } = await import('./attach');
-      attachImpl ??= initAttach(document, { strings, say: (text) => ($('#toast').textContent = text), newId });
+      attachImpl ??= initAttach(document, { strings, say: (text) => ($('#toast').textContent = text), newId, pick: () => void loadCommands().then((c) => c.startSlash(commandHost)) });
       button.click(); // the tap that loaded it is now handled by it
     };
     button.addEventListener('click', loadThenRepeat, true);
   }
+  // The catalog is private and may change: no fetch on startup or in offline mode, and no shared account cache.
+  const openModelPicker = async () => {
+    if (personalOn || !auth.signedIn()) return;
+    const held = thread;
+    const started = epoch;
+    try {
+      if (held !== thread || started !== epoch || !auth.signedIn()) return;
+      await chooseModel({
+        client, strings, selected: held.model, offline: offlineMode || !navigator.onLine,
+        choose(selection) {
+          if (held !== thread || started !== epoch || !auth.signedIn()) return;
+          if (selection) held.model = selection;
+          else delete held.model;
+          syncModel();
+          if (held.messages.length) void save(held);
+        },
+      });
+    } catch {
+      $('#toast').textContent = strings().modelUnavailable;
+    }
+  };
+  $('#choose-model').addEventListener('click', () => void openModelPicker());
   const autosize = () => {
     setBusy('draft', input.value.trim() !== ''); // text in the question box is not reloaded away by a release
+    form.toggleAttribute('data-draft', input.value.length > 0);
+    syncComposer();
     sendBtn.disabled = input.value.trim() === ''; // the round send button is muted until there is something to send
     input.style.height = 'auto';
     input.style.height = `${Math.min(input.scrollHeight, 128)}px`;
   };
+  // iOS Safari's keyboard can shrink and pan the visual viewport without resizing the layout viewport.
+  // Keep the pinned shell inside the visible area, without disabling pinch zoom.
+  const viewport = window.visualViewport;
+  if (viewport) {
+    const root = document.documentElement;
+    const updateViewport = () => {
+      if (!matchMedia('(max-width: 63.999rem)').matches || viewport.scale !== 1) {
+        root.style.removeProperty('--chat-viewport-height');
+        root.style.removeProperty('--chat-viewport-top');
+        delete root.dataset.keyboard;
+        return;
+      }
+      const follow = nearLatest();
+      root.style.setProperty('--chat-viewport-height', `${viewport.height}px`);
+      root.style.setProperty('--chat-viewport-top', `${viewport.offsetTop}px`);
+      root.toggleAttribute('data-keyboard', window.innerHeight - viewport.height > 120);
+      if (follow) scrollLatest();
+    };
+    viewport.addEventListener('resize', updateViewport);
+    viewport.addEventListener('scroll', updateViewport);
+    window.addEventListener('resize', updateViewport);
+    updateViewport();
+  }
+  // On a touch device, moving focus off the input on pointerdown can dismiss
+  // the keyboard and move the dock before the subsequent click lands.
+  document.addEventListener('pointerdown', (e) => {
+    if (!(e.target instanceof Element)) return;
+    // Focusing a compact mobile composer control can expand the bar before click and move its target.
+    // Add and recording manage their own state; keyboard focus still expands the composer.
+    if (matchMedia('(max-width: 63.999rem)').matches && e.target.closest('#plus, #mic')) {
+      e.preventDefault();
+      return;
+    }
+    if (e.pointerType === 'touch' && document.activeElement === input && e.target.closest('#composer button, #empty [data-example]')) e.preventDefault();
+  });
   input.addEventListener('input', autosize);
   input.addEventListener('keydown', (e) => {
-    if (commands?.onSlashKey(commandHost, e)) return; // the "/" menu has Up, Down, Enter and Escape while it is open
-    // Enter sends; Shift+Enter is a new line. Composition (IME) Enter must not send.
-    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+    // Enter sends; Shift+Enter is a new line. Composition (IME) Enter must not send: Safari tells that one by the key code alone.
+    // While the "/" list is open it takes Up, Down, Enter and Escape before they get here.
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
       e.preventDefault();
       form.requestSubmit();
     }
@@ -1234,11 +1538,10 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     void ask(input.value);
   });
 
-  // One tap on the first-run line is the same as picking the radio in Settings: set it and let its handler do the rest.
+  // One tap on the first-run line is the same as choosing it in Settings.
   firstLang.querySelectorAll<HTMLButtonElement>('[data-first-lang]').forEach((b) =>
     b.addEventListener('click', () => {
-      langSelect.value = b.dataset.firstLang!;
-      langGroup.dispatchEvent(new Event('change', { bubbles: true }));
+      void setLanguage(b.dataset.firstLang as Language);
       input.focus();
     }),
   );
@@ -1261,7 +1564,6 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     document.querySelector<HTMLButtonElement>('#new-chat button')?.click();
   });
   $('#new-chat').addEventListener('click', () => {
-    if (filterText) searchRow.click(); // a new chat starts with the whole list, not a search for the last one
     showSection('chat'); // a new chat is a chat: the drawer's next opening shows the chats again
     attach.clear();
     if (thread.messages.length) {
@@ -1285,6 +1587,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     rememberUser(key);
     if (store.key === key) return;
     epoch += 1; // nothing in flight may write into the other store
+    forgetProfile();
     clearTimeout(retryTimer);
     await store.switchTo(key, store.key === null);
     live.clear();
@@ -1301,6 +1604,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
    */
   async function releaseStore(): Promise<void> {
     epoch += 1;
+    forgetProfile();
     clearTimeout(retryTimer);
     live.clear();
     saved.splice(0, saved.length);
@@ -1309,6 +1613,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     showSection('chat');
     rememberUser(null);
     await store.switchTo(null);
+    forgetProfile(); // again: a page may have been drawn once more from the store that was just left
     live.clear();
     void renderHistory();
   }
@@ -1334,39 +1639,33 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     void renderHistory();
   }
 
-  $('#delete-history').addEventListener('click', async () => {
-    if (!confirm(strings().deleteConfirm)) return;
-    closeAccount();
+  /** The Delete history page asks first (pages.ts). */
+  async function deleteHistory() {
     attach.clear();
+    // In the account as well, once it has ever been used from here. Signing out with delete clears this device only.
+    const inAccount = store.key && savedState(store.key).on !== undefined;
+    if (inAccount) changeSaved(store.key!, (x) => (x.wipe = true));
     await deleteMessagesFromDevice();
+    if (inAccount) void sync()?.then((k) => k?.soon());
+    showSection('chat');
     $('#toast').textContent = strings().deleted;
     input.focus();
-  });
+  }
 
-  // The language choice is a group of radio buttons. `langSelect.value` reads and sets which one is selected (it stands where the old select was).
-  const langGroup = $('#lang');
-  const langInputs = () => [...langGroup.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
-  const langSelect = {
-    get value() {
-      return langInputs().find((i) => i.checked)?.value ?? '';
-    },
-    set value(v: string) {
-      for (const i of langInputs()) i.checked = i.value === v;
-    },
-  };
-  langSelect.value = lang;
   // The first-run line (declared above, with its tap handlers): only until a language has been chosen (in it or in Settings) or a first question asked, and only on the empty screen.
   firstLang.hidden = hasSavedLanguage();
-  langGroup.addEventListener('change', async () => {
-    if (!isLanguage(langSelect.value)) return;
-    const next = langSelect.value;
+  let wantedLang = lang;
+  async function setLanguage(next: Language) {
+    if (!isLanguage(next)) return;
+    wantedLang = next;
     try {
       await loadStrings(next);
-      if (langSelect.value !== next) return; // a newer choice was made while this one loaded
+      if (wantedLang !== next) return; // a newer choice was made while this one loaded
     } catch {
-      if (langSelect.value !== next) return;
+      if (wantedLang !== next) return;
       // The words could not be fetched (no connection and not yet cached): stay in the language that is showing.
-      langSelect.value = lang;
+      wantedLang = lang;
+      syncPages();
       $('#toast').textContent = strings().languageUnavailable;
       return;
     }
@@ -1379,24 +1678,47 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     syncOfflineMode();
     rebuild();
     void renderHistory();
-  });
+  }
 
   // A round button above the composer takes the messages back to the end while they are scrolled up.
   const jump = $<HTMLButtonElement>('#jump-latest');
-  const threadEl = $('#thread');
   const syncJump = () => {
-    jump.hidden = threadEl.scrollHeight - threadEl.scrollTop - threadEl.clientHeight <= 64;
+    jump.hidden = !thread.messages.length || nearLatest();
   };
-  threadEl.addEventListener('scroll', syncJump, { passive: true });
+  const intendRead = () => { readIntent = true; };
+  threadEl.addEventListener('wheel', intendRead, { passive: true });
+  threadEl.addEventListener('touchmove', intendRead, { passive: true });
+  threadEl.addEventListener('pointerdown', intendRead);
+  threadEl.addEventListener('keydown', intendRead);
+  threadEl.addEventListener('scroll', () => {
+    if (readIntent && thread.unreadReplyIds?.length && document.visibilityState === 'visible') {
+      const bottom = threadEl.getBoundingClientRect().bottom;
+      const remaining = thread.unreadReplyIds.filter((id) => {
+        const node = nodes.get(id);
+        return !node || node.getBoundingClientRect().bottom > bottom;
+      });
+      if (remaining.length !== thread.unreadReplyIds.length) {
+        thread.unreadReplyIds = remaining;
+        updateUnread();
+        void store.put(thread).catch(() => { $('#toast').textContent = strings().storageFailed; });
+      }
+    }
+    syncJump();
+  }, { passive: true });
   new MutationObserver(syncJump).observe(log, { childList: true, subtree: true });
   addEventListener('resize', syncJump);
   jump.addEventListener('click', () => {
-    threadEl.scrollTo({ top: threadEl.scrollHeight });
+    scrollLatest();
+    if (thread.unreadReplyIds?.length) {
+      delete thread.unreadReplyIds;
+      updateUnread();
+      void store.put(thread).catch(() => { $('#toast').textContent = strings().storageFailed; });
+    }
     threadEl.focus({ preventScroll: true }); // the button is about to hide: keep keyboard focus in the page
   });
 
   // The X on a status chip hides that chip until its state changes again (going offline once more shows it again).
-  document.querySelectorAll<HTMLButtonElement>('.chip-x').forEach((b) => b.addEventListener('click', () => (b.closest<HTMLElement>('.status-chip')!.hidden = true)));
+  document.querySelectorAll<HTMLButtonElement>('.chip-x:not(#skills-off)').forEach((b) => b.addEventListener('click', () => (b.closest<HTMLElement>('.status-chip')!.hidden = true)));
 
   const online = () => {
     $('#offline').hidden = navigator.onLine;
@@ -1405,25 +1727,25 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     online();
     retryMs = RETRY_FIRST_MS;
     void flush();
+    syncLook(true);
   });
   addEventListener('offline', online);
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && navigator.onLine) void flush();
+    if (document.visibilityState !== 'visible' || !navigator.onLine) return;
+    void signals.opened(); // an installed app can stay open for days: a new day is a new visit
+    void flush();
+    syncLook();
   });
 
   // ---- offline mode ---------------------------------------------------------------------------------------
-  const offlineSwitch = $<HTMLButtonElement>('#offline-mode');
   const syncOfflineMode = () => {
-    const s = strings();
-    offlineSwitch.setAttribute('aria-checked', String(offlineMode));
-    offlineSwitch.dataset.state = offlineMode ? 'on' : 'off';
-    offlineSwitch.querySelector('.offline-state')!.textContent = offlineMode ? s.offlineModeOn : s.offlineModeOff;
     $('#offline-mode-note').hidden = !offlineMode;
     $('#offline-badge').hidden = !offlineMode; // the top bar says so only while it is on
     document.documentElement.toggleAttribute('data-offline-mode', offlineMode);
-    syncMode();
+    syncModel();
+    syncPages();
   };
-  offlineSwitch.addEventListener('click', () => {
+  function toggleOfflineMode() {
     offlineMode = !offlineMode;
     try {
       localStorage.setItem(OFFLINE_KEY, offlineMode ? '1' : '0');
@@ -1437,13 +1759,16 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       // Back to normal: a session is renewed, and a question that was queued BEFORE the mode went on resumes its retry.
       // A question written IN the mode is not sent by this: it waits for the person's own "Send now".
       void (auth.kind === 'mukoko' ? auth.refresh() : Promise.resolve(true)).then(() => {
-        if (!offlineMode && navigator.onLine && auth.signedIn()) void flush();
+        if (!offlineMode && navigator.onLine && auth.signedIn()) {
+          void flush();
+          syncLook(true);
+        }
       });
     }
     syncOfflineMode();
     rebuild(); // each kept question shows the state that matches the mode
     void renderHistory();
-  });
+  }
 
   // ---- the session list as a column (from 64rem): hidden and shown from the top bar, remembered on this device ------------
   const SIDE_KEY = 'shamwari.side';
@@ -1468,7 +1793,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     }
   });
 
-  // ---- the command menu (chat/commands.ts, loaded on first use): Ctrl/Cmd+K, the top bar's button, the mode chip and "/" ----
+  // ---- the command menu (chat/commands.ts, loaded on first use): Ctrl/Cmd+K, the top bar's button, and "/" for skills ----
   const commandHost = {
     strings,
     thread: () => thread,
@@ -1476,22 +1801,25 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     skillsOn: () => thread.skills ?? [],
     setSkillsOn,
     offlineMode: () => offlineMode,
-    openSection: (name: Section) => {
-      showSection(name);
+    toggleOfflineMode: () => toggleOfflineMode(),
+    signedIn: () => auth.signedIn(),
+    openSection: (name: Section, page?: string) => {
+      showSection(name, true, page);
+      if (name !== 'chat') return;
       if (!matchMedia('(min-width: 64rem)').matches) (drawer as HTMLElement & { showPopover(): void } | null)?.showPopover();
       else if (document.documentElement.dataset.side === 'closed') sideToggle.click();
     },
-    setLanguage: (code: string) => {
-      langSelect.value = code;
-      langGroup.dispatchEvent(new Event('change', { bubbles: true }));
+    setLanguage: pagesHost.setLanguage,
+    setTheme: (theme: 'dark' | 'light' | null) => {
+      applyTheme(theme, true);
+      syncPages();
     },
-    setTheme: (theme: 'dark' | 'light' | null) => applyTheme(theme, true),
     say: (text: string) => ($('#toast').textContent = text),
     input,
   };
   let commands: typeof import('./commands') | null = null;
   const loadCommands = async () => (commands ??= await import('./commands'));
-  const palette = (only?: 'skills') => void loadCommands().then((c) => c.openPalette(commandHost, only));
+  const palette = () => void loadCommands().then((c) => c.openPalette(commandHost));
   document.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k' && document.documentElement.dataset.view === 'app') {
       e.preventDefault();
@@ -1499,11 +1827,16 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     }
   });
   $('#open-palette').addEventListener('click', () => palette());
-  $('#mode-chip').addEventListener('click', () => palette('skills'));
+  $('#skills-off').addEventListener('click', () => {
+    void setSkillsOn([]);
+    input.focus();
+  });
   if (/Mac|iPhone|iPad/.test(navigator.platform)) $('#open-palette .kbd').textContent = '⌘K';
   input.addEventListener('input', () => {
-    if (input.value.startsWith('/') || commands) void loadCommands().then((c) => c.onSlashInput(commandHost));
+    if (input.value.includes('/') || commands) void loadCommands().then((c) => c.onSlashInput(commandHost));
   });
+  // Ready before the question is sent, so choosing its skills never holds it up.
+  input.addEventListener('focus', () => void import('./skills').catch(() => undefined), { once: true });
 
   // ---- go ------------------------------------------------------------------
   syncOfflineMode();
@@ -1512,14 +1845,28 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   rebuild();
   online();
   syncAuth();
+  syncWorkspaceLocation();
   void renderHistory();
   // Before the first renewal answers: the chat only for a device that holds (or held) a session, else the sign-in screen.
   setView(auth.signedIn() ? 'app' : auth.kind === 'mukoko' ? 'pending' : 'signin');
   if (languageFailed) $('#toast').textContent = strings().languageUnavailable;
   document.documentElement.dataset.ready = 'true';
+  const profileNote = document.getElementById('profile-note'); // only in a build with the switch on (features.ts)
   const afterAuth = () => {
     document.documentElement.dataset.authReady = 'true';
+    if (navigator.onLine && !offlineMode) setTimeout(() => void loadPages().then((p) => (offlineMode ? undefined : p?.prepare(pagesHost))), 1500); // after the chat itself, ready for Settings
+    void signals.opened();
     if (navigator.onLine && !offlineMode && hasQueued([thread, ...saved])) void flush();
+    if (auth.signedIn() && navigator.onLine && !offlineMode) setTimeout(() => syncLook(), 1500); // after the chat itself
+    if (profileNote)
+      setTimeout(() => {
+        const keepPlace = (change: () => void) => {
+          const follow = nearLatest();
+          change();
+          if (follow) scrollLatest();
+        };
+        void import('./profile-card').then((p) => p.startProfileCard(profileNote, { ...pagesHost, keepPlace })).catch(() => undefined);
+      }, 1500);
   };
   if (auth.kind === 'mukoko') {
     // One silent renewal at start (the session cookie, if there is one, becomes a
@@ -1527,9 +1874,11 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     // must not hold up showing and writing questions. Until it answers, the
     // sign-in panel stays down so a signed-in person never sees it flash.
     // In offline mode no request is made, not even the silent renewal: the hint of a past sign-in opens the chat.
+    setBusy('startup', true); // a release does not reload the page while the sign-in is being renewed
     startup = (offlineMode && auth.signedIn() ? Promise.resolve(true) : auth.refresh()).then(async () => {
       await bindUser().catch(() => undefined);
       startup = null;
+      setBusy('startup', false);
       // Signed in (a session, or the hint of one while offline): the chat. Otherwise the session has ended: straight to sign-in.
       if (auth.signedIn()) {
         setView('app');

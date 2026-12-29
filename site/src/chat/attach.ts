@@ -1,5 +1,7 @@
 import type { Strings } from './strings';
 import { sizeLabel } from './render';
+import { setBusy } from './busy';
+import { showMenuBeside } from './place-menu';
 
 /**
  * Attachments, phase 1: a file or a voice note is kept ON THIS DEVICE and goes nowhere. Nothing here makes a network request:
@@ -27,6 +29,8 @@ interface Options {
   /** A short message for the person (the page's status line). */
   say: (text: string) => void;
   newId: () => string;
+  /** The Plugins row of the sheet: open the "/" list. */
+  pick: () => void;
   /** The pending list changed (the composer may need to resize). */
   changed?: () => void;
 }
@@ -59,6 +63,7 @@ export function initAttach(root: Document, o: Options): Attach {
   const draw = () => {
     const s = o.strings();
     list.hidden = pending.length === 0 && !recorder;
+    setBusy('attachments', !list.hidden || starting);
     list.replaceChildren(
       ...pending.map((p) => {
         const li = root.createElement('li');
@@ -68,7 +73,7 @@ export function initAttach(root: Document, o: Options): Attach {
         name.textContent = p.name;
         const meta = root.createElement('span');
         meta.className = 'attach-meta';
-        meta.textContent = `${sizeLabel(p.size)} · ${s.attachKept}`;
+        meta.textContent = `${sizeLabel(p.size)} · ${s.attachKept} ${s.attachLocalOnly}`;
         const rm = root.createElement('button');
         rm.type = 'button';
         rm.className = 'attach-remove';
@@ -109,26 +114,35 @@ export function initAttach(root: Document, o: Options): Attach {
     return true;
   };
 
-  // ---- the "+" menu: Upload a file. (Skills are turned on in the Skills tab; a shortcut here is a follow-up.)
+  // ---- "Add context": a sheet from the bottom of a phone, a menu over the box anywhere wider.
+  const phone = matchMedia('(max-width: 39.999rem)');
   plus.addEventListener('click', () => {
     if (menu.matches(':popover-open')) return;
-    const r = plus.getBoundingClientRect();
-    menu.style.left = `${Math.max(8, Math.round(r.left))}px`;
-    menu.style.top = `${Math.round(r.top - 4)}px`;
-    menu.showPopover();
-    // Opens upward: the composer is at the bottom of the screen.
-    const box = menu.getBoundingClientRect();
-    menu.style.top = `${Math.max(8, Math.round(r.top - box.height - 4))}px`;
-    menu.style.left = `${Math.max(8, Math.min(Math.round(r.left), Math.round(innerWidth - box.width - 8)))}px`;
+    if (phone.matches) {
+      menu.style.left = menu.style.top = ''; // the stylesheet places it
+      menu.showPopover();
+      menu.focus(); // the sheet itself, so no row looks chosen already
+    } else {
+      showMenuBeside(menu, $('#composer'), 'above');
+      $('#plus-upload').focus();
+    }
     plus.setAttribute('aria-expanded', 'true');
-    $('#plus-upload').focus();
   });
+  window.visualViewport?.addEventListener('resize', () => { if (menu.matches(':popover-open')) menu.hidePopover(); });
   menu.addEventListener('toggle', (e) => {
     if ((e as Event & { newState?: string }).newState === 'closed') plus.setAttribute('aria-expanded', 'false');
+  });
+  $('#plus-close').addEventListener('click', () => {
+    menu.hidePopover();
+    plus.focus();
   });
   $('#plus-upload').addEventListener('click', () => {
     menu.hidePopover();
     fileInput.click();
+  });
+  $('#plus-pick').addEventListener('click', () => {
+    menu.hidePopover();
+    o.pick();
   });
   fileInput.addEventListener('change', () => {
     for (const f of [...(fileInput.files ?? [])]) {
@@ -168,6 +182,7 @@ export function initAttach(root: Document, o: Options): Attach {
       return;
     }
     starting = true;
+    setBusy('attachments', true);
     let stream: MediaStream | null = null;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -188,6 +203,7 @@ export function initAttach(root: Document, o: Options): Attach {
       o.say(o.strings().micDenied);
     } finally {
       starting = false;
+      draw();
     }
   });
 

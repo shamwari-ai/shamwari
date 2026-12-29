@@ -1,0 +1,26 @@
+{
+  "name": "shamwari-factory",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Shamwari Factory: OpenCode in a per-person Cloudflare Container behind Shamwari sign-in",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@cloudflare/sandbox": "1.0.3",
+    "@workos-inc/node": "12.6.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261217.1",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2",
+    "wrangler": "4.176.2"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

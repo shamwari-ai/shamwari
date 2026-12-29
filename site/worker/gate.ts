@@ -10,7 +10,7 @@ import { AUTH_LOGIN, clearSessionCookies, readCookies, SESSION_COOKIE, type Chec
  * PUBLIC is the whole list of what is served without a session, and nothing else is. Each entry
  * holds no app content and no messages:
  *  - the privacy statement (it has to be readable before someone agrees to sign in),
- *  - the web app manifest, the three install icons and the service worker (installability),
+ *  - the web app manifest, the four install icons and the service worker (installability),
  *  - the two icons the pages link to, and the stylesheets the privacy page is drawn with.
  * The app's HTML shell and its scripts are NOT here. test/worker/gate.test.ts fails if this list
  * changes without that test changing with it.
@@ -30,6 +30,7 @@ export const PUBLIC_EXACT: readonly string[] = [
   '/chat/icons/icon-192.png',
   '/chat/icons/icon-512.png',
   '/chat/icons/maskable-512.png',
+  '/chat/icons/apple-touch-icon.png',
 ];
 /** Build output stylesheets: /chat/_astro/<name>.<hash>.css and nothing else under /chat/_astro/ (scripts there are gated). */
 const PUBLIC_STYLESHEET = /^\/chat\/_astro\/[A-Za-z0-9._-]+\.css$/;
@@ -45,9 +46,11 @@ export const GATED_PREFIXES: readonly string[] = ['/chat/'];
 export const isGated = (pathname: string): boolean => GATED_PREFIXES.some((p) => pathname.startsWith(p));
 
 /** Build output, named by content hash: /chat/_astro/<name>.<hash>.<ext>. */
-const HASHED = /^\/chat\/_astro\/[A-Za-z0-9._-]+\.[A-Za-z0-9_-]{6,}\.(js|css)$/;
+const HASHED = /^\/chat\/_astro\/[A-Za-z0-9._-]+\.[A-Za-z0-9_-]{6,}\.(js|css|woff2)$/;
 
-const SHELL = new Set(['/chat/', '/chat/index.html']);
+/** Where GitHub sends a person back to (src/chat/github-return.ts). It is the app itself, which takes the code out of the address. */
+export const GITHUB_RETURN = '/chat/github/';
+const SHELL = new Set(['/chat/', '/chat/index.html', GITHUB_RETURN]);
 
 export interface GateDeps {
   /** Unseal the session cookie and say whether it is a session. */
@@ -123,13 +126,15 @@ export async function gate(req: Request, deps: GateDeps): Promise<Response> {
 
   // 'valid' or 'expired': there is a session. An expired access token is renewed by /auth/token
   // when the page asks for it, so it is not a reason to turn the page away.
-  const res = await deps.asset(req);
+  // The shell under another name, asked for without the query, which is GitHub's code.
+  const res = await deps.asset(url.pathname === GITHUB_RETURN ? new Request(new URL('/chat/', url), { method: req.method, headers: req.headers }) : req);
   const out = new Response(res.body, res);
   // Never kept by a shared cache. The page is revalidated every time; a build-output file has a content hash in
   // its name, so the browser may keep it for good (the policy _headers sets for /chat/_astro/, minus `public`).
+  // The address GitHub sends people back to holds a one-time code, so nothing keeps that page at all.
   out.headers.set(
     'Cache-Control',
-    HASHED.test(url.pathname) ? 'private, max-age=31536000, immutable' : 'private, no-cache',
+    url.pathname === GITHUB_RETURN ? 'no-store' : HASHED.test(url.pathname) ? 'private, max-age=31536000, immutable' : 'private, no-cache',
   );
   out.headers.append('Vary', 'Cookie');
   return out;

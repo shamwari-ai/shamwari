@@ -61,9 +61,9 @@ describe('a batch with one poison document', () => {
       const b = batch(['r1', 'r2', 'r3', 'r4', 'r5'].map((r) => doc(r)));
       await drain(b.batch, env);
       expect(c.stored.sort()).toEqual(['r1', 'r2', 'r4', 'r5']);
-      // Every message is settled once and none is left to retry or to reach the DLQ.
-      expect(b.acked.map((m) => (m.doc as Doc).requestId).sort()).toEqual(['r1', 'r2', 'r3', 'r4', 'r5']);
-      expect(b.retried).toEqual([]);
+      // Only the refused one goes back, on its way to the DLQ. It is never acknowledged unsaved.
+      expect(b.acked.map((m) => (m.doc as Doc).requestId).sort()).toEqual(['r1', 'r2', 'r4', 'r5']);
+      expect(b.retried.map((m) => (m.doc as Doc).requestId)).toEqual(['r3']);
     });
   }
 
@@ -75,24 +75,18 @@ describe('a batch with one poison document', () => {
     expect(c.fn.mock.calls.length).toBeLessThan(25); // ~2 log2(100) + a few, never 100
   });
 
-  it('treats a batch where EVERY document is refused as a fault, not as poison: nothing is dropped', async () => {
-    // A Core/API mismatch refuses everything; dropping 100 documents would be data loss.
-    const c = core({ bad: ['r1', 'r2', 'r3', 'r4'], badStatus: 422 });
-    const b = batch(['r1', 'r2', 'r3', 'r4'].map((r) => doc(r)));
-    await expect(drain(b.batch, env)).rejects.toThrow('sink 422');
-    expect(b.acked).toEqual([]);
-    expect(c.stored).toEqual([]);
-    expect(log.mock.calls.filter((call: unknown[]) => String(call[0]).includes('parked'))).toEqual([]);
-  });
+  for (const ids of [['r1'], ['r1', 'r2', 'r3', 'r4']]) {
+    it(`drops nothing when all ${ids.length} of a batch are refused: the refusal may be our fault`, async () => {
+      const c = core({ bad: ids, badStatus: 422 });
+      const b = batch(ids.map((r) => doc(r)));
+      await drain(b.batch, env);
+      expect(c.stored).toEqual([]);
+      expect(b.acked).toEqual([]);
+      expect(b.retried).toHaveLength(ids.length);
+    });
+  }
 
-  it('still drops a lone refused document (a batch of one is the poison document itself)', async () => {
-    core({ bad: ['r1'] });
-    const b = batch([doc('r1')]);
-    await drain(b.batch, env);
-    expect(b.acked).toHaveLength(1);
-  });
-
-  it('does not retry the permanent failure', async () => {
+  it('does not send a refused document again within the same delivery', async () => {
     const c = core({ bad: ['r1'] });
     await drain(batch([doc('r1')]).batch, env);
     expect(c.fn).toHaveBeenCalledTimes(1);
@@ -178,5 +172,75 @@ describe('a good batch', () => {
     const headers = init.headers as Record<string, string>;
     expect(Object.keys(headers).sort()).toEqual(['Authorization', 'Content-Type']);
     expect(headers.Authorization).toBe('Bearer tok');
+  });
+});
+
+describe('over the Servers API binding', () => {
+  function servers(...statuses: number[]) {
+    const sink = vi.fn(async (_url: string, _init: RequestInit) =>
+      Response.json({ written: {} }, { status: statuses.shift() ?? 200 }),
+    );
+    const outside = vi.fn();
+    vi.stubGlobal('fetch', outside);
+    return { sink, outside, live: { ...env, SERVERS_API: { fetch: sink } } as unknown as Env };
+  }
+
+  it('sends the batch with no key and no token, and calls nothing else', async () => {
+    const s = servers();
+    const b = batch([doc('r1'), doc('r2')]);
+    await drain(b.batch, s.live);
+    expect(b.acked).toHaveLength(2);
+    expect(s.outside).not.toHaveBeenCalled();
+
+    const [url, init] = s.sink.mock.calls[0]!;
+    expect(new URL(url).pathname).toBe('/v1/shamwari/sink');
+    expect(init.headers).toEqual({ 'Content-Type': 'application/json' });
+    const sent = JSON.parse(String(init.body)) as { database: string; collections: Doc };
+    expect(sent.database).toBe('shamwari');
+    expect(sent.collections.conversations).toHaveLength(2);
+  });
+
+  it('still saves one database when the other refuses its records, and retries only the refused', async () => {
+    const s = servers(503, 200);
+    const usage: SinkMessage = { database: 'platform', collection: 'usageEvents', doc: { requestId: 'p1' } };
+    const b = batch([doc('r1'), usage]);
+    await expect(drain(b.batch, s.live)).rejects.toThrow('sink 503');
+    expect(b.acked).toEqual([usage]);
+  });
+
+  it('keeps the batch for a retry when the Servers API does not know the gateway', async () => {
+    const s = servers(401);
+    const b = batch([doc('r1')]);
+    await expect(drain(b.batch, s.live)).rejects.toThrow('sink 401');
+    expect(b.acked).toEqual([]);
+  });
+
+  it('never sends a trainable record that does not carry consent, and stores the rest', async () => {
+    const s = servers();
+    const b = batch([
+      doc('plain'),
+      doc('agreed', { trainingEligible: true, trainingConsent: true }),
+      doc('absent', { trainingEligible: true }),
+      doc('refused', { trainingEligible: true, trainingConsent: false }),
+      doc('mangled', { trainingEligible: true, trainingConsent: 'yes' }),
+    ]);
+    await drain(b.batch, s.live);
+
+    const sent = JSON.parse(String(s.sink.mock.calls[0]![1].body)) as { collections: { conversations: Doc[] } };
+    expect(sent.collections.conversations.map((d) => d.requestId)).toEqual(['plain', 'agreed']);
+    expect(b.acked).toHaveLength(2);
+    expect(b.retried.map((m) => m.doc.requestId)).toEqual(['absent', 'refused', 'mangled']);
+    const lines = log.mock.calls.flat().join('\n');
+    expect(lines).toContain('error=missing_training_consent');
+    expect(lines).not.toContain('PRIVATE TEXT');
+  });
+
+  it('sends nothing and drops nothing when every record lacks consent', async () => {
+    const s = servers();
+    const b = batch([doc('r1', { trainingEligible: true }), doc('r2', { trainingEligible: true })]);
+    await drain(b.batch, s.live);
+    expect(b.acked).toEqual([]);
+    expect(b.retried).toHaveLength(2);
+    expect(s.sink).not.toHaveBeenCalled();
   });
 });

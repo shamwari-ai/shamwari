@@ -1,6 +1,9 @@
 # Launch plan: public Shamwari Chat, the tooling behind it, the first ten customers
 
 Tracking issue: #103. Children: #104 to #114 (sprint 1). Written 2026-10-31.
+Current org map and gateway action plan: [`docs/roadmap.md`](./roadmap.md)
+(2026-12-26). This page stays the launch record; its status tables are dated
+2026-10-31 unless a later note says otherwise.
 Owner's words (2026-10-31): "We need to get back to Shamwari now that we know the
 console is working and the data is working and the API is updated. We need to go in
 and start building all of our tooling, because this is holding us back from release

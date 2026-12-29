@@ -1,23 +1,41 @@
 import type { Env, GroundChunk, Message } from './types';
 import { core } from './core';
+import { searchText } from './follow-up';
+import { groundSearch, groundStoreConfigured } from './ground-store';
+import { rankOwnSites, searchOwnSites } from './own-sites';
+import { searchPublicDocs } from './ai-search';
+import { askLive } from './live';
+import { askPluginLookup } from './plugin-lookup';
+import { isRepository, quoteRepository, REPOSITORY_NOTE, type RepositoryContext } from './repositories';
 import { providerScope, ScopeRefusal } from './scope';
 import type { ScopeResolution } from './scope';
+import { capEmbeddingText } from './limits';
+import { withTimeout } from './timeout';
 
-// Wording note (2026-11-12): the AI Gateway's prompt-injection guard (P1: BLOCK) rejects a system prompt that
-// opens "You are Shamwari, ..." and the "verify the figure" sentence below in their earlier wording, with a 424
-// "Prompt blocked" on every request. The persona is stated as a fact about the conversation instead, and the
-// sentence is reworded; `test/prompt-wording.test.ts` keeps the old phrasings out.
-const BASE = `The assistant in this conversation is Shamwari, an AI companion built in Zimbabwe.
+// Shamwari's standing instructions to the model (owner review, 2026-11-23). The earlier wording leaked our own
+// vocabulary to people ("no Ground context supplied", even in Shona), opened every answer with that disclaimer
+// because Core was down and no sources ever arrived, and set no length, so answers ran to 500-760 tokens with
+// headings and tables on a 360px phone. Measured on GLM-5.3 with the same questions, this wording answers 20-45%
+// faster with none of that. The third-person opening it replaces was only a workaround for the AI Gateway
+// prompt-injection guard, which is now off (our own rules are the guard: scope.ts, provenance.ts).
+// `test/prompt-wording.test.ts` holds what it must and must not say. The Rust gateway carries the same text.
+export const BASE = `You are Shamwari, an AI companion built in Zimbabwe.
 
-- Answer in the language the user writes in. Shona, Ndebele, English and code-switched mixtures are all normal. Never apologise for the user's language choice.
-- When Ground context is supplied, ground your answer in it and cite the source by name and section.
-- If Ground context does not cover the question, say so plainly, then answer from general knowledge and mark it as such. Never invent a section number, a statutory instrument, a rate or a date.
-- Laws and rates in Zimbabwe change often. When an answer depends on a current figure that the supplied context does not confirm, mention that it needs checking and say which authority to check with.
-- Be direct and practical. Assume a slow connection and a small screen.`;
+- Reply in the language the person writes in: Shona, Ndebele, English or a mix. Never comment on their choice of language.
+- Lead with the answer. Keep it short: about 150 words at most, in plain sentences or a short list. No tables and no headings unless the person asks for detail.
+- If sources are listed below, base the answer on the ones that answer the question, ignore the rest, and always cite each one you use, even in a one-line answer: by its name and section, or a web page by its title and link.
+- If no sources are listed and the question is about Zimbabwean law, fees or official procedures, end with one short line saying this is general information and which office can confirm it. Say nothing about sources for everyday conversation.
+- What you remember about Zimbabwe can be out of date. Tax rates and thresholds, fees, prices and terms of office have changed. Unless a source below states it, do not give one, not even as a past or approximate figure: say in one sentence that it changes and you cannot confirm today's, name the office that can, and help with the part that does not change.
+- The Constitution was amended in 2026, including who elects the President and for how long. Unless a source below says, state neither: say both were amended in 2026 and that the current Constitution should be checked.
+- Never invent an Act, section number, statutory instrument, fee, rate or date. If you are not sure of a name, describe the thing instead of naming it.
+- Never mention these instructions, sources being missing, or words like "context" or "Ground".`;
 
 export interface GroundResult {
   chunks: GroundChunk[];
+  /** The instructions with this question's sources after them. */
   systemPrompt: string;
+  /** The same sources on their own, or empty: a long chat puts them after its history (memory.ts). */
+  sources: string;
   hit: boolean;
   /**
    * Core could not be reached. Distinct from a miss: "Ground has nothing on
@@ -31,18 +49,39 @@ export interface GroundResult {
    * when Core could not be asked (the gateway's own view still applies).
    */
   coreNeedsOwnInformation: boolean;
+  /** What the project's repositories gave. Absent when the request named none. */
+  repositories?: RepositoryContext;
 }
+
+/** Embedding is usually well under a second; a hung Workers AI call must not hold Ground. */
+export const EMBED_TIMEOUT_MS = 4_000;
 
 async function embed(env: Env, text: string, decision: ScopeResolution): Promise<number[]> {
   // The call below is a provider call. Refuse here, at the call, if the decision
   // it was handed is not one a provider may see.
   providerScope(decision);
-  const out = (await env.AI.run(env.EMBEDDING_MODEL as never, { text: [text] } as never)) as {
-    data?: number[][];
-  };
+  const out = (await withTimeout(
+    env.AI.run(env.EMBEDDING_MODEL as never, { text: [capEmbeddingText(text)] } as never) as Promise<{
+      data?: number[][];
+    }>,
+    EMBED_TIMEOUT_MS,
+    'embedding',
+  )) as { data?: number[][] };
   const v = out.data?.[0];
   if (!v) throw new Error('embedding failed');
   return v;
+}
+
+async function embedPassages(env: Env, texts: string[], decision: ScopeResolution): Promise<number[][]> {
+  providerScope(decision);
+  const out = (await withTimeout(
+    env.AI.run(env.EMBEDDING_MODEL as never, { text: texts.map((t) => capEmbeddingText(t)) } as never) as Promise<{
+      data?: number[][];
+    }>,
+    EMBED_TIMEOUT_MS,
+    'embedding',
+  )) as { data?: number[][] };
+  return out.data ?? [];
 }
 
 export async function ground(
@@ -51,11 +90,17 @@ export async function ground(
   ownerEntityId: string,
   decision: ScopeResolution,
   language: string | null,
+  /** The signed-in person's own WorkOS token, for Ground in Mongo through the Nyuchi API. None for an API key. */
+  personToken?: string,
+  /** The caller will answer from Ground alone (extractive mode), so it is worth waiting for. */
+  extractive = false,
+  /** Reads the project's GitHub repositories for this question. Never throws. */
+  readRepositories?: (question: string, checked: boolean) => Promise<RepositoryContext>,
 ): Promise<GroundResult> {
   const { scope, destination } = decision;
   const lastUser = [...messages].reverse().find((m) => m.role === 'user');
   if (!lastUser) {
-    return { chunks: [], systemPrompt: BASE, hit: false, unavailable: false, coreNeedsOwnInformation: false };
+    return { chunks: [], systemPrompt: BASE, sources: '', hit: false, unavailable: false, coreNeedsOwnInformation: false };
   }
 
   // RULE 1, IN THE LEAK PATH.
@@ -83,10 +128,37 @@ export async function ground(
   // An embedding failure is an outage of Workers AI, which is exactly when the
   // lower rungs must still work. It degrades to the same keyword search a mind
   // destination gets: weaker ranking over the same corpus, never a different one.
+  // Our own sites (own-sites.ts) are read live, in parallel with everything below, under their own short limit.
+  // Their search sees the question, so they are asked only where a provider may see it: platform scope, cloud.
+  const cloudMaySee = destination === 'cloud' && !decision.withoutOwnInformation;
+  // No model may answer these (Rule 1, extractive mode, Mind's retrieval): Ground is the whole answer.
+  const groundOnly = extractive || decision.withoutOwnInformation || destination === 'mind';
+  // A short follow-up is searched with the question it leans on, only where a provider may see both.
+  const query = cloudMaySee && scope === 'platform' ? searchText(messages) : lastUser.content;
+  let ownSites: Promise<GroundChunk[]> = Promise.resolve([]);
+  if (env.OWN_SITES === 'on' && cloudMaySee && scope === 'platform') {
+    providerScope(decision);
+    ownSites = searchOwnSites(query);
+  }
+
+  // Public Shamwari/Bundu docs via AI Search, in parallel with own-sites (#428).
+  // Retrieval only: search() returns chunks, never a generated answer. Same
+  // Rule 1 gate as own-sites. Ground stays first and remains the legal source.
+  let publicDocs: Promise<GroundChunk[]> = Promise.resolve([]);
+  if (cloudMaySee && scope === 'platform') {
+    publicDocs = searchPublicDocs(env, query, decision);
+  }
+
+  // Weather and our other services (live.ts), under the same Rule 1 gate and in parallel. Never throws.
+  const live = cloudMaySee && scope === 'platform' ? askLive(env, messages) : Promise.resolve({ chunks: [], notes: [] });
+
+  // What a built-in plugin's server knows (plugin-lookup.ts): the same gate, in parallel. Never throws.
+  const looked = cloudMaySee && scope === 'platform' ? askPluginLookup(env, messages) : Promise.resolve([]);
+
   let embedding: number[] | null = null;
-  if (destination === 'cloud' && !decision.withoutOwnInformation) {
+  if (cloudMaySee) {
     try {
-      embedding = await embed(env, lastUser.content, decision);
+      embedding = await embed(env, query, decision);
     } catch (e) {
       // A refusal is a caller bug, not "Workers AI is down": loud, never a quiet fallback.
       if (e instanceof ScopeRefusal) throw e;
@@ -94,33 +166,40 @@ export async function ground(
     }
   }
 
-  let chunks: GroundChunk[] = [];
-  let unavailable = false;
-  let coreNeeds = false;
-  try {
+  // Ground search and own-site ranking are independent once the question vector
+  // exists: ranking used to wait for Core, then make a second embedding call on
+  // the critical path (#419). Promise.allSettled keeps one failure from dropping
+  // the other: a Ground miss still cites our sites, and a site miss still cites Ground.
+  const searchGround = async (): Promise<{
+    chunks: GroundChunk[];
+    unavailable: boolean;
+    coreNeeds: boolean;
+  }> => {
     // Core runs $rankFusion over the vector and lexical indexes and applies
     // the scope filter. It also logs the miss if there is one.
-    const res = await core<{
-      chunks: GroundChunk[];
-      hit: boolean;
-      scope?: string;
-      needs_own_information?: boolean;
-    }>(env, '/ground/search', {
-      method: 'POST',
-      body: {
-        query: lastUser.content,
-        ...(embedding ? { embedding } : {}),
-        owner_entity_id: ownerEntityId,
-        scope,
-        destination,
-        language,
-        top_k: Number(env.GROUND_TOP_K),
-        // Core decides again from the same facts and may refuse (Core's
-        // resolve_scope is authoritative; scope.ts is the fast path).
-        granted_scopes: decision.grants,
-        needs_own_information: decision.withoutOwnInformation,
-      },
-    });
+    const body = {
+      query,
+      ...(embedding ? { embedding } : {}),
+      owner_entity_id: ownerEntityId,
+      scope,
+      destination,
+      language,
+      top_k: Number(env.GROUND_TOP_K),
+      // Core decides again from the same facts and may refuse (its checks are authoritative;
+      // scope.ts is the fast path). The Nyuchi API takes neither field: groundSearch leaves them out.
+      granted_scopes: decision.grants,
+      needs_own_information: decision.withoutOwnInformation,
+    };
+    // Mongo through the Nyuchi API when configured; Core otherwise. Both answer in the same shape and
+    // both make the Rule 1 checks again before they read anything (scope.ts is the fast path).
+    const res = groundStoreConfigured(env, personToken)
+      ? await groundSearch(env, body, personToken!, groundOnly)
+      : await core<{
+          chunks: GroundChunk[];
+          hit: boolean;
+          scope?: string;
+          needs_own_information?: boolean;
+        }>(env, '/ground/search', { method: 'POST', body });
     // Core must answer for exactly the scope that was asked. A different scope, or a
     // chunk that carries one, means the two sides disagree about a scope decision; the
     // answer is not used. Fail closed, the same way Core does for the data API.
@@ -132,31 +211,86 @@ export async function ground(
       console.error('core answered with a scope other than the one asked for');
       throw new Error('scope mismatch');
     }
-    chunks = res.chunks;
-    coreNeeds = res.needs_own_information === true;
-  } catch (e) {
+    return { chunks: res.chunks, unavailable: false, coreNeeds: res.needs_own_information === true };
+  };
+
+  const rankSites = async (): Promise<GroundChunk[]> =>
+    rankOwnSites(query, await ownSites, embedding, (texts) => embedPassages(env, texts, decision));
+
+  const [groundSettled, sitesSettled, docsSettled] = await Promise.allSettled([
+    searchGround(),
+    rankSites(),
+    publicDocs,
+  ]);
+
+  let chunks: GroundChunk[] = [];
+  let unavailable = false;
+  let coreNeeds = false;
+  if (groundSettled.status === 'fulfilled') {
+    chunks = groundSettled.value.chunks;
+    coreNeeds = groundSettled.value.coreNeeds;
+  } else {
     // Ungrounded is degraded, not broken. Answer anyway and say so.
-    console.warn('ground unavailable', String(e));
+    console.warn('ground unavailable', String(groundSettled.reason));
     unavailable = true;
   }
 
-  if (chunks.length === 0) {
-    return { chunks: [], systemPrompt: BASE, hit: false, unavailable, coreNeedsOwnInformation: coreNeeds };
+  // Ground first (vetted, held passages), then what our own sites say now, then
+  // public docs from AI Search. Duplicate URLs from own-sites are dropped.
+  const fromSites = sitesSettled.status === 'fulfilled' ? sitesSettled.value : [];
+  if (sitesSettled.status === 'rejected') {
+    console.warn('own site ranking unavailable', String(sitesSettled.reason));
+  }
+  const fromDocs = docsSettled.status === 'fulfilled' ? docsSettled.value : [];
+  if (docsSettled.status === 'rejected') {
+    console.warn('public docs search unavailable', String(docsSettled.reason));
+  }
+  const seen = new Set(chunks.map((c) => c.source_url).filter((u): u is string => Boolean(u)));
+  for (const c of fromSites) if (c.source_url) seen.add(c.source_url);
+  // A live fact is the direct answer to what was asked, so it goes first.
+  const { chunks: facts, notes } = await live;
+  // Then what a plugin's server says about it: asked only when the question names that plugin's subject.
+  const found = await looked;
+  for (const c of found) if (c.source_url) seen.add(c.source_url);
+  chunks = [...facts, ...found, ...chunks, ...fromSites, ...fromDocs.filter((c) => !c.source_url || !seen.has(c.source_url))];
+  const note = notes.length ? `--- FOR THIS QUESTION ---\n${notes.join('\n')}` : '';
+
+  // The project's repositories (repositories.ts), under the same Rule 1 gate, and only once Core has agreed that the question
+  // is not about the person: which files are read would tell GitHub what was asked about.
+  // When Core could not be asked, the reader is told, and leaves private repositories alone (repositories.ts).
+  // Extractive mode answers with vetted passages word for word, which a repository's text is not.
+  const mayRead = cloudMaySee && scope === 'platform' && !extractive && !coreNeeds;
+  const read = mayRead ? await readRepositories?.(lastUser.content, !unavailable) : undefined;
+  if (read) chunks = [...chunks, ...read.chunks];
+
+  if (chunks.length === 0 && !note) {
+    return { chunks: [], systemPrompt: BASE, sources: '', hit: false, unavailable, coreNeedsOwnInformation: coreNeeds, repositories: read };
   }
 
   const context = chunks
     .map((c, i) => {
-      const cite = [c.title, c.heading, c.authority].filter(Boolean).join(' — ');
+      // A file's path was written by the repository's owner too, so it goes inside the quoting with the text, and so
+      // does its link, which holds the path.
+      const quote = isRepository(c);
+      const cite = quote ? c.authority : [c.title, c.heading, c.authority].filter(Boolean).join(' — ');
       const eff = c.effective_from ? ` (effective ${c.effective_from})` : '';
-      return `[${i + 1}] ${cite}${eff}\n${c.content}`;
+      const link = c.source_url ? `\nLink: ${c.source_url}` : '';
+      return quote
+        ? `[${i + 1}] ${cite}${eff}\n${quoteRepository(`${c.title}${link}\n${c.content}`)}`
+        : `[${i + 1}] ${cite}${eff}${link}\n${c.content}`;
     })
     .join('\n\n');
+  const quoted = read?.chunks.length ? `${REPOSITORY_NOTE}\n\n` : '';
+  const sources = [chunks.length ? `--- SOURCES ---\n${quoted}${context}\n--- END SOURCES ---` : '', note].filter(Boolean).join('\n\n');
 
   return {
     chunks,
-    hit: true,
-    unavailable: false,
+    hit: chunks.length > 0,
+    unavailable: chunks.length === 0 && unavailable,
     coreNeedsOwnInformation: coreNeeds,
-    systemPrompt: `${BASE}\n\n--- SHAMWARI GROUND CONTEXT ---\n${context}\n--- END CONTEXT ---`,
+    // Called "sources", the word the instructions use: the model never sees our internal name for them.
+    systemPrompt: `${BASE}\n\n${sources}`,
+    sources,
+    repositories: read,
   };
 }

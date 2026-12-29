@@ -16,9 +16,10 @@ export async function openChat(page: Page, key: string | null = OK_KEY, opts: { 
   if (key) await page.addInitScript((k) => localStorage.setItem('shamwari.devkey', k), key);
   await page.goto('/chat/');
   await page.waitForSelector('html[data-ready="true"]');
-  if (opts.settle === false) return;
+  // The typefaces change over once, just after load (src/chat/fonts.ts): measure the page after that, not during it.
+  if (opts.settle === false) return void (await page.waitForSelector('html[data-fonts]'));
   await page.waitForFunction(() => !!navigator.serviceWorker?.controller);
-  await page.waitForSelector('html[data-ready="true"]');
+  await page.waitForSelector('html[data-ready="true"][data-fonts]');
 }
 
 export async function ask(page: Page, text: string) {
@@ -26,28 +27,69 @@ export async function ask(page: Page, text: string) {
   await page.locator('#send').click();
 }
 
-/** Open Settings (language, delete history, sign out): in the drawer's foot, so the drawer opens first. */
-export async function openAccount(page: Page) {
-  if (await page.locator('#settings-dialog[open]').count()) return;
-  const open = await page.locator('#chat-sidebar').evaluate((el) => el.matches(':popover-open'));
-  if (!open) await openChats(page);
-  await page.locator('#open-settings').click();
-  await expect(page.locator('#settings-dialog')).toBeVisible();
+/**
+ * Open the Settings page: its row is in the drawer's foot, so the drawer opens first. `item` is a row to follow from there, for
+ * example `language` or `offline` (the part after `#settings/`).
+ */
+export async function openAccount(page: Page, item?: string) {
+  if (!(await page.locator('#settings-page [data-page="settings"]:visible').count())) await openSettingsPage(page);
+  if (!item) return;
+  await page.locator(`#settings-page [data-page]:visible a[href="#settings/${item}"]`).click();
+  await expect(page.locator(`#settings-page [data-page="settings/${item}"]`)).toBeVisible();
 }
 
-/** Reveal the new-project form in the drawer and make a project. */
+/** Open Settings at its Privacy tab, then a row there (`delete-history`, `save-chats`, `kept`). */
+export async function openPrivacy(page: Page, item?: string) {
+  await openAccount(page);
+  await page.locator('#settings-page [data-page="settings"] [data-slot="profile-tab"][href="#settings/privacy"]').click();
+  await expect(page.locator('#settings-page [data-page="settings/privacy"]')).toBeVisible();
+  if (!item) return;
+  await page.locator(`#settings-page [data-page="settings/privacy"] a[href="#settings/${item}"]`).click();
+  await expect(page.locator(`#settings-page [data-page="settings/${item}"]`)).toBeVisible();
+}
+
+/** From Profile or Settings back to the chat, by the button that is on screen: the dock on a phone, the sidebar on a desktop. */
+export async function backToChat(page: Page) {
+  const wide = await page.evaluate(() => matchMedia('(min-width: 64rem)').matches);
+  await page.locator(wide ? '.side-primary [data-section="chat"]' : 'main ~ nav a[href="#chat"], [data-slot="bottom-nav"] a[href="#chat"]').first().click();
+  await expect(page.locator('#thread')).toBeVisible();
+}
+
+async function openSettingsPage(page: Page) {
+  const wide = await page.evaluate(() => matchMedia('(min-width: 64rem)').matches); // the sidebar is a column: no drawer to open
+  if (!wide && !(await page.locator('#chat-sidebar').evaluate((el) => el.matches(':popover-open')))) await openChats(page);
+  await page.locator('#open-settings').click();
+  await expect(page.locator('#settings-page [data-page="settings"]')).toBeVisible();
+  // On a phone choosing a section closes the drawer: wait until it has left, so what a test measures is where it will stay.
+  if (!wide) await closeChats(page);
+}
+
+/** A row of a page's list (Projects, Artifacts, Plugins, ...): Mzizi's own row, whatever it lists. */
+export const listRow = (page: Page, list: string, name: string) => page.locator(`#${list} a`, { hasText: name });
+
+/** Make a project on its own page: the project's page opens. */
 export async function makeProject(page: Page, name: string) {
   await openSection(page, 'Projects');
-  await page.getByRole('button', { name: 'New project' }).click();
+  await page.getByRole('link', { name: 'New project' }).click();
   await page.locator('#project-name').fill(name);
   await page.getByRole('button', { name: 'Create project' }).click();
+  await expect(page.getByRole('main').getByRole('heading', { name, exact: true })).toBeVisible();
 }
 
 /** Open one section of the drawer (Chat, Projects, Artifacts, Plugins) from its row at the top. */
 export async function openSection(page: Page, name: 'Chat' | 'Projects' | 'Artifacts' | 'Plugins') {
   await openChats(page);
   await page.locator('.side-primary').getByRole('button', { name }).click();
+  // Projects, Artifacts and Plugins are workspace panels: selecting one closes
+  // the reveal drawer. Measure the settled panel, not its translated position
+  // during the exit animation. Chat keeps the drawer open.
+  if (name !== 'Chat' && await page.evaluate(() => matchMedia('(max-width: 63.999rem)').matches)) {
+    await closeChats(page);
+  }
 }
+
+/** The person has touched the app: from here a new release asks, where an app that is only just opening moves to it by itself. */
+export const begin = (page: Page) => page.keyboard.press('Shift');
 
 /** Open the drawer that lists the chats kept on this device. */
 export async function openChats(page: Page) {
@@ -56,7 +98,10 @@ export async function openChats(page: Page) {
   // Wait for the drawer to finish sliding in, so what a test measures or clicks is where it will stay.
   await page.waitForFunction(() => {
     const el = document.querySelector('#chat-sidebar') as HTMLElement | null;
-    return !!el && document.documentElement.dataset.drawer === 'open' && Math.round(el.getBoundingClientRect().left) === 0;
+    const main = document.querySelector('[data-slot="app-main"]') as HTMLElement | null;
+    return !!el && !!main && document.documentElement.dataset.drawer === 'open' &&
+      Math.abs(el.getBoundingClientRect().left) < 0.5 &&
+      Math.abs(main.getBoundingClientRect().left - el.getBoundingClientRect().right) < 0.5;
   });
 }
 
@@ -68,7 +113,7 @@ export async function closeChats(page: Page) {
     const main = document.querySelector('[data-slot="app-main"]') as HTMLElement | null;
     const side = document.querySelector('#chat-sidebar') as HTMLElement | null;
     // Done: the page is reachable, and the drawer has left the screen (display: none once its exit has finished).
-    return !!main && !main.inert && !document.documentElement.dataset.drawer && !!side && getComputedStyle(side).display === 'none';
+    return !!main && !main.inert && !document.documentElement.dataset.drawer && !!side && getComputedStyle(side).display === 'none' && Math.abs(main.getBoundingClientRect().left) < 0.5;
   });
 }
 
@@ -150,7 +195,8 @@ export async function underTheFloor(page: Page, opts: { minHit?: number; minBody
       const el = n.parentElement;
       if (!el || !n.textContent?.trim() || !seen(el) || el.closest('script, style, noscript, svg')) continue;
       const size = parseFloat(getComputedStyle(el).fontSize);
-      if (size < 14) out.push(`text under 14px (${size}px): ${label(el)}`);
+      // The names in the phone's bottom bar are Mzizi's one exception (CAPTION_EXCEPTIONS): 12px, held by mobile-dock.spec.ts.
+      if (size < 14 && !(size >= 12 && el.matches('[data-slot="bottom-nav-label"]'))) out.push(`text under 14px (${size}px): ${label(el)}`);
     }
 
     // Only controls a person can actually reach: one covered by an open menu or drawer is not their neighbour.
@@ -180,6 +226,18 @@ export async function underTheFloor(page: Page, opts: { minHit?: number; minBody
     // A control scrolled partly out of its column is only there where the column shows it: its neighbours are measured
     // from that visible part, not from the part hidden under the drawer's head. (Without this, a row scrolled so its
     // rectangle sits 6px under the head, mostly hidden, was reported as 6px from the head.)
+    // Mzizi's profile tabs and the rows of one settings card are one piece on purpose: a line between them, no gap (the pattern's own
+    // `mzizi-spacing-exempt`). Each is still held to the hit region above, and to never overlapping; only the gap is left out, and
+    // only between two of the same bar or card. The places of the phone's bottom bar share its pill in the same way.
+    // The name and the line under it in one row of a pick list are one option, read together: the row round them has the inset.
+    const joined = (a: Element, b: Element) => {
+      if (a.matches('[data-slot="pick-label"]') && b.matches('[data-slot="pick-about"]')) return true;
+      // The same for the title of Mzizi's Notice and its one line.
+      if (a.matches('[data-slot="notice-title"]') && b.matches('[data-slot="notice-summary"]')) return true;
+      const piece = '[data-slot="profile-tab-list"], [data-slot="settings-group-card"][data-rows], [data-slot="bottom-nav-group"]';
+      const same = a.closest(piece);
+      return !!same && same === b.closest(piece) && [a, b].every((el) => el.matches('[data-slot="profile-tab"], [data-slot="mzizi-settings-row"], [data-slot="bottom-nav-item"]'));
+    };
     const shown = (el: Element) => {
       let r = el.getBoundingClientRect();
       let left = r.left, top = r.top, right = r.right, bottom = r.bottom;
@@ -206,7 +264,7 @@ export async function underTheFloor(page: Page, opts: { minHit?: number; minBody
         }
         // Neighbours side by side or one above the other: the gap along the axis where they do not overlap.
         const gap = Math.max(dx, dy);
-        if (gap >= 0 && gap < 6.9) out.push(`controls ${gap.toFixed(1)}px apart (floor 7px): ${label(a)} and ${label(b)}`);
+        if (gap >= 0 && gap < 6.9 && !joined(a, b)) out.push(`controls ${gap.toFixed(1)}px apart (floor 7px): ${label(a)} and ${label(b)}`);
       }
     }
 
@@ -258,7 +316,7 @@ export async function underTheFloor(page: Page, opts: { minHit?: number; minBody
     };
     for (const a of document.querySelectorAll<HTMLElement>('main *, [data-slot="app-sidebar"] *, body > *')) {
       const b = a.nextElementSibling as HTMLElement | null;
-      if (!b || !flow(a) || !flow(b) || !onTop(a) || !onTop(b)) continue;
+      if (!b || !flow(a) || !flow(b) || !onTop(a) || !onTop(b) || joined(a, b)) continue;
       const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
       const across = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left);
       // Padding on a plain block (no fill, no border) is space between its content and the next block's.
@@ -272,4 +330,14 @@ export async function underTheFloor(page: Page, opts: { minHit?: number; minBody
     }
     return out;
   }, { minHit, minBody });
+}
+
+/** Pick a skill (or put it back) for the open chat: "/" in the message box, then its row. */
+export async function pickSkill(page: Page, name: string) {
+  const q = page.locator('#q');
+  await q.focus();
+  await q.press('End');
+  await q.pressSequentially((await q.inputValue()) ? ' /' : '/');
+  await page.locator('#slash-list [role="option"]', { hasText: name }).click();
+  await expect(page.locator('#slash-list')).toBeHidden();
 }

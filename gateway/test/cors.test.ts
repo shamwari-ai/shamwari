@@ -117,8 +117,9 @@ describe('scope of the change', () => {
   });
 
   it('turns an unexpected exception into a readable 500, not an opaque network failure', async () => {
-    // A key store that throws is the kind of fault that used to escape the handler.
-    const boom = { ...env, AUTH_CACHE: { get: () => { throw new Error('kv down'); }, put: async () => {} } } as unknown as Env;
+    // Nothing guards a setting that cannot be read, so it stands for any fault nobody foresaw. (A cache that
+    // throws used to do this job; it is now survived, containment.test.ts.)
+    const boom = Object.defineProperty({ ...env }, 'AUTH_CACHE_TTL', { get: () => { throw new Error('setting broken'); } }) as unknown as Env;
     const res = await worker.fetch(
       new Request('https://gw.example/v1/chat/completions', {
         method: 'POST',
@@ -130,7 +131,8 @@ describe('scope of the change', () => {
     );
     expect(res.status).toBe(500);
     expect(res.headers.get('Access-Control-Allow-Origin')).toBe(SITE);
-    expect(await res.json()).toEqual({ error: 'internal_error' });
+    // The cause travels too, cleaned (failure.ts), so a person sees what broke, not just that something did.
+    expect(await res.json()).toEqual({ error: 'internal_error', reasons: [{ step: 'worker', message: 'setting broken' }] });
   });
 
   it('keeps status, body and headers when it adds CORS, and always varies on Origin', async () => {

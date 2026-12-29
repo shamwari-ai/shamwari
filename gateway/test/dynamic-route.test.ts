@@ -129,6 +129,20 @@ describe('the route matches the Worker it fronts', () => {
     expect(byType('model')).toHaveLength(3);
   });
 
+  it('bounds retries and keeps the cascade inside the client budget', () => {
+    // 30s×2 + 20s×2 + 15s used to be 115 s, past the chat client's 45 s timeout.
+    // No node retries, and the worst-case sum stays well inside that budget so
+    // the Worker can still fall back to the Workers AI binding.
+    const models = byType('model');
+    let worst = 0;
+    for (const e of models) {
+      expect(e.properties?.timeout as number, e.id).toBeGreaterThan(0);
+      expect(e.properties?.retries as number, e.id).toBe(0);
+      worst += e.properties?.timeout as number;
+    }
+    expect(worst).toBeLessThanOrEqual(22_000);
+  });
+
   it('caps spend before choosing a model', () => {
     const [rate] = byType('rate');
     expect(rate).toBeDefined();

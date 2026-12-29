@@ -52,7 +52,7 @@ for (const scheme of ['light', 'dark'] as const) {
       expect(projects.bg, 'no fill at rest').toBe('rgba(0, 0, 0, 0)');
       expect(projects.border, 'no border at rest').toBe(0);
       expect(projects.shadow).toBe('none');
-      expect(projects.size, 'a 14px label').toBe(14);
+      expect(projects.size, 'a row is named at 16px').toBe(16);
       expect(projects.weight, 'regular weight at rest').toBeLessThanOrEqual(400);
       const chat = page.locator('button.side-row[data-section="chat"]');
       await expect(chat).toHaveAttribute('aria-current', 'page');
@@ -63,19 +63,15 @@ for (const scheme of ['light', 'dark'] as const) {
       expect((await style('button.side-row[data-section="projects"]')).bg).not.toBe('rgba(0, 0, 0, 0)');
     });
 
-    test(`the account row is the only thing in the foot; the links inside Settings are text only (${scheme})`, async ({ page }) => {
+    test(`the account row is the only thing in the foot (${scheme})`, async ({ page }) => {
       await openChat(page);
       expect((await rows(page, '.side-foot > .side-nav > #open-settings')).map((r) => r.text)).toEqual(['Settings']);
-      await page.locator('#open-settings').click();
-      const links = await rows(page, '.settings-dialog a.side-row');
-      expect(links.map((r) => r.text.replace(/\(opens in a new tab\)/, '').trim())).toEqual(['Disclaimer and privacy', 'Use the API']);
-      for (const r of links) expect(r.svgs, `${r.text} has no icon`).toBe(0);
     });
   });
 }
 
 // ---- the geometry guard: widths a desktop browser really has, light and dark ------------------------------------------------
-// No label wraps (a word is never broken, a chip stays on one line), nothing scrolls sideways, the sidebar is a fixed column wide
+// No label wraps (a word is never broken, a chip stays on one line), nothing scrolls sideways, the sidebar is a quarter-width column wide
 // enough for its labels, the top bar's actions say what they are, and nothing is a marketing pill. At 1000px the drawer is a
 // popover (below 64rem) and keeps the touch size; from 1024px it is a column of 32px rows.
 
@@ -106,7 +102,7 @@ for (const width of [1000, 1280, 1440]) {
 
       // Every row label and chip is one line: "Factory" is not "Factor / y", "Coming soon" is not two lines.
       // (the visible spans only: the screen-reader-only note on Use the API is clipped text, not a drawn line)
-      const labels = await lines(page, '.side-row > span:not(.sr-only, .chat-row-title, .chat-row-when)');
+      const labels = await lines(page, '.side-row > span:not(.sr-only, .chat-row > *)');
       expect(labels.length).toBeGreaterThanOrEqual(7);
       for (const l of labels) expect(l.lines, `"${l.text}" is on one line`).toBe(1);
       const factory = await page.locator('.side-row.side-disabled').evaluate((el) => el.getBoundingClientRect().height);
@@ -114,8 +110,7 @@ for (const width of [1000, 1280, 1440]) {
 
       if (!popover) {
         const w = await page.locator('[data-slot="app-sidebar"]').evaluate((el) => el.getBoundingClientRect().width);
-        expect(w, 'a slim sidebar column of about 280px').toBeGreaterThanOrEqual(272);
-        expect(w).toBeLessThanOrEqual(288);
+        expect(w, 'the sidebar occupies one quarter of the viewport').toBeCloseTo(width * 0.25, 0);
       }
       // The sidebar's own labels fit their rows without being cut (no horizontal overflow inside the drawer).
       expect(await page.locator('.chats').evaluate((el) => el.scrollWidth <= el.clientWidth + 1), 'the drawer does not scroll sideways').toBe(true);
@@ -138,20 +133,25 @@ for (const width of [1000, 1280, 1440]) {
   }
 }
 
-test('no control is a marketing pill except the suggested prompts (Mzizi\'s pills) and Send: buttons use the small radius, the composer Mzizi\'s 17px radius', async ({ page }) => {
+test('Mzizi identity: buttons, badges, chips and inputs are pills; nav rows have the sidebar\'s 14px corner and the prompt box Mzizi\'s 28px', async ({ page }) => {
   await openChat(page);
-  const radii = await page.evaluate(() => {
-    const r = (sel: string) => {
-      const el = document.querySelector(sel);
-      return el ? parseFloat(getComputedStyle(el).borderTopLeftRadius) : null;
-    };
-    return { newChat: r('#side-new'), composer: r('.composer') };
-  });
-  // Mzizi's radius scale: 7px for controls and rows, 17px (--radius-xl) for the prompt box. Neither is a pill.
-  expect(radii.newChat, 'a row uses the 7px control radius').toBe(7);
-  expect(radii.composer, 'the prompt box uses the 17px radius').toBe(17);
-  // The suggested prompts are the one exception: pills, as Mzizi's suggested-prompts component draws them.
-  expect(await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.btn.chip')!).borderTopLeftRadius))).toBeGreaterThan(100);
+  const radius = (sel: string) =>
+    page.locator(sel).first().evaluate((el) => {
+      const c = getComputedStyle(el);
+      return { r: parseFloat(c.borderTopLeftRadius), h: el.getBoundingClientRect().height };
+    });
+  // "Buttons are always pill-shaped, and so are inputs, avatars and badges" (docs.mzizi.dev, foundations/tokens#radii).
+  for (const sel of ['#new-chat .bar-action', '.btn.chip', '#choose-model', '[data-slot="nav-badge"]', '#side-toggle']) {
+    const { r, h } = await radius(sel);
+    expect(r, `${sel} is a pill`).toBeGreaterThanOrEqual(h / 2 - 0.5);
+  }
+  // Rows in the sidebar are nav rows, which Mzizi's sidebar draws with a card's radius; the prompt box is a multi-line field.
+  expect((await radius('#side-new')).r, 'a nav row uses the radius of Mzizi\'s sidebar').toBe(14);
+  expect((await radius('.composer')).r, 'the prompt box uses the radius of Mzizi\'s message box').toBe(28);
+  // The answer's actions are pills too.
+  await ask(page, 'Is it legal?');
+  const act = await radius('article.msg.bot:not(.pending) .copy-answer');
+  expect(act.r, 'Copy is a pill').toBeGreaterThanOrEqual(act.h / 2 - 0.5);
 });
 
 test('hierarchy: New chat is a plain row, the round send button is the one filled control and is muted until there is text', async ({ page }) => {
@@ -163,14 +163,17 @@ test('hierarchy: New chat is a plain row, the round send button is the one fille
   await page.locator('#q').fill('hello');
   await expect(page.locator('#send')).toBeEnabled();
   expect(await bg('#send'), 'Send fills in once there is text').not.toBe(muted);
-  expect(await page.locator('#send').evaluate((el) => getComputedStyle(el).borderTopLeftRadius), 'a round button').toBe('50%');
+  const send = (await page.locator('#send').boundingBox())!;
+  expect(send.width, 'as wide as it is high').toBeCloseTo(send.height, 0);
+  expect(await page.locator('#send').evaluate((el) => Number.parseFloat(getComputedStyle(el).borderTopLeftRadius) * 2 >= el.getBoundingClientRect().width), 'a round button').toBe(true);
 });
 
 test('clutter is gone: the version line is in Settings (not the drawer foot) and Install is in Settings (not above the composer)', async ({ page }) => {
   await openChat(page);
   await expect(page.locator('.side-foot > .version-line')).toHaveCount(0);
-  await expect(page.locator('#settings-dialog .version-line')).toHaveCount(1);
-  await expect(page.locator('#settings-dialog #install')).toHaveCount(1);
+  await page.locator('#open-settings').click();
+  await expect(page.locator('#settings-page .version-line')).toHaveCount(1);
+  await expect(page.locator('#settings-page #install')).toHaveCount(1);
   await expect(page.locator('.thread #install, #empty #install')).toHaveCount(0);
   await expect(page.locator('p.install')).toHaveCount(0);
 });
