@@ -1,10 +1,10 @@
-import { serversApiReady, serversPost } from './servers-api';
+import { serversPost } from './servers-api';
 import type { Env, SinkMessage } from './types';
 
 /**
  * Queue consumer. Batches up to 100 and hands them to the Servers API, which
- * owns the database, once its key is set (servers-api.ts). Until then they go to
- * Core, as before.
+ * owns the database, over its service binding (servers-api.ts). Without the
+ * binding they go to Core.
  *
  * The Atlas Data API was removed in September 2025 and the native driver is
  * not production-hardened in Workers, so the Worker never talks to Mongo.
@@ -54,8 +54,10 @@ export async function drain(batch: MessageBatch<SinkMessage>, env: Env): Promise
   }
 
   for (const [database, entries] of Object.entries(byDb)) {
-    const parked: Parked[] = [];
-    await send(database, entries, env, parked);
+    // Core refuses these itself; the Servers API does not look at consent, so ask here.
+    const parked: Parked[] = env.SERVERS_API ? entries.filter(lacksConsent).map(noConsent) : [];
+    const allowed = parked.length > 0 ? entries.filter((e) => !lacksConsent(e)) : entries;
+    await send(database, allowed, env, parked);
     if (parked.length === 0) continue;
     if (parked.length === entries.length && entries.length > 1) {
       throw new Error(`sink ${parked[0]!.status}: every document in the batch was refused`);
@@ -72,6 +74,15 @@ export async function drain(batch: MessageBatch<SinkMessage>, env: Env): Promise
 
 type Parked = { entry: Entry; status: number; error: string };
 
+/**
+ * Storing a conversation is not consent to train on it. A row marked trainable must itself
+ * say that the person agreed; anything but an explicit true is no. This is the second check,
+ * after the one that wrote the row (index.ts), and works from the stored record alone.
+ */
+const lacksConsent = ({ doc }: Entry): boolean =>
+  doc.trainingEligible === true && doc.trainingConsent !== true;
+const noConsent = (entry: Entry): Parked => ({ entry, status: 400, error: 'missing_training_consent' });
+
 /** Stores what it can, acknowledging as it goes; collects permanently refused documents. */
 /** How long one write may take before the batch is given back to the queue. */
 export const SINK_TIMEOUT_MS = 15_000;
@@ -83,8 +94,8 @@ async function send(database: string, entries: Entry[], env: Env, parked: Parked
 
   // An API that accepts the connection and never answers must not hold the queue consumer: cut
   // off, the batch throws and the queue tries it again later, as for a 5xx.
-  const res = serversApiReady(env)
-    ? await serversPost(env, '/v1/shamwari/sink', { database, collections }, SINK_TIMEOUT_MS)
+  const res = env.SERVERS_API
+    ? await serversPost(env.SERVERS_API, '/v1/shamwari/sink', { database, collections }, SINK_TIMEOUT_MS)
     : await fetch(`${env.CORE_URL}/sink/bulk`, {
         method: 'POST',
         headers: {

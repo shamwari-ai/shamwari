@@ -176,6 +176,13 @@ function hasAnswer(text: string, toolCalls?: ToolCall[]): boolean {
   return Boolean(text.trim()) || Boolean(toolCalls?.length);
 }
 
+/** How long reading the AI Gateway token may take before the step is given up. */
+const TOKEN_TIMEOUT_MS = 2000;
+
+/** The read has no abort signal, so without a limit one that hangs would hold the answer and never degrade. */
+const gatewayToken = (env: Env): Promise<string> =>
+  withTimeout(env.CF_AIG_TOKEN.get(), TOKEN_TIMEOUT_MS, "ai gateway token");
+
 /**
  * Step 1 of the degradation chain: the AI Gateway's dynamic route.
  *
@@ -207,7 +214,7 @@ export async function viaGateway(
     // A Secrets Store binding, so the token is read at request time and never
     // sits in the Worker's own secrets. If the read fails the step is
     // unavailable and the caller degrades, like any other gateway failure.
-    const aigToken = await env.CF_AIG_TOKEN.get();
+    const aigToken = await gatewayToken(env);
     const res = await post(
       `https://gateway.ai.cloudflare.com/v1/${env.CF_ACCOUNT_ID}/${env.CF_GATEWAY_ID}/compat/chat/completions`,
       aigRequestHeaders(aigToken, meta, skipCache),
@@ -575,7 +582,7 @@ async function viaGatewayStream(
   const timer = setTimeout(() => ac.abort(), GATEWAY_TIMEOUT_MS);
   let openedOk = false;
   try {
-    const aigToken = await env.CF_AIG_TOKEN.get();
+    const aigToken = await gatewayToken(env);
     const res = await post(
       `https://gateway.ai.cloudflare.com/v1/${env.CF_ACCOUNT_ID}/${env.CF_GATEWAY_ID}/compat/chat/completions`,
       aigRequestHeaders(aigToken, meta),

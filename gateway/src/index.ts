@@ -103,6 +103,18 @@ function ownInformation(decision: ScopeResolution, g: GroundResult) {
   };
 }
 
+/**
+ * Work that follows an answer already given: saving a record, counting it. Whatever way it fails, even at once,
+ * the answer stands and the failure is logged.
+ */
+async function recordAfter(what: string, work: () => Promise<unknown>): Promise<void> {
+  try {
+    await work();
+  } catch (e) {
+    console.error(`${what} failed`, String(e));
+  }
+}
+
 function billingPeriod(d = new Date()): string {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
 }
@@ -922,9 +934,11 @@ const worker = {
         ctx.waitUntil(
           Promise.all([
             queued.length > 0
-              ? env.SINK.sendBatch(queued).catch((e) => console.error('sink enqueue failed', String(e)))
+              ? recordAfter('sink enqueue', () => env.SINK.sendBatch(queued))
               : Promise.resolve(),
-            ...sink.filter((b) => b.collection === 'usageEvents').map((b) => meter.record(b.doc)),
+            ...sink
+              .filter((b) => b.collection === 'usageEvents')
+              .map((b) => recordAfter('usage event', () => meter.record(b.doc))),
           ]),
         );
 

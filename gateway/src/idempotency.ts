@@ -21,12 +21,16 @@
  * personal itself, so that holds if the endpoint ever admits it.
  */
 
+import { withTimeout } from './timeout';
+
 export const KEY_PATTERN = /^[A-Za-z0-9_.:-]{1,64}$/;
 
 /** Long enough for a client to retry over a bad link; short, because it holds an answer. */
 export const DONE_TTL_SECONDS = 600;
 /** A started request that never finished expires. 60 s is KV's minimum. */
 export const PENDING_TTL_SECONDS = 60;
+/** How long the store may hold up a request. The web chat sends a key with every question. */
+const BEGIN_TIMEOUT_MS = 2000;
 
 interface Done {
   fp: string;
@@ -78,22 +82,29 @@ const pendingKey = (k: string) => `${k}:p`;
 const doneKey = (k: string) => `${k}:d`;
 
 /**
- * KV is a convenience here, not a dependency: a KV error is logged and the
- * request runs unprotected, because a retry-safety feature must never make a
- * request less reliable than sending no key.
+ * KV is a convenience here, not a dependency: a KV error, or a KV that does not
+ * answer in time, is logged and the request runs unprotected, because a
+ * retry-safety feature must never make a request less reliable than sending no
+ * key. A marker written after the limit is harmless: a stored answer is read
+ * before it, and it expires on its own.
  */
 export async function begin(kv: KVNamespace, k: string, fp: string): Promise<Begin> {
   try {
-    const done = (await kv.get(doneKey(k), 'json')) as Done | null;
-    if (done) {
-      return done.fp === fp ? { state: 'replay', ...done.response } : { state: 'conflict' };
-    }
-    const pending = (await kv.get(pendingKey(k), 'json')) as { fp: string } | null;
-    if (pending) return pending.fp === fp ? { state: 'in_progress' } : { state: 'conflict' };
-    await kv.put(pendingKey(k), JSON.stringify({ fp }), { expirationTtl: PENDING_TTL_SECONDS });
+    return await withTimeout(lookUp(kv, k, fp), BEGIN_TIMEOUT_MS, 'idempotency store');
   } catch (e) {
     console.warn('idempotency store unavailable, running unprotected', String(e));
+    return { state: 'new' };
   }
+}
+
+async function lookUp(kv: KVNamespace, k: string, fp: string): Promise<Begin> {
+  const done = (await kv.get(doneKey(k), 'json')) as Done | null;
+  if (done) {
+    return done.fp === fp ? { state: 'replay', ...done.response } : { state: 'conflict' };
+  }
+  const pending = (await kv.get(pendingKey(k), 'json')) as { fp: string } | null;
+  if (pending) return pending.fp === fp ? { state: 'in_progress' } : { state: 'conflict' };
+  await kv.put(pendingKey(k), JSON.stringify({ fp }), { expirationTtl: PENDING_TTL_SECONDS });
   return { state: 'new' };
 }
 

@@ -65,6 +65,12 @@ describe("system prompt wording", () => {
     expect(BASE).toMatch(/Never invent an Act, section number, statutory instrument, fee, rate or date/);
   });
 
+  // Asked with no source, it said VAT is 15% (it is 15.5% since January 2026) and gave the old presidential term,
+  // three times out of three (eval/live.ts, 2026-12-29).
+  it("does not let it state from memory what may have changed since", () => {
+    expect(BASE).toMatch(/What you remember about Zimbabwe can be out of date/);
+    expect(BASE).toMatch(/Unless a source below states it, do not give one/);
+  });
 });
 
 describe("reasoning budget", () => {
