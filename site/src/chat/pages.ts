@@ -12,10 +12,11 @@ import type { Language } from './types';
 import { showUsage } from './usage';
 import * as beside from './panel';
 import type { PanelHost } from './panel';
+import { readEach } from './rows';
 import { bindWork, isWork, refreshWork, showWork, WORK, type WorkHost } from './work';
 
 /**
- * Every page but the chat itself: Projects, Tasks, Artifacts and Plugins (drawn by work.ts), Profile and Settings (drawn here),
+ * Every page but the chat itself: Projects, Tasks, Artifacts and Plugins (work.ts opens them), Profile and Settings (drawn here),
  * and a page for each thing they list. Loaded when one is first opened (or once the chat is
  * idle), together with their markup (app-src/pages/chat/pages) and their look, so none of it is part of the first load.
  *
@@ -134,7 +135,7 @@ export async function show(theHost: PagesHost, section: PageSection, rest = ''):
   shown = page.dataset.page!.endsWith('/*') ? wanted : page.dataset.page!;
   const here = shown;
   if (isWork(section)) {
-    await showWork(section, shown.slice(section.length + 1));
+    await showWork(section, shown.slice(section.length + 1), page);
     if (here !== shown) return; // another page was opened while this one was read
   }
   pages.forEach((p) => (p.hidden = p !== page));
@@ -146,7 +147,8 @@ export async function show(theHost: PagesHost, section: PageSection, rest = ''):
   if (shown === 'settings/devices') void drawDevices();
   if (before !== shown) root.scrollTop = 0;
   // Focus follows: onto the title of a page a row opened, back onto that row, onto the tab, or onto the page's own title.
-  const title = (isWork(section) ? page.querySelector<HTMLElement>('form input, #search-all') : null) ?? page.querySelector<HTMLElement>('[data-slot="profile-section"] > h2');
+  const failed = page.querySelector<HTMLElement>(':scope > .part-failed button');
+  const title = failed ?? (isWork(section) ? page.querySelector<HTMLElement>('form input, #search-all') : null) ?? page.querySelector<HTMLElement>('[data-slot="profile-section"] > h2');
   const row = page.querySelector<HTMLElement>(`a[data-slot="mzizi-settings-row"][href="#${before}"]`);
   const tab = inside ? page.querySelector<HTMLElement>('[data-slot="profile-tab"][aria-current]') : null;
   (title ?? row ?? tab ?? root.querySelector<HTMLElement>('h1'))?.focus({ preventScroll: !row });
@@ -239,19 +241,15 @@ function drawApp(): void {
 
 async function drawCounts(): Promise<void> {
   const s = words();
-  try {
-    const [chats, projects, artifacts, tasks] = await Promise.all([host.store.list(), host.store.projects(), host.store.artifacts(), host.store.tasks()]);
-    const n = chats.filter((t) => t.messages.length).length;
-    setLine('#chat', String(n));
-    setLine('#projects', String(projects.length));
-    setLine('#artifacts', String(artifacts.length));
-    setLine('#tasks', String(tasks.length));
-    all('[data-fill="chats-here"]').forEach((p) => (p.textContent = n ? s.chatsSaved.replace('{n}', String(n)) : s.noChats));
-    const save = find<HTMLButtonElement>('#save-chats');
-    if (save) save.disabled = !n;
-  } catch {
-    /* the store could not be read: the chat itself says so */
-  }
+  const { chats, failed, ...rest } = await readEach({ chats: host.store.list(), projects: host.store.projects(), artifacts: host.store.artifacts(), tasks: host.store.tasks() });
+  // One that could not be read has no number, not a wrong one.
+  for (const name of ['projects', 'artifacts', 'tasks'] as const) setLine(`#${name}`, failed.includes(name) ? '…' : String(rest[name].length));
+  if (failed.includes('chats')) return; // the chat itself says so
+  const n = chats.filter((t) => t.messages.length).length;
+  setLine('#chat', String(n));
+  all('[data-fill="chats-here"]').forEach((p) => (p.textContent = n ? s.chatsSaved.replace('{n}', String(n)) : s.noChats));
+  const save = find<HTMLButtonElement>('#save-chats');
+  if (save) save.disabled = !n;
 }
 
 // ---- the person ------------------------------------------------------------------------------------------------------
