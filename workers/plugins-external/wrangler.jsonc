@@ -1,0 +1,36 @@
+// Plugins other people wrote. See README.md in this folder.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "shamwari-plugins-external",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-08-01",
+  // Nyuchi Web Services.
+  "account_id": "125a2dfbc21f76a25c980609609e8218",
+  // No public address: only shamwari-gateway reaches it, over a service binding.
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": {
+    "enabled": true,
+    "redact_query_string": true,
+    "logs": { "enabled": true, "invocation_logs": true, "persist": true },
+    // Traces would record the address of each GitHub read, which names the repository.
+    "traces": { "enabled": false },
+  },
+  // What was read from a public repository at one commit. A namespace id is not a credential.
+  "kv_namespaces": [
+    { "binding": "READINGS", "id": "c378897541fe4b549be91bea6a2b9b90" },
+  ],
+  // Reads of GitHub. A commit read before costs nothing.
+  "ratelimits": [
+    {
+      "name": "READER_LIMITER",
+      "namespace_id": "457005",
+      "simple": { "limit": 10, "period": 60 },
+    },
+    {
+      "name": "TOTAL_LIMITER",
+      "namespace_id": "457006",
+      "simple": { "limit": 60, "period": 60 },
+    },
+  ],
+}

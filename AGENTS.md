@@ -38,6 +38,7 @@ Each rule has tests. Read them before touching the files they cover.
 | `workers/`                            | parts in private Workers of their own (`workers/README.md`) | TypeScript, Cloudflare Workers   |
 | `workers/live/`                       | live facts (weather) from our own services, private Worker  | TypeScript, Cloudflare Workers   |
 | `workers/projects/`                   | a project's public GitHub repositories, private Worker      | TypeScript, Cloudflare Workers   |
+| `workers/plugins-external/`           | reads other people's plugins from GitHub, private Worker    | TypeScript, Cloudflare Workers   |
 | `core/`                               | authoritative scope checks, Ground, auth, sink writes       | Python 3.11, FastAPI             |
 | `workers/core/`                       | Core on Cloudflare: checks each record again, saves it      | TypeScript, Cloudflare Workers   |
 | `site/`                               | shamwari.ai landing page and the chat app at `/chat/`       | Astro                            |
@@ -62,7 +63,7 @@ npm ci
 npm run typecheck          # tsc --noEmit
 npm test                   # vitest run
 
-# workers/live/, and the same in workers/core/ and workers/projects/
+# workers/live/, and the same in workers/core/, workers/plugins-external/ and workers/projects/
 npm ci && npm run typecheck && npm test
 
 # core/  (Python 3.11 in CI)
