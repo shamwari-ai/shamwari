@@ -7,6 +7,8 @@ const said = (page: Page) => page.locator('article.msg.user [data-slot="message-
 test('the same chat open in two tabs keeps the questions and answers of both', async ({ page, context }) => {
   await openChat(page);
   await ask(page, 'First question');
+  // Its answer is on screen, so the question is stored: a second tab opened before that has nothing to read.
+  await expect(page.locator('article.msg.bot:not(.pending)')).toHaveCount(1);
   const other = await context.newPage();
   await openChat(other);
   await expect(other.locator('article.msg.user')).toHaveCount(1);
