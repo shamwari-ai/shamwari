@@ -15,6 +15,10 @@
     "logs": { "enabled": true, "invocation_logs": true, "persist": true },
     "traces": { "enabled": true, "head_sampling_rate": 0.1, "persist": true },
   },
-  // No keys here. The Shamwari for GitHub Worker holds GitHub's, and answers for public repositories only.
-  "services": [{ "binding": "GITHUB", "service": "shamwari-github-mcp" }],
+  // No keys here. The Shamwari for GitHub Worker holds GitHub's, and each person's own link to it.
+  "services": [
+    { "binding": "GITHUB", "service": "shamwari-github-mcp" },
+    // `props` is how that Worker knows this one may act on a person's own account. Nobody outside this Cloudflare account can set it.
+    { "binding": "GITHUB_LINK", "service": "shamwari-github-mcp", "props": { "github_link": true } },
+  ],
 }
