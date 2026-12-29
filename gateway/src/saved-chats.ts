@@ -1,5 +1,6 @@
 import { personSessionToken } from './auth';
 import type { AuthResult } from './auth';
+import { moduleResponse } from './modules';
 import type { Env } from './types';
 
 /**
@@ -10,9 +11,6 @@ import type { Env } from './types';
 export const SAVED_CHATS_PATH = '/v1/conversations';
 /** A little longer than that Worker waits itself, so its own answer comes first. */
 const TIMEOUT_MS = 12_000;
-
-const answer = (error: string, status: number, headers: Record<string, string> = {}) =>
-  Response.json({ error }, { status, headers: { 'Cache-Control': 'no-store', ...headers } });
 
 export const isSavedChatsPath = (path: string): boolean =>
   path === SAVED_CHATS_PATH || path.startsWith(`${SAVED_CHATS_PATH}/`);
@@ -35,23 +33,23 @@ export async function savedChats(
   const signIn = personSessionToken(req, authed.auth);
   // An API key is not a person, and to anyone it is not on for, it is not there. The app tells this 404 from the account's
   // own: this one says nothing about a chat, so a deletion that is waiting goes on waiting.
-  if (!signIn || !(await savedChatsOn(env, authed.auth.ownerEntityId))) return answer('saved_chats_off', 404);
-  const down = () => answer('saving_unavailable', 503, { 'Retry-After': '30' });
-  if (!env.CHATS) return down();
+  if (!signIn || !(await savedChatsOn(env, authed.auth.ownerEntityId))) {
+    return Response.json({ error: 'saved_chats_off' }, { status: 404, headers: { 'Cache-Control': 'no-store' } });
+  }
   const { pathname, search } = new URL(req.url);
   // The sign-in and the body, and nothing else the browser sent.
   const headers: Record<string, string> = { Authorization: `Bearer ${signIn}` };
   const length = req.headers.get('Content-Length');
   if (length) headers['Content-Length'] = length;
-  try {
-    return await env.CHATS.fetch(`https://chats.internal${pathname}${search}`, {
-      method: req.method,
-      headers,
-      ...(req.body ? { body: req.body, duplex: 'half' } : {}),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    } as RequestInit);
-  } catch (e) {
-    console.warn('saved chats not reached', e instanceof Error ? e.name : 'error');
-    return down();
-  }
+  return moduleResponse(
+    'chats',
+    () =>
+      env.CHATS!.fetch(`https://chats.internal${pathname}${search}`, {
+        method: req.method,
+        headers,
+        ...(req.body ? { body: req.body, duplex: 'half' } : {}),
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      } as RequestInit),
+    TIMEOUT_MS,
+  );
 }

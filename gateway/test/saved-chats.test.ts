@@ -15,7 +15,7 @@ describe('saved chats', () => {
   let answer: () => Response | Promise<Response>;
   let env: Env;
   beforeEach(() => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
     asked = [];
     answer = () => Response.json({ conversations: [] }, { headers: { 'Cache-Control': 'no-store' } });
     const fetch = async (url: string, init: RequestInit) => {
@@ -71,7 +71,7 @@ describe('saved chats', () => {
   it('answers 503 for this part alone when it is down or not there', async () => {
     answer = () => Promise.reject(new Error('down'));
     const down = await ask('GET', '');
-    expect([down.status, down.headers.get('Retry-After'), await down.json()]).toEqual([503, '30', { error: 'saving_unavailable' }]);
+    expect([down.status, down.headers.get('Retry-After'), await down.json()]).toEqual([503, '5', { error: 'module_unavailable', module: 'chats', retry: true }]);
     delete env.CHATS;
     expect((await ask('GET', '')).status).toBe(503);
   });
