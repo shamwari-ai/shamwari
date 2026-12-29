@@ -235,7 +235,9 @@ read-only search; the gateway waits 1.5 s at most and goes on without it when th
 
 `POST /v1/plugins/read` with `{ "repository": "owner/name" }`, and `"path"` when the repository holds several plugins,
 shows what is in a plugin before a person adds it: its skills word for word, what was left out, and what Shamwari does
-not use. A chat request may then carry `added_skills: [{ repository, commit, path, name }]`. They count with `skills`,
+not use. `GET /v1/plugins/checked` lists the plugins on [Shamwari's marketplace](https://github.com/shamwari-ai/marketplace),
+each with the commit we checked; sent as `"commit"` it shows that very version. Being checked changes what the page says, and
+nothing below. A chat request may then carry `added_skills: [{ repository, commit, path, name }]`. They count with `skills`,
 at most three together. Both are for signed-in people; an API key gets 403. The reading is done by
 `workers/plugins-external`, over the `PLUGINS_EXTERNAL` binding.
 

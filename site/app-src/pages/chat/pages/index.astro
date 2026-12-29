@@ -294,15 +294,25 @@ const themes = [
           <SettingsGroup title="t:pluginsOfficial" description="t:pluginsIntro" rows><div id="plugin-list" class="page-rows" /></SettingsGroup>
           {
             showSkills && (
+              <div id="checked-plugins" hidden>
+                <SettingsGroup title="t:checkedPlugins" description="t:checkedPluginsHelp" rows>
+                  <div id="checked-list" class="page-rows" />
+                  <div id="checked-look" class="page-stack page-pad" />
+                </SettingsGroup>
+              </div>
+            )
+          }
+          {
+            showSkills && (
               <SettingsGroup title="t:addedPlugins" description="t:addedPluginsHelp" rows>
                 <div id="added-list" class="page-rows" />
-                <div class="page-stack page-pad">
+                <div id="plugin-look" class="page-stack page-pad">
                   <form id="plugin-form" class="page-stack" autocomplete="off">
                     <label for="plugin-repository">t:repositoryName</label>
                     <input id="plugin-repository" maxlength="200" required autocapitalize="none" spellcheck="false" placeholder="owner/name" />
                     <button type="submit" class="btn">t:pluginLook</button>
                   </form>
-                  <p id="plugin-note" role="status"></p>
+                  <p id="plugin-note" role="status" tabindex="-1"></p>
                   <div id="plugin-found" class="page-stack" />
                 </div>
               </SettingsGroup>

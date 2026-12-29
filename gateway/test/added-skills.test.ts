@@ -87,7 +87,7 @@ describe('through the gateway', () => {
       WORKOS_ISSUER: ISSUER,
       WORKOS_JWKS_URL: 'https://jwks.example/keys',
       WORKOS_MONTHLY_TOKEN_CAP: '1000000',
-      PLUGINS_EXTERNAL: { read: async (reader: string, ask: unknown) => (asked.push({ reader, ask }), external()) },
+      PLUGINS_EXTERNAL: { read: async (reader: string, ask: unknown) => (asked.push({ reader, ask }), external()), checked: async () => external() },
       ...over,
     }) as unknown as Env;
 
@@ -213,14 +213,25 @@ describe('through the gateway', () => {
     });
   });
 
+  it('GET /v1/plugins/checked gives the list to signed-in people, and says only that it is down when it is', async () => {
+    const get = async (env = makeEnv(), bearer?: string) =>
+      worker.fetch(new Request('https://api.shamwari.ai/v1/plugins/checked', { headers: { Authorization: `Bearer ${bearer ?? (await token())}`, Origin: 'https://shamwari.ai' } }), env, { waitUntil: () => undefined, passThroughOnException: () => undefined } as never);
+    external = () => ({ status: 200, body: { plugins: [{ name: 'Garden' }] } });
+    const res = await get();
+    expect([res.status, res.headers.get('Access-Control-Allow-Origin'), await res.json()]).toEqual([200, 'https://shamwari.ai', { plugins: [{ name: 'Garden' }] }]);
+    expect((await get(undefined, KEY)).status).toBe(403);
+    expect((await get(undefined, 'sk_wrong')).status).toBe(401);
+    expect((await get(makeEnv({ PLUGINS_EXTERNAL: {} }))).status).toBe(503);
+  });
+
   describe('POST /v1/plugins/read', () => {
     const read = (body: unknown, env?: Env, bearer?: string) => post('/v1/plugins/read', body, env, bearer, { Origin: 'https://shamwari.ai' });
 
-    it('gives the page what is in the plugin, and passes on only the repository and the folder', async () => {
+    it('gives the page what is in the plugin, and passes on only where it is', async () => {
       const res = await read({ repository: ' bundu/garden ', path: 'plugins/a', commit: COMMIT, person: 'person_b' });
       expect([res.status, res.headers.get('Access-Control-Allow-Origin'), res.headers.get('Cache-Control')]).toEqual([200, 'https://shamwari.ai', 'private, no-store']);
       expect(((await res.json()) as { plugin: { skills: unknown[] } }).plugin.skills).toHaveLength(2);
-      expect(asked).toEqual([{ reader: expect.stringMatching(/^[0-9a-f]{32}$/), ask: { repository: 'bundu/garden', path: 'plugins/a' } }]);
+      expect(asked).toEqual([{ reader: expect.stringMatching(/^[0-9a-f]{32}$/), ask: { repository: 'bundu/garden', commit: COMMIT, path: 'plugins/a' } }]);
       expect(JSON.stringify(asked)).not.toContain('person_a');
     });
 
@@ -231,7 +242,7 @@ describe('through the gateway', () => {
     });
 
     it('refuses what is not a question about a repository', async () => {
-      for (const bad of ['{', 'null', '[]', {}, { repository: 1 }, { repository: ' ' }, { repository: 'a/b', path: 1 }, { repository: 'x'.repeat(2_000) }]) expect((await read(bad)).status).toBe(400);
+      for (const bad of ['{', 'null', '[]', {}, { repository: 1 }, { repository: ' ' }, { repository: 'a/b', path: 1 }, { repository: 'a/b', commit: 'main' }, { repository: 'x'.repeat(2_000) }]) expect((await read(bad)).status).toBe(400);
       expect(asked).toEqual([]);
     });
 

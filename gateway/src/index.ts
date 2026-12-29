@@ -44,7 +44,7 @@ import { drain } from './sink';
 import { detectLanguage } from './lang';
 import { probe, healthDoc } from './probe';
 import { preflight, withCors } from './cors';
-import { loadAddedSkills, notUsed, parseAddedSkills, readPlugin, reportOf, withAddedSkills, type AddedSkills } from './added-skills';
+import { loadAddedSkills, notUsed, parseAddedSkills, checkedPlugins, readPlugin, reportOf, withAddedSkills, type AddedSkills } from './added-skills';
 import { askPluginSkills } from './plugin-skills';
 import { parseSkills, SKILLS_MAX, skillsNeedOwnInformation, withSkills } from './skills';
 import type { AppliedSkill } from './skills';
@@ -578,6 +578,10 @@ const worker = {
     if (url.pathname === '/v1/plugins/read' && req.method === 'POST') {
       const authed = await authenticate(req, env);
       return authed.ok ? readPlugin(req, env, authed.auth) : authFailure(authed);
+    }
+    if (url.pathname === '/v1/plugins/checked' && req.method === 'GET') {
+      const authed = await authenticate(req, env);
+      return authed.ok ? checkedPlugins(env, authed.auth) : authFailure(authed);
     }
     // Checks a GitHub repository before a project keeps it (src/repositories.ts).
     if (url.pathname === '/v1/projects/repositories' && req.method === 'POST') {

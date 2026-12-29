@@ -7,7 +7,8 @@ import type { SkillRecord } from './store';
 /**
  * Plugins a person adds from GitHub (shamwari-ai/shamwari#493), on the Plugins tab. The gateway reads the repository
  * (gateway/src/added-skills.ts) and the person sees every skill word for word before adding it. Strangers wrote all of it, so
- * nothing here is ever set as markup, and nothing says that Shamwari checked it.
+ * nothing here is ever set as markup, and only the gateway's word makes one "checked": a version on our own marketplace. The
+ * rest is the same for both.
  *
  * What is kept on this device is each skill as it was then, with the commit. A question sends only where the skill is; the gateway
  * holds the same text. A newer version is never taken by itself: the person looks inside and adds it again.
@@ -33,6 +34,9 @@ const line = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\s
 const list = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter((x) => x && typeof x === 'object') : []);
 const put = (t: string, v: Record<string, string | number>) => t.replace(/\{(\w+)\}/g, (_, k: string) => String(v[k] ?? ''));
 
+/** A plugin on our marketplace, as the gateway lists it. */
+type Listed = Pick<Found['from'], 'repository' | 'path' | 'commit'> & { name: string; description: string };
+
 let host: AddedHost;
 let words: () => Words;
 let bound = false;
@@ -40,6 +44,9 @@ let bound = false;
 let turn = 0;
 /** Whose page it was drawn for: what one person was looking at is not left open for the next. */
 let drawnFor = -1;
+let listed: Listed[] = [];
+/** Where the person was, to go back to. */
+let asker: HTMLElement;
 
 const tell = (text: string) => void ($('plugin-note').textContent = text);
 /** A plugin goes by its address: the name it gives itself could pass for one of ours. */
@@ -54,7 +61,7 @@ function parse(body: unknown, s: Words): Found | null {
   const also = (p.also ?? {}) as Record<string, unknown>;
   const hosts = Array.isArray(also.mcp_hosts) ? also.mcp_hosts.map((x) => line(x, 100)).filter(Boolean) : [];
   return {
-    from: { repository, path, commit: p.commit },
+    from: { repository, path, commit: p.commit, ...(p.checked === true && { checked: true as const }) },
     description: line(p.description, 400),
     skills: list(p.skills).flatMap((k) => (typeof k.name === 'string' && NAME.test(k.name) && typeof k.text === 'string' ? [{ name: k.name, text: k.text }] : [])).slice(0, SKILLS_SHOWN),
     leftOut: list(p.left_out).map((k) => ({ name: line(k.name, 64), why: line(k.why, 20) })).slice(0, SKILLS_SHOWN),
@@ -69,19 +76,23 @@ function parse(body: unknown, s: Words): Found | null {
   };
 }
 
+/** Null when nobody is signed in, or there is no internet. */
+async function call(what: 'read' | 'checked', body?: object): Promise<Response | null> {
+  const key = host.canAsk() ? await host.renew() : null;
+  if (!key) return null;
+  return fetch(`${host.apiBase.replace(/\/+$/, '')}/v1/plugins/${what}`, {
+    headers: { Authorization: `Bearer ${key}`, ...(body && { 'Content-Type': 'application/json' }) },
+    ...(body && { method: 'POST', body: JSON.stringify(body) }),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+}
+
 /** What is in a plugin, the folders to choose from, or the words for why it cannot be read. */
-async function look(repository: string, path?: string): Promise<Found | { choices: string[] } | string> {
+async function look(repository: string, path?: string, commit?: string): Promise<Found | { choices: string[] } | string> {
   const s = words();
-  if (!host.canAsk()) return s.pluginOffline;
   try {
-    const key = await host.renew();
-    if (!key) return s.pluginOffline;
-    const res = await fetch(`${host.apiBase.replace(/\/+$/, '')}/v1/plugins/read`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ repository, ...(path !== undefined && { path }) }),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
+    const res = await call('read', { repository, ...(path !== undefined && { path }), ...(commit && { commit }) });
+    if (!res) return s.pluginOffline;
     const why: Record<number, string> = { 400: s.repositoryInvalid, 401: s.pluginOffline, 403: s.pluginOffline, 404: s.repositoryNotFound, 413: s.pluginTooLarge, 422: s.pluginNotOne, 429: s.repositoryTooMany };
     if (why[res.status]) return why[res.status]!;
     const body = (await res.json()) as { choices?: unknown };
@@ -92,6 +103,7 @@ async function look(repository: string, path?: string): Promise<Found | { choice
   }
 }
 
+const back = () => (asker.isConnected ? asker : $('plugin-note')).focus();
 const shut = () => $('plugin-found').replaceChildren();
 function open(...parts: (HTMLElement | null)[]) {
   $('plugin-found').replaceChildren(...parts.filter((p) => !!p));
@@ -107,13 +119,13 @@ function show(f: Found) {
   add.addEventListener('click', () => void keep(f, add, gen));
   cancel.addEventListener('click', () => {
     shut();
-    $('plugin-repository').focus();
+    back();
   });
   tell('');
   open(
     h('h3', { tabindex: '-1' }, nameOf(f.from)),
     f.description ? h('p', {}, f.description) : null,
-    h('p', {}, h('strong', {}, s.pluginUnchecked)),
+    h('p', {}, h('strong', {}, f.from.checked ? s.pluginChecked : s.pluginUnchecked)),
     ...f.skills.map((k) => h('details', {}, h('summary', {}, k.name), h('p', { class: 'page-text' }, k.text))),
     f.skills.length ? null : h('p', {}, s.pluginNoSkills),
     f.leftOut.length ? h('p', {}, put(s.pluginLeftOut, { names: f.leftOut.map((k) => `${k.name} (${why[k.why] ?? s.pluginTooMany})`).join(', ') })) : null,
@@ -149,7 +161,7 @@ async function keep(f: Found, button: HTMLButtonElement, gen: number) {
   $<HTMLInputElement>('plugin-repository').value = '';
   tell(put(s.pluginAdded, { name: nameOf(f.from) }));
   await drawAdded();
-  $('plugin-repository').focus();
+  back();
 }
 
 async function forget(gone: SkillRecord[]) {
@@ -159,12 +171,45 @@ async function forget(gone: SkillRecord[]) {
   if (left.length < on.length) await host.setOnInChat(left);
 }
 
+function blankRow(label: string, description: string): HTMLElement {
+  const el = $<HTMLTemplateElement>('repository-row').content.firstElementChild!.cloneNode(true) as HTMLElement;
+  el.setAttribute('aria-label', label);
+  el.querySelector('[data-slot="settings-row-label"]')!.textContent = label;
+  el.querySelector('[data-slot="settings-row-description"]')!.textContent = description;
+  return el;
+}
+
+/** One we checked. With this very version already added there is nothing to press; with another, looking inside offers this one. */
+function checkedRow(p: Listed, added: boolean): HTMLElement {
+  const s = words();
+  const el = blankRow(p.name, `${p.description} · ${added ? s.pluginIsAdded : nameOf(p)}`);
+  const button = el.querySelector('button')!;
+  if (added) {
+    button.remove();
+    return el;
+  }
+  button.textContent = s.pluginLook;
+  button.setAttribute('aria-label', `${s.pluginLook}: ${p.name}`);
+  button.addEventListener('click', () => void ask(p.repository, p.path, p.commit, button));
+  return el;
+}
+
+/** Our own list. When it cannot be had, or has nothing on it, the page is as it was without it. */
+async function drawListed() {
+  const gen = host.store.generation;
+  const res = await call('checked').catch(() => null);
+  const body = res?.ok ? ((await res.json().catch(() => null)) as { plugins?: unknown } | null) : null;
+  if (gen !== host.store.generation) return;
+  listed = list(body?.plugins).flatMap((p) => {
+    const [repository, name] = [line(p.repository, 140), line(p.name, 80)];
+    return repository && name && typeof p.path === 'string' && typeof p.commit === 'string' && COMMIT.test(p.commit) ? [{ repository, name, path: p.path, commit: p.commit, description: line(p.description, 300) }] : [];
+  });
+  await drawAdded();
+}
+
 function row(f: Found['from'], skills: SkillRecord[]): HTMLElement {
   const s = words();
-  const el = $<HTMLTemplateElement>('repository-row').content.firstElementChild!.cloneNode(true) as HTMLElement;
-  el.setAttribute('aria-label', nameOf(f));
-  el.querySelector('[data-slot="settings-row-label"]')!.textContent = nameOf(f);
-  el.querySelector('[data-slot="settings-row-description"]')!.textContent = `${s.skillUnchecked} · ${skills.map((k) => k.from!.name).join(', ')}`;
+  const el = blankRow(nameOf(f), `${skills.every((k) => k.from!.checked) ? s.skillChecked : s.skillUnchecked} · ${skills.map((k) => k.from!.name).join(', ')}`);
   const remove = el.querySelector('button')!;
   remove.setAttribute('aria-label', put(s.repositoryRemove, { name: nameOf(f) }));
   remove.addEventListener('click', async () => {
@@ -194,13 +239,18 @@ async function drawAdded() {
   }
   plugins.sort((a, b) => nameOf(a.from).localeCompare(nameOf(b.from)));
   fillRows('added-list', plugins.map((p) => row(p.from, p.skills.sort((a, b) => a.from!.name.localeCompare(b.from!.name)))), words().addedEmpty);
+  $('checked-plugins').hidden = !listed.length;
+  fillRows('checked-list', listed.map((c) => checkedRow(c, plugins.some((p) => sameOne(p.from, c) && p.from.commit === c.commit))), '');
 }
 
-async function ask(repository: string, path?: string) {
+async function ask(repository: string, path?: string, commit?: string, by: HTMLElement = $('plugin-repository')) {
+  asker = by;
+  // What is inside is shown under the list it was asked from.
+  $(commit ? 'checked-look' : 'plugin-look').append($('plugin-note'), $('plugin-found'));
   const [mine, gen, s] = [++turn, host.store.generation, words()];
   shut();
   tell(s.repositoryChecking);
-  const got = await look(repository, path);
+  const got = await look(repository, path, commit);
   if (mine !== turn || gen !== host.store.generation) return;
   if (typeof got === 'string') return tell(got);
   if ('from' in got) return show(got);
@@ -226,8 +276,10 @@ export async function drawAddedPlugins(theHost: AddedHost, theWords: () => Words
   }
   if (drawnFor !== host.store.generation) {
     drawnFor = host.store.generation;
+    listed = [];
     shut();
     tell('');
   }
+  if (!listed.length) void drawListed();
   await drawAdded();
 }

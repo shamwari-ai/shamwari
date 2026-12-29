@@ -151,6 +151,31 @@ test('a repository with several plugins asks which, and each refusal says why', 
   await expect(found(page)).toContainText('farm/kit/plugins/two');
 });
 
+test('a plugin we checked is chosen from our list, at the version we checked', async ({ page }) => {
+  const asked: { repository: string; commit?: string }[] = [];
+  await page.route('**/v1/plugins/checked', (route) =>
+    route.fulfill({ headers: cors, json: { plugins: [{ name: 'Garden help', description: 'Plans a garden.', repository: 'farm/kit', commit: COMMIT, path: 'plugins/two', license: 'MIT' }, { name: 'Broken', repository: 'a/b', path: '', commit: 'main' }] } }),
+  );
+  await start(page, (r) => (asked.push(r), { json: plugin({ path: 'plugins/two', checked: true }) }));
+  const ours = page.locator('#checked-plugins');
+  await expect(ours).toContainText('Garden help');
+  await expect(ours).not.toContainText('Broken');
+  await ours.getByRole('button', { name: 'Look inside: Garden help' }).click();
+  await expect(ours).toContainText('Shamwari checked this version.');
+  expect(asked).toEqual([{ repository: 'farm/kit', path: 'plugins/two', commit: COMMIT }]);
+  expect((await new AxeBuilder({ page }).include('#plugins-page').analyze()).violations).toEqual([]);
+  await ours.getByRole('button', { name: 'Cancel' }).click();
+  await expect(ours.getByRole('button', { name: 'Look inside: Garden help' })).toBeFocused();
+  await ours.getByRole('button').click();
+  await ours.getByRole('button', { name: 'Add plugin' }).click();
+  await expect(ours).toContainText('Plans a garden. · Added');
+  await expect(ours.getByRole('button')).toHaveCount(0);
+  await expect(note(page)).toBeFocused();
+  await expect(list(page)).toContainText('Checked · plan-a-bed, water-it');
+  await list(page).getByRole('button', { name: /^Remove/ }).click();
+  await expect(ours.getByRole('button', { name: 'Look inside: Garden help' })).toBeVisible();
+});
+
 test('it never goes beside a private repository, and a chat it has helped in gets no private repository later', async ({ page }) => {
   await page.route('**/v1/projects/github/*', (route) =>
     route.fulfill({

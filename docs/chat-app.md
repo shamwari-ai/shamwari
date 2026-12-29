@@ -531,6 +531,9 @@ a build with `PUBLIC_CHAT_SKILLS=false` leaves it out and Plugins goes back to a
   Once such a skill has helped with an answer, its words may steer the rest of that chat. So from then on links in the chat's
   answers are shown as plain words, private repositories are left out of its questions (the answer says so), and those answers are
   not saved to the person's account, which has no place to keep the mark.
+  **Checked by Shamwari** is the list above it: the plugins on our marketplace, from the gateway (`GET /v1/plugins/checked`), each
+  at the one commit we read. It is hidden when there is nothing on it or it cannot be had. Such a plugin says that we checked it,
+  and only the gateway can say so; everything else above holds for it too.
 - **Storage.** On the device: IndexedDB `skills` (database version 4), per person like the chats. Each skill is one self-contained
   record, `{ id, source, scope, skillMd, createdAt, updatedAt }`, where `skillMd` is the whole SKILL.md text and the source of truth,
   so it can move to the person's Bundu Cell (proposed, `siafuDB/cell`, owned by another team) without being reshaped. Deleting chat

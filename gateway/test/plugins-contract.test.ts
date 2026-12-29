@@ -2,11 +2,12 @@
 // (shamwari-ai/plugins). That repository runs the other half against the same file, contract/plugins.json. When this
 // fails, the two sides no longer agree: change the file in both, and release the Workers first.
 import { beforeEach, describe, expect, it } from 'vitest';
-import { ADDED_SKILL_MAX, loadAddedSkills } from '../src/added-skills';
+import { ADDED_SKILL_MAX, checkedPlugins, loadAddedSkills } from '../src/added-skills';
 import { handleMcpCall, handleMcpList, PLUGINS_TIMEOUT_MS } from '../src/mcp';
 import { askPluginLookup, PLUGIN_LOOKUP_MAX_CHARS, PLUGIN_LOOKUP_MAX_ITEMS, PLUGIN_LOOKUP_MAX_QUESTION, PLUGIN_LOOKUP_TIMEOUT_MS, resetPluginLookupBreaker } from '../src/plugin-lookup';
 import { askPluginSkills, PLUGIN_SKILLS_MAX_QUESTION, resetPluginSkillsBreaker } from '../src/plugin-skills';
 import type { AuthContext, Env, Message } from '../src/types';
+import { WORKOS_KEY_TYPE } from '../src/workos';
 import contract from './contract/plugins.json';
 import raw from '../wrangler.jsonc?raw';
 
@@ -76,6 +77,13 @@ describe('what the gateway sends, and what it makes of the answer', () => {
     const { name, text } = calls.read.answer.body.plugin.skills[0]!;
     expect(await loadAddedSkills(env, [{ repository, commit, path, name }])).toEqual({ skills: [{ repository, name, text }], unread: [] });
     expect(seen.read).toEqual(calls.read.args);
+  });
+
+  it('checked', async () => {
+    const { env, seen } = agreed();
+    const res = await checkedPlugins(env, { ...AUTH, keyType: WORKOS_KEY_TYPE });
+    expect(seen.checked).toEqual(calls.checked.args);
+    expect(await res.json()).toEqual(calls.checked.answer.body);
   });
 });
 

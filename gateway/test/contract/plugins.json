@@ -107,6 +107,25 @@
           }
         }
       }
+    },
+    "checked": {
+      "worker": "shamwari-plugins-external",
+      "args": [],
+      "answer": {
+        "status": 200,
+        "body": {
+          "plugins": [
+            {
+              "name": "Garden",
+              "description": "Plans a garden.",
+              "repository": "bundu/garden",
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "path": "",
+              "license": "Apache-2.0"
+            }
+          ]
+        }
+      }
     }
   }
 }
