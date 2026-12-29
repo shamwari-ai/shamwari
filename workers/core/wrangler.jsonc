@@ -1,0 +1,32 @@
+// Shamwari Core. See README.md in this folder.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "shamwari-core",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-08-01",
+  // No public address: it only reads a queue.
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1,
+      "invocation_logs": true,
+      "persist": true,
+    },
+    "traces": { "enabled": true, "head_sampling_rate": 0.1, "persist": true },
+  },
+  // The Servers API owns the database. No key: `props` says who is calling, and only somebody who can
+  // deploy to this Cloudflare account can set them (nyuchi-servers-api, docs/edge-front-door.md).
+  "services": [
+    {
+      "binding": "SERVERS_API",
+      "service": "nyuchi-servers-api-edge",
+      "props": { "caller": "shamwari-core" },
+    },
+  ],
+  // The queue is NOT connected here yet. A queue has one consumer, and today that is the gateway: adding
+  // it before the gateway lets go fails the deploy. README.md, "Taking over the queue".
+}

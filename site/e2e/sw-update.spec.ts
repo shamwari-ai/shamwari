@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openChat } from './helpers';
+import { begin, openChat } from './helpers';
 
 // A new release's service worker takes over at once. While the page is in view it says so (the "new version" popup) and does
 // not reload under the person; once the page goes to the background (or they choose Update now) it reloads ONCE, not while
@@ -45,6 +45,7 @@ async function release(page: Page) {
 
 test('a new release shows the popup and waits while in view, then reloads exactly once in the background', async ({ page }) => {
   await openChat(page);
+  await begin(page);
   await controlled(page);
   await mark(page, 'before');
   await release(page);
@@ -65,6 +66,7 @@ test('a new release shows the popup and waits while in view, then reloads exactl
 
 test('LOOP GUARD: a second release right after an update reload does not reload the page at once (it waits out the guard window)', async ({ page }) => {
   await openChat(page);
+  await begin(page);
   await controlled(page);
   await mark(page, 'first');
   await release(page);
@@ -82,6 +84,7 @@ test('LOOP GUARD: a second release right after an update reload does not reload 
 
 test('NEVER MID-DRAFT: a release waits while there is text in the question box, and reloads once it is cleared', async ({ page }) => {
   await openChat(page);
+  await begin(page);
   await controlled(page);
   await page.locator('#q').fill('a question I am still writing');
   await mark(page, 'draft');
@@ -97,6 +100,7 @@ test('NEVER MID-DRAFT: a release waits while there is text in the question box, 
 
 test('a question sent while a release is waiting is not lost: it is on the device after the reload', async ({ page }) => {
   await openChat(page);
+  await begin(page);
   await controlled(page);
   await page.locator('#q').fill('Is everyone equal under the law?');
   await mark(page, 'sending');
@@ -113,6 +117,7 @@ test('a question sent while a release is waiting is not lost: it is on the devic
 
 test('"Update now" in the popup reloads at once, onto the new release', async ({ page }) => {
   await openChat(page);
+  await begin(page);
   await controlled(page);
   await mark(page, 'now');
   await release(page);

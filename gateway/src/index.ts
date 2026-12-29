@@ -61,6 +61,7 @@ import { planOf, RECHECK_MS } from './plan';
 import { serversApiReady } from './ready';
 
 export { PersonUsage } from './allowance';
+import { handleMcpCall, handleMcpList } from './mcp';
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body, null, 2), {
@@ -101,6 +102,18 @@ function ownInformation(decision: ScopeResolution, g: GroundResult) {
     answered_without_own_information: without,
     notice: without ? { code: OWN_INFORMATION_CODE, message: OWN_INFORMATION_NOTICE } : null,
   };
+}
+
+/**
+ * Work that follows an answer already given: saving a record, counting it. Whatever way it fails, even at once,
+ * the answer stands and the failure is logged.
+ */
+async function recordAfter(what: string, work: () => Promise<unknown>): Promise<void> {
+  try {
+    await work();
+  } catch (e) {
+    console.error(`${what} failed`, String(e));
+  }
 }
 
 function billingPeriod(d = new Date()): string {
@@ -527,6 +540,13 @@ const worker = {
         return json({ error: 'usage_unavailable' }, 503, { 'Retry-After': '5' });
       }
     }
+    // First-party MCP catalog and dispatch (src/mcp.ts). Authenticated, rate
+    // limited, read-only for public and free sessions.
+    if (url.pathname === '/v1/mcp' && (req.method === 'GET' || req.method === 'POST')) {
+      const authed = await authenticate(req, env);
+      if (!authed.ok) return authFailure(authed);
+      return req.method === 'GET' ? handleMcpList(req, env, authed.auth) : handleMcpCall(req, env, authed.auth);
+    }
     if (url.pathname === '/v1/ground/context' && req.method === 'POST') {
       return groundContext(req, env, ctx);
     }
@@ -922,9 +942,11 @@ const worker = {
         ctx.waitUntil(
           Promise.all([
             queued.length > 0
-              ? env.SINK.sendBatch(queued).catch((e) => console.error('sink enqueue failed', String(e)))
+              ? recordAfter('sink enqueue', () => env.SINK.sendBatch(queued))
               : Promise.resolve(),
-            ...sink.filter((b) => b.collection === 'usageEvents').map((b) => meter.record(b.doc)),
+            ...sink
+              .filter((b) => b.collection === 'usageEvents')
+              .map((b) => recordAfter('usage event', () => meter.record(b.doc))),
           ]),
         );
 

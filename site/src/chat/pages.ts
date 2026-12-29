@@ -142,7 +142,7 @@ export async function show(theHost: PagesHost, section: PageSection, rest = ''):
   if (shown === 'settings/devices') void drawDevices();
   if (before !== shown) root.scrollTop = 0;
   // Focus follows: onto the title of a page a row opened, back onto that row, onto the tab, or onto the page's own title.
-  const title = (isWork(section) ? page.querySelector<HTMLElement>('form input') : null) ?? page.querySelector<HTMLElement>('[data-slot="profile-section"] > h2');
+  const title = (isWork(section) ? page.querySelector<HTMLElement>('form input, #search-all') : null) ?? page.querySelector<HTMLElement>('[data-slot="profile-section"] > h2');
   const row = page.querySelector<HTMLElement>(`a[data-slot="mzizi-settings-row"][href="#${before}"]`);
   const tab = inside ? page.querySelector<HTMLElement>('[data-slot="profile-tab"][aria-current]') : null;
   (title ?? row ?? tab ?? root.querySelector<HTMLElement>('h1'))?.focus({ preventScroll: !row });
@@ -299,7 +299,10 @@ export function forget(): void {
   person = { name: '', email: '' };
   find('#devices')?.replaceChildren();
   find('#usage')?.replaceChildren();
+  document.querySelectorAll('main > [data-panel] .page-rows').forEach((el) => el.replaceChildren());
+  document.querySelectorAll<HTMLInputElement>('main > [data-panel] input[type="search"]').forEach((el) => (el.value = ''));
   if (host) drawPerson();
+  if (filled) void refreshWork();
 }
 
 /** What they have used of their plan: asked for again each time the page is shown, and only then. */

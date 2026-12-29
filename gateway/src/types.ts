@@ -38,17 +38,14 @@ export interface Env {
   /** Ground in Mongo through the Nyuchi API (ground-store.ts), called with the signed-in person's own session. */
   NYUCHI_API_URL?: string;
 
-  /** Service binding to the Servers API's edge Worker (servers-api.ts). */
+  /** Service binding to the Servers API's edge Worker (servers-api.ts). The sink queue writes over it. */
   SERVERS_API?: Fetcher;
   /** "true" moves key verification and metering to the Servers API. Off by default. */
   SERVERS_API_ENABLED?: string;
   SERVERS_API_URL?: string;
   /** Secret. */
   SERVERS_API_TOKEN?: string;
-  /**
-   * Secret, `nyk_<id>.nys_<secret>`, with the scope `servers:shamwari`. Setting it sends the sink
-   * queue to the Servers API instead of Core.
-   */
+  /** Secret, for key verification and metering only (keys.ts). The sink needs no key. */
   SERVERS_API_INTERNAL_KEY?: string;
 
   /**
@@ -95,6 +92,21 @@ export interface Env {
    */
   CHANNEL_WEBHOOK_SECRET?: string;
   CHANNEL_API_KEY?: string;
+
+  /**
+   * First-party MCP Workers (src/mcp.ts). Optional: local dev and staging fall
+   * back to HTTPS when a binding is absent. Docs has no binding (it is
+   * Mintlify, not a Worker of ours).
+   */
+  KWELI_MCP?: Fetcher;
+  NEWS_MCP?: Fetcher;
+  EVENTS_MCP?: Fetcher;
+  MZIZI_MCP?: Fetcher;
+  /**
+   * Counts each caller's MCP calls (wrangler.jsonc `ratelimits`). Optional: local dev and tests fall back to a KV
+   * count, which is not accurate under a burst.
+   */
+  MCP_LIMITER?: RateLimit;
 }
 
 export type Tier = 'economy' | 'standard' | 'premium';
