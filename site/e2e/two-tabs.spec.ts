@@ -29,8 +29,12 @@ test('both tabs asking at the same moment lose nothing, and a tab catches up whe
   for (const tab of [page, other]) await expect(tab.locator('article.msg.bot.pending')).toHaveCount(0);
   await expect.poll(async () => (await said(other)).length + (await said(page)).length).toBeGreaterThanOrEqual(5);
   for (const tab of [page, other]) {
-    await tab.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-    await expect.poll(async () => (await said(tab)).sort()).toEqual(['Asked in tab A', 'Asked in tab B', 'First question']);
-    await expect(tab.locator('article.msg.bot:not(.pending)')).toHaveCount(3);
+    // Shown again until the other tab has stored its answer too: one shown before that is right to have only what was stored.
+    // A question or an answer that was lost never comes back, however often the tab is shown.
+    await expect(async () => {
+      await tab.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+      await expect.poll(async () => (await said(tab)).sort(), { timeout: 1000 }).toEqual(['Asked in tab A', 'Asked in tab B', 'First question']);
+      await expect(tab.locator('article.msg.bot:not(.pending)')).toHaveCount(3, { timeout: 1000 });
+    }).toPass({ timeout: 10_000 });
   }
 });
