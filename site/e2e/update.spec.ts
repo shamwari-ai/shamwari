@@ -17,6 +17,54 @@ test('Settings shows this build\'s version and "Check for updates" says it is th
   await expect(page.locator('#update-status')).toHaveText('You have the latest version.');
 });
 
+test('"Check for updates" on the Settings page moves the app to the new release, with nothing more to press', async ({ page }) => {
+  await openChat(page);
+  await begin(page);
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  await openAccount(page, 'version');
+  await page.evaluate(() => ((window as unknown as { stay: boolean }).stay = true));
+  await page.request.get(`${new URL(page.url()).origin}/__sw/bump`);
+  await page.locator('#check-update').click();
+  await expect.poll(() => page.evaluate(() => !!(window as unknown as { stay?: boolean }).stay).catch(() => true), { timeout: 20_000 }).toBe(false);
+  await expect(page.locator('#check-update')).toBeVisible(); // back on the same page
+  await expect(page.locator('#update-note')).toBeHidden();
+});
+
+test('"Check for updates" with a draft in the question box says what it is waiting for, and keeps the draft', async ({ page }) => {
+  await openChat(page);
+  await begin(page);
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  await page.locator('#q').fill('still writing this');
+  await openAccount(page, 'version');
+  await page.request.get(`${new URL(page.url()).origin}/__sw/bump`);
+  await page.locator('#check-update').click();
+  await expect(page.locator('#update-status')).toHaveText('Finish or clear your draft and pending attachments before updating.', { timeout: 20_000 });
+  await expect(page.locator('#q')).toHaveValue('still writing this');
+});
+
+test('an update that cannot be fetched is not left saying it is on its way', async ({ page, context }) => {
+  await openChat(page);
+  await begin(page);
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  await openAccount(page, 'version');
+  await page.request.get(`${new URL(page.url()).origin}/__sw/bump`);
+  // One file of the new release answers 401, as all of them do once the sign-in has ended.
+  await context.route('**/chat/disclaimer/', (route) => route.fulfill({ status: 401, body: '' }));
+  await page.locator('#check-update').click();
+  await expect(page.locator('#update-status')).toHaveText('Could not check for updates. Try again when you are online.', { timeout: 20_000 });
+});
+
+for (const where of ['settings', 'projects', 'plugins']) {
+  test(`the update card shows on the ${where} page too, inside the screen`, async ({ page }) => {
+    await openChat(page);
+    await begin(page);
+    await page.evaluate((to) => (location.hash = to), where);
+    await expect(page.locator('.dock')).toBeHidden();
+    await page.evaluate(() => navigator.serviceWorker.dispatchEvent(new Event('controllerchange')));
+    await expect(page.locator('#update-now')).toBeInViewport({ ratio: 1 });
+  });
+}
+
 test('when a new release takes over, a popup says so with Update now and Later, and nothing reloads under the person', async ({ page }) => {
   await openChat(page);
   await begin(page);

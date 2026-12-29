@@ -57,7 +57,7 @@ const showSkills = skillsEnabled(import.meta.env.PUBLIC_CHAT_SKILLS);
       that the top bar's panel button hides and shows. */}
   <aside id="chat-sidebar" popover aria-label={en.yourChats} data-slot="app-sidebar">
     <div class="side-head" data-slot="sidebar-head">
-      <a href="/chat/" class="brand" aria-label="Shamwari"><img src="/apple-touch-icon.png" alt="" width="20" height="20" /><span class="wordmark">Shamwari</span></a>
+      <a href="/chat/" class="brand" aria-label="Shamwari"><span class="brand-mark" aria-hidden="true"></span><span class="wordmark">Shamwari</span></a>
       <button type="button" id="side-search" class="icon-btn" data-section="search" aria-label={en.search} data-i18n-attr="aria-label:search"><Icon name="search" class="i" /></button>
     </div>
     <div class="chats" data-slot="sidebar-body">
@@ -108,7 +108,7 @@ const showSkills = skillsEnabled(import.meta.env.PUBLIC_CHAT_SKILLS);
     <header class="topbar" data-slot="app-topbar">
       <button type="button" class="icon-btn menu-btn" popovertarget="chat-sidebar" aria-controls="chat-sidebar" aria-label={en.openChats}><Icon name="panel-left" class="i" /></button>
       <button type="button" id="side-toggle" class="icon-btn side-toggle" aria-pressed="false" aria-controls="chat-sidebar" aria-label={en.collapseChats} data-i18n-attr="aria-label:collapseChats"><Icon name="panel-left" class="i" /></button>
-      <a href="/chat/" class="brand" aria-label="Shamwari"><img src="/apple-touch-icon.png" alt="" width="20" height="20" /><span class="wordmark">Shamwari</span></a>
+      <a href="/chat/" class="brand" aria-label="Shamwari"><span class="brand-mark" aria-hidden="true"></span><span class="wordmark">Shamwari</span></a>
       {/* The chat's title (the page's one heading) and a quiet subtitle; the whole block is one button that opens the chat's menu. */}
       <div class="chat-head">
         <div class="chat-heading">
@@ -172,12 +172,12 @@ const showSkills = skillsEnabled(import.meta.env.PUBLIC_CHAT_SKILLS);
         <template id="glyphs">{(['copy', 'share-up', 'bookmark', 'check', 'list-ordered', 'search', 'shield', 'sparkles', 'book', 'sparkle', 'chevron-right', 'alert-circle', 'clock', 'smartphone', 'loader', 'eye'] as const).map((n) => <Icon name={n} class="gl" />)}</template>
       </div>
 
+      {/* "A new version is available" (main.ts, update-reload.ts): kept until the person answers. It stands outside the dock, which
+          Settings and the other pages hide: an update that is ready has to be seen from wherever they are. */}
+      <div class="app-note"><UpdatePrompt /></div>
+
       {/* The prompt box, docked at the bottom. */}
       <div class="dock">
-        {/* "A new version is available": Mzizi's toast (a card at the bottom, centred on a phone, at the right from 40rem),
-            kept until the person answers. While the page is in view the update waits for them; in the background it
-            applies by itself (main.ts, update-reload.ts). */}
-        <UpdatePrompt />
         {/* "Keep Shamwari close": offered from the second visit, once, until it is answered (install-card.ts). It wears the
             update card's look. An iPhone has no install button for a page to press, so there it gives the three taps. */}
         <div id="install-note" data-slot="mzizi-update-prompt" data-look="shell" data-state="closed" role="group" aria-labelledby="install-note-title">
@@ -243,7 +243,7 @@ const showSkills = skillsEnabled(import.meta.env.PUBLIC_CHAT_SKILLS);
   </div>
   {/* Signed out: a whole screen, and nothing else. With a session the page never shows this. */}
   <main id="auth" class="signin-screen" aria-labelledby="auth-title" hidden>
-    <img class="mark" src="/apple-touch-icon.png" alt="" width="48" height="48" />
+    <span class="brand-mark" aria-hidden="true"></span>
     <h1 id="auth-title" tabindex="-1" data-i18n="appName">Shamwari Chat</h1>
     <button type="button" id="mukoko-signin" class="btn primary" disabled aria-describedby="mukoko-soon" data-i18n="authMukoko">Sign in with Mukoko</button>
     <p id="mukoko-soon" class="small" data-i18n="authMukokoSoon">Mukoko sign-in is coming soon.</p>
