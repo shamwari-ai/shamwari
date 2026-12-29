@@ -355,13 +355,13 @@ test('the drawer pins a chat, files it in a project, keeps a saved answer, and d
   await expect(page.locator('#pinned-list')).toContainText('Is everyone equal');
   await page.keyboard.press('Escape');
 
-  // Keep the answer: it appears under Artifacts and opens in a dialog with its source.
+  // Keep the answer: it appears under Artifacts and opens in the panel with its source.
   await page.getByRole('button', { name: 'Save answer' }).click();
   await expect(page.locator('#toast')).toContainText('Saved to Artifacts');
   await openSection(page, 'Artifacts');
   await page.locator('#artifact-list a').first().click();
-  await expect(page.locator('#artifact-view')).toBeVisible();
-  await expect(page.locator('#artifact-cites li').first()).toBeVisible();
+  await expect(page.locator('#side-panel')).toBeVisible();
+  await expect(page.locator('#artifact-cites a').first()).toBeVisible();
   await page.getByRole('button', { name: 'Close', exact: true }).click();
 
   // It all survives a reload (it is on the device) and goes with Delete history.
