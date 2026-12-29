@@ -7,7 +7,7 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
+    "deploy": "wrangler deploy --tag \"$(git rev-parse --short=12 HEAD)\"",
     "typecheck": "tsc --noEmit",
     "tail": "wrangler tail",
     "test": "vitest run",
