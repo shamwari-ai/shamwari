@@ -30,9 +30,9 @@ Both calls answer `{ status, body, retryAfter? }`, plain data that the gateway t
 
 ## What holds it safe
 
-- **Only the gateway may call.** A service binding to this Worker must carry `props: { caller:
-  "shamwari-gateway" }`. `props` are set in the calling Worker's configuration, so only somebody who can deploy
-  to this Cloudflare account can choose them. Any other caller gets `caller_not_allowed`.
+- **Only the gateway may call.** A service binding to this Worker must carry the `props`
+  `{ caller: "shamwari-gateway" }`. `props` are set in the calling Worker's configuration, so only somebody who
+  can deploy to this Cloudflare account can choose them. Any other caller gets `caller_not_allowed`.
 - **The servers and their tools are a fixed list in the code** (`src/plugins.ts`). A caller cannot name an
   address, and a tool that is not listed is refused, whoever asks. No tool that writes is listed. To add a
   server or a tool, change the list in a pull request.
