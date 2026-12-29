@@ -75,6 +75,13 @@ export function parseCitations(v: unknown): Citation[] {
   });
 }
 
+/** The project's repositories the answer was written without. */
+function unreadOf(v: unknown): Pick<Answer, 'repositoriesUnread'> {
+  const { unread } = asObject(v);
+  const names = Array.isArray(unread) ? unread.slice(0, 3).flatMap((r) => str(asObject(r).repository)?.slice(0, 140) ?? []) : [];
+  return names.length ? { repositoriesUnread: names } : {};
+}
+
 /** Turn the gateway's JSON into an Answer, or null if it is not an answer at all. */
 export function parseAnswer(body: unknown): Answer | null {
   const b = asObject(body) as Partial<ChatResponse>;
@@ -97,6 +104,7 @@ export function parseAnswer(body: unknown): Answer | null {
     citations: parseCitations(meta.citations),
     ...(typeof meta.memory_chars === 'number' ? { memoryChars: meta.memory_chars } : {}),
     ...(meta.answered_without_own_information === true ? { withoutOwnInformation: true as const } : {}),
+    ...unreadOf(meta.repositories),
   };
 }
 

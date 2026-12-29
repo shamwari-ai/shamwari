@@ -413,6 +413,10 @@ notes and finished tasks. `src/chat/task.ts` holds what may follow what, `src/ch
   `#projects/edit/new` (or `/edit/<id>`) names it and says what it is for. A task, chat or answer says which project it is in; a
   project keeps no list of its own, so the project's page and the Tasks page cannot disagree. What a project is for is shown to the
   person only: it is not sent with a question.
+- **GitHub repositories** (`src/chat/repositories-ui.ts`). A project can name up to three public repositories. The gateway checks
+  one when it is added (`POST /v1/projects/repositories`) and reads them for each question asked in the project's chats; the device
+  keeps only which ones were chosen. They are not sent with a question about the person's own information. When one could not be
+  read, the answer says so. Signed-in people only. Private repositories need a linked GitHub account, which is not here yet.
 
 ## Attachments, phase 1: on this device only (2026-11-12)
 
