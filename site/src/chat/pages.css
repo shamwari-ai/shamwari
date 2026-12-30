@@ -114,13 +114,14 @@
 /* Task conversation is a projection of the existing saved chat, using the same semantic message slots. */
 [data-page='tasks/*'] { touch-action: pan-y; }
 #task-navigation { justify-content: space-between; }
-.task-status-summary { display: grid; gap: var(--gap-floor); text-align: end; }
+.task-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--gap-floor) var(--inset-floor); color: var(--quiet); font-size: var(--ui); overflow-wrap: anywhere; }
+.task-conversation-actions { justify-content: start; }
+.task-conversation-preview > h3 { margin-block: 0 var(--gap-floor); font-size: var(--ui); }
 .task-message-meta { color: var(--quiet); font-size: var(--ui); }
-.task-transcript { display: flex; flex-direction: column; gap: var(--gap-floor); padding: var(--inset-floor); }
-.task-transcript > * + * { border-top: 0; }
-.task-message { display: grid; gap: var(--gap-floor); padding: var(--inset-floor); border: var(--hairline); border-radius: var(--box); overflow-wrap: anywhere; }
+.task-transcript { display: flex; flex-direction: column; gap: var(--inset-floor); }
+.task-message { display: grid; gap: var(--gap-floor); padding-block: var(--gap-floor); overflow-wrap: anywhere; }
 .task-message > p { margin: 0; white-space: pre-wrap; }
-.task-message[data-from='me'] { background: var(--fill-on); margin-inline-start: var(--inset-floor); }
+.task-message[data-from='me'] { align-self: end; max-inline-size: 85%; padding: var(--inset-floor); background: var(--fill-on); border-radius: var(--box); }
 .task-transcript details > summary { min-block-size: var(--ctl); cursor: pointer; }
 .task-attention { display: inline-block; inline-size: var(--gap-floor); block-size: var(--gap-floor); border-radius: var(--radius-full); background: var(--project-accent, var(--primary)); margin-inline-start: var(--gap-floor); vertical-align: middle; }
 
