@@ -196,7 +196,9 @@ test('mobile drawer reveals 85% behind the page, with the same toggle, footer ac
   }
   expect(await drawer.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   await opener.click();
-  await expect.poll(async () => Math.round((await main.boundingBox())!.x)).toBe(0);
+  // Closing restores the page to the canonical mineral-strip inset, not behind the strip.
+  const inset = await page.evaluate(() => parseFloat(getComputedStyle(document.body).paddingLeft) || 0);
+  await expect.poll(async () => Math.round((await main.boundingBox())!.x)).toBe(Math.round(inset));
   await expect(opener).toHaveAccessibleName('Open chats');
   await expect(opener).toBeVisible();
 });

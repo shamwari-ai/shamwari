@@ -113,7 +113,7 @@ export async function closeChats(page: Page) {
     const main = document.querySelector('[data-slot="app-main"]') as HTMLElement | null;
     const side = document.querySelector('#chat-sidebar') as HTMLElement | null;
     // Done: the page is reachable, and the drawer has left the screen (display: none once its exit has finished).
-    return !!main && !main.inert && !document.documentElement.dataset.drawer && !!side && getComputedStyle(side).display === 'none' && Math.abs(main.getBoundingClientRect().left) < 0.5;
+    return !!main && !main.inert && !document.documentElement.dataset.drawer && !!side && getComputedStyle(side).display === 'none' && Math.abs(main.getBoundingClientRect().left - (parseFloat(getComputedStyle(document.body).paddingLeft) || 0)) < 0.5;
   });
 }
 

@@ -87,6 +87,9 @@ export const FLOOR = [
   '--leading-floor',
   '--control-floor',
   '--size-control-sm',
+  '--space-page-x',
+  '--space-page-x-wide',
+  '--space-pill-x-dense',
   '--space-card-dense',
   '--space-control-gap',
 ];

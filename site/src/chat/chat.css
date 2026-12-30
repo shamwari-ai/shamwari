@@ -340,7 +340,8 @@ html[data-view='pending'] dialog {
     transform: translateX(0);
   }
   [data-slot='app-shell']:has([data-slot='app-sidebar']:popover-open) [data-slot='app-main'] {
-    transform: translateX(var(--side-w));
+    /* The mobile mineral strip already insets the closed page; reveal flush with the drawer. */
+    transform: translateX(calc(var(--side-w) - var(--strip-room, 0px)));
     touch-action: pan-y;
   }
   /* The same toggle remains reachable on the exposed edge, including 320px. */
@@ -399,7 +400,13 @@ html[data-view='pending'] dialog {
 
 .side-head {
   justify-content: space-between;
+  flex-wrap: wrap;
   border-bottom: var(--hairline);
+}
+/* After Mzizi's sidebar head gives its first child flex space, keep the brand's hit area at the touch floor. */
+.side-head .brand {
+  min-width: var(--ctl);
+  flex-wrap: wrap;
 }
 .brand {
   display: inline-flex;
@@ -560,7 +567,7 @@ details:not([open]) > summary .chats-chev {
   display: flex;
   align-items: center;
   gap: var(--gap-floor);
-  padding: var(--gap-floor) var(--page-inset);
+  padding: var(--gap-floor) var(--bar-inset);
   border-bottom: var(--hairline);
   font-size: var(--ui);
 }
@@ -1019,6 +1026,9 @@ summary > .cite-title {
   .cite-heading,
   summary > .cite-title {
     white-space: normal;
+  }
+  .cite-more > summary {
+    padding-inline: var(--space-pill-x-dense);
   }
   .badge {
     position: absolute;
