@@ -169,3 +169,20 @@ claimed here.
 
 The first project settings step saves guidance on the device and lets the person explicitly copy it into a chat. Automatically applying
 instructions or file context needs a scoped runtime path. Track task execution and approvals in [#597](https://github.com/shamwari-ai/shamwari/issues/597).
+
+
+### Task conversation and attention (PR #609)
+
+The task detail shows the task's own saved conversation, with earlier messages
+collapsed, previous/next task navigation and horizontal touch swipes within its
+project. Reply opens the existing chat composer at that task's dedicated chat.
+The originating chat and dedicated chat expose links to their associated tasks;
+links resolve existing account-local task IDs, not model-authored URLs.
+Attention markers use the project's Mzizi palette tone (the app primary tone
+for an uncoloured task). They reflect the persisted needs-input, review or failed
+state, or an unread response in the dedicated task chat.
+
+This is an account-local UI projection, not a cloud executor or proof of
+server-side task persistence. Durable run events, task steps, approval cards,
+AI-created tasks and authorized cross-device replay still need the runtime
+contracts in #597 and #598. No tool permission is granted by opening a task.
