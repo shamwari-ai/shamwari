@@ -13,7 +13,7 @@ describe('marketing site links', () => {
 
   it('links to the canonical public release notes without adding a marketing route', () => {
     expect(PAGES.filter((p) => p.label === 'Release notes')).toEqual([
-      { path: 'https://docs.shamwari.ai/release-notes/', label: 'Release notes', external: true },
+      { path: 'https://github.com/shamwari-ai/shamwari/releases', label: 'Release notes', external: true },
     ]);
   });
 
