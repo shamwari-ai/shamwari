@@ -17,6 +17,7 @@ export interface TasksHost {
   say(text: string): void;
   newId(): string;
   openChat(id: string, initial?: Thread): Promise<void>;
+  thread(): Thread;
   go(section: 'tasks' | 'projects', item?: string): void;
 }
 export interface TaskData {
@@ -229,7 +230,7 @@ export function bindTasks(theHost: TasksHost, theWords: () => Words, theRedraw: 
     const link = $<HTMLAnchorElement>(direction === 'next' ? 'task-next' : 'task-previous');
     if (!link.hidden && link.hasAttribute('href')) link.click();
   });
-  $('task-conversation').addEventListener('click', async () => {
+  const openConversation = async (useInstructions: boolean) => {
     const [id, gen, hash] = [open, host.store.generation, location.hash];
     try {
       const task = (await host.store.tasks()).find((item) => item.id === id);
@@ -237,10 +238,20 @@ export function bindTasks(theHost: TasksHost, theWords: () => Words, theRedraw: 
       // Use a stable ID within the active account's store, and start with no
       // project repository context, tools, or messages from the source chat.
       await host.openChat(id, { id, title: task.title, updatedAt: Date.now(), messages: [], place: 'device' });
+      if (!useInstructions || gen !== host.store.generation || host.thread().id !== id || !$('#thread').checkVisibility()) return;
+      const composer = $<HTMLTextAreaElement>('q');
+      const brief = [task.title, task.notes?.trim()].filter(Boolean).join('\n\n');
+      const draft = composer.value.trimEnd();
+      // The person reviews the editable text and sends it through the normal composer.
+      if (!draft.endsWith(brief)) composer.value = draft ? `${draft}\n\n${brief}` : brief;
+      composer.dispatchEvent(new Event('input', { bubbles: true }));
+      composer.focus({ preventScroll: true });
     } catch {
       host.say(words().taskChatUnavailable);
     }
-  });
+  };
+  $('task-conversation').addEventListener('click', () => void openConversation(false));
+  $('task-use-instructions').addEventListener('click', () => void openConversation(true));
   $('task-delete').addEventListener('click', async () => {
     const [id, gen] = [open, host.store.generation];
     if (!confirm(words().deleteTaskConfirm)) return;
