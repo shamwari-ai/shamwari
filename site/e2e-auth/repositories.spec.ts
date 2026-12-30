@@ -167,18 +167,26 @@ test('what happens to a private repository is said before one can be chosen, and
   await makeProject(page, 'Harvest');
   await expect(box(page)).toContainText('Linked to GitHub as tariro.');
   await expect(box(page)).toContainText("go to Shamwari's Cloud AI, which runs on other companies' computers, to write the answer. They are never used for training.");
-  await box(page).getByRole('button', { name: 'Choose a private repository' }).click();
-  await expect(page.locator('#github-repository option'), 'public ones are added by name').toHaveText(['tariro/books']);
+  await box(page).getByRole('button', { name: 'Choose repositories from GitHub' }).click();
+  const picker = page.locator('#github-repository');
+  await expect(picker.getByRole('button')).toHaveCount(2);
+  await picker.getByRole('button', { name: 'tariro/books' }).click();
+  await picker.getByRole('button', { name: 'tariro/open' }).click();
+  await expect(picker.getByRole('button', { pressed: true })).toHaveCount(2);
   await expect(box(page).getByRole('link')).toHaveAttribute('rel', 'noopener noreferrer');
   const { violations } = await new AxeBuilder({ page }).include('#projects-page').analyze();
   expect(violations).toEqual([]);
-  await box(page).getByRole('button', { name: 'Add private repository' }).click();
+  await box(page).getByRole('button', { name: 'Add selected repositories' }).click();
   await expect(group(page)).toContainText('tariro/books');
   await expect(group(page)).toContainText('Private. Read with your GitHub account.');
+  await expect(group(page)).toContainText('tariro/open');
   await page.getByRole('button', { name: 'New chat in this project' }).click();
   await ask(page, 'Is everyone equal under the law?');
   await expect(page.locator('.cite').first()).toBeVisible();
-  expect(sent.at(-1)!.repositories).toEqual([{ repository: 'tariro/books', repository_id: 21, private: true }]);
+  expect(sent.at(-1)!.repositories).toEqual([
+    { repository: 'tariro/books', repository_id: 21, private: true },
+    { repository: 'tariro/open', repository_id: 22 },
+  ]);
 });
 
 test('after changing what Shamwari may see, the list is asked for again, and coming back from that says nothing', async ({ page, context }) => {
@@ -186,9 +194,9 @@ test('after changing what Shamwari may see, the list is asked for again, and com
   await context.route('https://github.com/**', (route) => route.fulfill({ body: 'GitHub' }));
   await start(page);
   await makeProject(page, 'Harvest');
-  const choose = box(page).getByRole('button', { name: 'Choose a private repository' });
+  const choose = box(page).getByRole('button', { name: 'Choose repositories from GitHub' });
   await choose.click();
-  await expect(box(page)).toContainText('Shamwari cannot see any private repository of yours yet.');
+  await expect(box(page)).toContainText('There are no more repositories to add from this GitHub connection.');
   await box(page).getByRole('link', { name: 'Choose what Shamwari may see on GitHub' }).click();
   await choose.click();
   await expect.poll(() => calls.filter((c) => c.action === 'repositories').length).toBe(2);
@@ -202,8 +210,9 @@ test('signing out leaves no name of the account or of a private repository in th
   // Somebody the app can tell apart, so that what they keep is their own.
   await start(page, Buffer.from(JSON.stringify({ sub: 'user_tariro' })).toString('base64url'));
   await makeProject(page, 'Harvest');
-  await box(page).getByRole('button', { name: 'Choose a private repository' }).click();
-  await box(page).getByRole('button', { name: 'Add private repository' }).click();
+  await box(page).getByRole('button', { name: 'Choose repositories from GitHub' }).click();
+  await box(page).getByRole('button', { name: 'tariro/books' }).click();
+  await box(page).getByRole('button', { name: 'Add selected repositories' }).click();
   await expect(group(page)).toContainText('tariro/books');
   await openAccount(page, 'sign-out');
   await page.locator('#signout-confirm').click();
@@ -227,7 +236,7 @@ test('a link that GitHub has ended is offered again', async ({ page }) => {
   await account(page, { status: linked, repositories: { status: 409, json: { error: 'not_linked' } } });
   await start(page);
   await makeProject(page, 'Harvest');
-  await box(page).getByRole('button', { name: 'Choose a private repository' }).click();
+  await box(page).getByRole('button', { name: 'Choose repositories from GitHub' }).click();
   await expect(page.locator('#repository-note')).toHaveText('Link your GitHub account again.');
   await expect(box(page).getByRole('button', { name: 'Link GitHub' })).toBeVisible();
 });

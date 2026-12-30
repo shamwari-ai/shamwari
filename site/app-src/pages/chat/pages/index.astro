@@ -150,17 +150,27 @@ const themes = [
             </div>
             <SettingsGroup title="t:taskCompleted" rows><div id="project-done" class="page-rows" /></SettingsGroup>
             <SettingsGroup title="t:chats" rows><div id="project-chats" class="page-rows" data-of="chats" /></SettingsGroup>
-            <button type="button" id="project-chat-new" class="btn">t:newChatHere</button>
+            <div class="page-stack">
+              <button type="button" id="project-chat-new" class="btn">t:newChatHere</button>
+              <details id="project-chat-attach" hidden>
+                <summary>t:attachExistingChat</summary>
+                <form id="project-chat-attach-form" class="page-stack">
+                  <label for="project-chat-select">t:chooseExistingChat</label>
+                  <select id="project-chat-select" required></select>
+                  <button type="submit" class="btn">t:attachChat</button>
+                </form>
+              </details>
+            </div>
             <SettingsGroup title="t:artifacts" rows><div id="project-artifacts" class="page-rows" data-of="artifacts" /></SettingsGroup>
             <SettingsGroup title="t:repositories" description="t:repositoriesHelp" rows>
               <div id="project-repositories" class="page-rows" />
               <div class="page-stack page-pad">
+                <div id="github-account" class="page-stack" hidden />
                 <form id="repository-form" class="page-stack" autocomplete="off">
                   <label for="repository-name">t:repositoryName</label>
                   <input id="repository-name" maxlength="200" required autocapitalize="none" spellcheck="false" placeholder="owner/name" />
                   <button type="submit" class="btn">t:repositoryAdd</button>
                 </form>
-                <div id="github-account" class="page-stack" hidden />
                 <p id="repository-note" role="status"></p>
               </div>
             </SettingsGroup>

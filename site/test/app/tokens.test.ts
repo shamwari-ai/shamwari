@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { FLOOR, WANTED, generate } from '../../scripts/chat-tokens.mjs';
+import { FLOOR, WANTED, generate, generateProjectPalette } from '../../scripts/chat-tokens.mjs';
 
 // The chat's tokens are generated from @bundu/ui (scripts/chat-tokens.mjs). If the package changes a value, or someone edits the
 // output by hand, this fails until the generator is run again.
@@ -9,6 +9,7 @@ describe('chat tokens', () => {
 
   it('is exactly what @bundu/ui says', () => {
     expect(css).toBe(generate());
+    expect(readFileSync(new URL('../../src/chat/project-palette.css', import.meta.url), 'utf8')).toBe(generateProjectPalette());
   });
 
   it('has every token the chat names, in light, and dark under the device scheme and data-theme', () => {
