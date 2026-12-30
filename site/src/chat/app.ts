@@ -232,7 +232,9 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   let epoch = 0;
   // Composer text is local to a chat and must never follow an account or history reset.
   const drafts = new Map<string, string>();
-  const forgetChats = () => { live.clear(); drafts.clear(); input.value = ''; };
+  const draftBusy = () => setBusy('draft', drafts.size > 0);
+  const forgetChats = () => { live.clear(); drafts.clear(); input.value = ''; draftBusy(); };
+  const forgetDraft = (id: string) => { drafts.delete(id); draftBusy(); };
   /** The start-up renewal while it is in flight (Mukoko only). A send in that window waits for it. */
   let startup: Promise<void> | null = null;
 
@@ -432,6 +434,16 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       pagesCode = null; // no network: the next opening tries again
       return null;
     }));
+  // A standalone draft without a saved message has no history entry to reopen.
+  // Return to it instead of hiding it behind a different chat or project's context.
+  const holdNewDraft = () => {
+    if (thread.messages.length || thread.title || !input.value.trim()) return false;
+    showSection('chat');
+    closeDrawer();
+    $('#toast').textContent = strings().draftPending;
+    input.focus({ preventScroll: true });
+    return true;
+  };
   const pagesHost = {
     apiBase: opts.apiBase,
     strings,
@@ -450,6 +462,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     whenOf: (at: number) => whenOf(at),
     openChat: (id: string, initial?: Thread) => openThread(id, initial),
     newChatIn: (projectId: string) => {
+      if (holdNewDraft()) return;
       $('#new-chat').click();
       thread.projectId = projectId;
       syncChatTools();
@@ -474,7 +487,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     setOnInChat: (ids: string[]) => setSkillsOn(ids),
     say: (text: string) => void ($('#toast').textContent = text),
     newId,
-    go: (section: 'chat' | 'projects' | 'tasks' | 'plugins', item?: string) => showSection(section, true, item),
+    go: (section: 'projects' | 'tasks' | 'plugins', item?: string) => showSection(section, true, item),
   };
   const showPage = async (name: Exclude<Section, 'chat'>, page?: string) => {
     const failed = document.querySelector<HTMLElement>(`#${name}-page > [data-page-failed]`);
@@ -560,7 +573,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     // An async account read must not override a newer workspace navigation.
     const gen = store.generation + location.hash;
     const found = (await listThreads()).find((x) => x.id === id) ?? initial;
-    if (!found || gen !== store.generation + location.hash) return;
+    if (!found || gen !== store.generation + location.hash || id !== thread.id && holdNewDraft()) return;
     live.set(id, found);
     thread = found;
     attach.clear(); // what was being added belongs to the chat it was added in
@@ -593,9 +606,9 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
           drop: async (t) => {
             t.messages = [];
             live.delete(t.id);
-            drafts.delete(t.id);
             void store.removeFilesOf(t.id).catch(() => undefined);
             await store.remove(t.id);
+            forgetDraft(t.id);
             if (t === thread) thread = fresh();
           },
           changed: (ids) => {
@@ -762,12 +775,12 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       void sync()?.then((k) => k?.soon());
     }
     live.delete(t.id);
-    drafts.delete(t.id);
     void store.removeFilesOf(t.id).catch(() => undefined); // its attachments go with it
     const wasOpen = t.id === thread.id;
     if (wasOpen) attach.clear();
     t.messages = [];
     await save(t); // an empty thread is removed from the store
+    forgetDraft(t.id);
     if (wasOpen) {
       thread = fresh();
       rebuild();
@@ -1497,8 +1510,9 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   };
   $('#choose-model').addEventListener('click', () => void openModelPicker());
   const autosize = () => {
-    drafts.set(thread.id, input.value);
-    setBusy('draft', !!input.value.trim()); // text in the question box is not reloaded away by a release
+    if (input.value.trim()) drafts.set(thread.id, input.value);
+    else drafts.delete(thread.id);
+    draftBusy(); // text in the question box is not reloaded away by a release
     form.toggleAttribute('data-draft', !!input.value);
     syncComposer();
     sendBtn.disabled = !input.value.trim(); // the round send button is muted until there is something to send
@@ -1581,10 +1595,13 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   });
   $('#new-chat').addEventListener('click', () => {
     showSection('chat'); // a new chat is a chat: the drawer's next opening shows the chats again
+    if (holdNewDraft()) return;
     attach.clear();
-    thread = fresh();
-    rebuild();
-    void renderHistory();
+    if (thread.messages.length || thread.title || thread.projectId) {
+      thread = fresh();
+      rebuild();
+      void renderHistory();
+    }
     input.focus();
   });
 

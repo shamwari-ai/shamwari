@@ -9,6 +9,7 @@ export const nd: Strings = {
   placeholder: 'Buza umbuzo',
   send: 'Thumela',
   newChat: 'Ingxoxo entsha',
+  draftPending: 'Qedisa kumbe usule umlayezo ongakathunyelwa ungakavuli enye ingxoxo.',
   collapseChats: 'Vala uhlu lwengxoxo',
   search: 'Funa',
   recents: 'Zakamuva',

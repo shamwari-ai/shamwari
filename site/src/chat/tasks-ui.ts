@@ -19,7 +19,7 @@ export interface TasksHost {
   openChat(id: string, initial?: Thread): Promise<void>;
   thread(): Thread;
   inChat(): boolean;
-  go(section: 'chat' | 'tasks' | 'projects', item?: string): void;
+  go(section: 'tasks' | 'projects', item?: string): void;
 }
 export interface TaskData {
   tasks: Task[];
@@ -243,23 +243,13 @@ export function bindTasks(theHost: TasksHost, theWords: () => Words, theRedraw: 
   const openConversation = async (useInstructions: boolean) => {
     const [id, gen, hash] = [open, host.store.generation, location.hash];
     try {
-      const tasks = await host.store.tasks();
-      const task = tasks.find((item) => item.id === id);
+      const task = (await host.store.tasks()).find((item) => item.id === id);
       if (!task || gen !== host.store.generation || id !== open || hash !== location.hash) return;
-      const composer = $<HTMLTextAreaElement>('q');
-      const source = host.thread();
-      // A new, unsent standalone chat has no history entry to return to. Keep
-      // its draft on screen rather than hide it in a thread the user cannot reopen.
-      if (source.id !== id && !source.messages.length && composer.value.trim() && !tasks.some((item) => item.id === source.id)) {
-        host.go('chat');
-        host.say(words().taskDraftPending);
-        composer.focus({ preventScroll: true });
-        return;
-      }
       // Use a stable ID within the active account's store, and start with no
       // project repository context, tools, or messages from the source chat.
       await host.openChat(id, { id, title: task.title, updatedAt: Date.now(), messages: [], place: 'device' });
       if (!useInstructions || gen !== host.store.generation || host.thread().id !== id || !host.inChat()) return;
+      const composer = $<HTMLTextAreaElement>('q');
       const brief = [task.title, task.notes?.trim()].filter(Boolean).join('\n\n');
       const draft = composer.value.trimEnd();
       // The person reviews the editable text and sends it through the normal composer.

@@ -16,6 +16,7 @@ export const en = {
   placeholder: 'Ask a question',
   send: 'Send',
   newChat: 'New chat',
+  draftPending: 'Finish or clear this unsent draft before opening another chat.',
   collapseChats: 'Collapse the chat list',
   search: 'Search',
   recents: 'Recents',
