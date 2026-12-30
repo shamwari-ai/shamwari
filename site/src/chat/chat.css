@@ -418,10 +418,10 @@ html[data-view='pending'] dialog {
 }
 .wordmark {
   font-family: var(--serif);
-  /* The cap only takes effect with enlarged text on a phone: the name is never broken in two. */
+  /* The name is one word; the preview label may wrap at enlarged text sizes. */
   font-size: min(var(--fs-h4), 7.5vw);
   font-weight: 600;
-  white-space: nowrap;
+  white-space: normal;
 }
 /* Keep profile and new-chat controls anchored below the independent list scroller. */
 .chats {
