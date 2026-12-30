@@ -171,7 +171,7 @@ function drawOne(item: string, { tasks, chats, projects }: TaskData, extras: { c
       node.querySelector('[data-slot="message-text"]')!.textContent = plainText(message.answer?.text ?? message.text);
       node.querySelector('time')!.textContent = host.whenOf(message.at);
       const attachments = node.querySelector('[data-slot="message-attachments"]')!;
-      if (message.attachments?.length) attachments.append(...message.attachments.map((attachment) => h('span', {}, attachment.name)));
+      if (message.attachments?.length) attachments.replaceChildren(...message.attachments.map((attachment) => h('span', {}, attachment.name)));
       else attachments.remove();
       return node;
     };
