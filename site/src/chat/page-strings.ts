@@ -140,6 +140,7 @@ const en = {
   taskNext: 'Next task',
   taskUpdated: 'Updated {when}',
   taskAttention: 'Needs your attention',
+  taskUnread: 'New messages',
   taskEarlierMessages: '{n} earlier messages',
   taskNoConversation: 'No messages in this task yet.',
   taskOpenChat: 'Open task chat',
@@ -328,6 +329,7 @@ export type PageStrings = typeof en;
 
 const sn: PageStrings = {
   ...en,
+  taskUnread: 'Mameseji matsva',
   profile: 'Purofaira',
   tabYou: 'Iwe',
   tabUsage: 'Mashandisiro',
@@ -435,6 +437,7 @@ const sn: PageStrings = {
 };
 const nd: PageStrings = {
   ...en,
+  taskUnread: 'Imilayezo emitsha',
   profile: 'Iphrofayili',
   tabYou: 'Wena',
   tabUsage: 'Ukusetshenziswa',

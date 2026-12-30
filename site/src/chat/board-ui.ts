@@ -1,4 +1,4 @@
-import { attentionFor } from './task-detail';
+import { attentionKind } from './task-detail';
 import { groupOf, movesFor, tasksForProject, type Task, type TaskGroup } from './task';
 import type { TaskData } from './tasks-ui';
 import { h } from './render';
@@ -63,11 +63,13 @@ function moveMenu(task: Task, s: Words): HTMLElement {
 function card(task: Task, { projects, chats }: TaskData, s: Words): HTMLElement {
   // An executor's task is moved by what the executor reports, never by hand.
   const mine = movesFor(task).length > 0;
+  const kind = attentionKind(task, chats);
   const el = taskItem(task, 'card', {
     title: task.title,
+    description: task.notes?.trim().replace(/\s+/g, ' '),
     project: projectId ? undefined : projects.find((p) => p.id === task.projectId)?.name,
     tick: mine && s.taskTick.replace('{title}', task.title),
-    attention: attentionFor(task, chats) ? s.taskAttention : undefined,
+    attention: kind ? { kind, label: kind === "unread" ? s.taskUnread : s.taskAttention } : undefined,
     tone: projects.find((p) => p.id === task.projectId)?.tone,
   });
   if (!mine) return el;

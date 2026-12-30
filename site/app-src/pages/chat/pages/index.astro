@@ -685,7 +685,7 @@ const themes = [
   <template id="work-rows">
     {Object.entries(rowIcons).map(([kind, icon]) => <div data-row={kind}><SettingsRow label="-" description="-" note="-" icon={icon} href="#" /></div>)}
     {/* Tasks and the board (src/chat/task-item.ts, board-ui.ts). */}
-    <div data-row="task"><TaskItem title="-" state="todo" stateLabel="-" project="-" when="-" tick="-" href="#" /></div>
+    <div data-row="task"><TaskItem title="-" description="-" attention={{kind: "unread", label: "-"}} state="todo" stateLabel="-" project="-" when="-" tick="-" href="#" /></div>
     {Object.entries(TASK_STATES).map(([state, { icon }]) => <div data-row={`mark-${state}`}><span data-slot="task-mark"><Icon name={icon} /></span></div>)}
     <div data-row="task-column"><TaskColumn title="-" id="-" count={0} /></div>
     <div data-row="task-menu"><ActionMenu id="-" label="-" items={moves} /></div>

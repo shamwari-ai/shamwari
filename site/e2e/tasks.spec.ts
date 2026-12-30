@@ -101,6 +101,8 @@ test('a task made from a chat keeps the chat and its project, and outlives the p
   await link.click();
   await expect(page.locator('#task-in')).toHaveText('Harvest');
   await page.locator('#task-chat a', { hasText: 'When should I plant maize?' }).click();
+  await expect(page.locator('#thread')).toBeVisible();
+  await expect(link).toBeVisible();
   await page.reload();
   await page.waitForSelector('html[data-ready="true"]');
   await expect(link).toBeVisible();
@@ -151,6 +153,20 @@ test('each task opens its own chat and a missing task cannot open one', async ({
   await expect(page.locator('#task-conversation')).toBeHidden();
 });
 
+test('opening a task chat cannot overwrite a newer workspace route', async ({ page }) => {
+  await openChat(page);
+  await addTask(page, 'Race seed');
+  await row(page, 'Race seed').getByRole('link').click();
+  await expect(page.locator('#task-conversation')).toBeVisible();
+  await page.evaluate(() => {
+    document.getElementById('task-conversation')!.click();
+    location.hash = '#tasks';
+  });
+  await expect(page.locator('#tasks-page [data-page="tasks"]')).toBeVisible();
+  await expect(row(page, 'Race seed')).toBeVisible();
+  await expect(page).toHaveURL(/#tasks$/);
+});
+
 test('attention dots use the project tone and real saved task state', async ({ page }) => {
   await openChat(page);
   await makeProject(page, 'Harvest');
@@ -169,7 +185,7 @@ test('attention dots use the project tone and real saved task state', async ({ p
     });
     try {
       await new Promise<void>((resolve, reject) => {
-        const tx = db.transaction(['tasks', 'projects'], 'readwrite');
+        const tx = db.transaction(['tasks', 'projects', 'threads'], 'readwrite');
         tx.oncomplete = () => resolve();
         tx.onabort = () => reject(tx.error);
         const tasks = tx.objectStore('tasks');
@@ -178,7 +194,12 @@ test('attention dots use the project tone and real saved task state', async ({ p
         list.onsuccess = () => {
           const t = list.result.find((item) => item.title === 'Order seed');
           if (!t) return tx.abort();
-          tasks.put({ ...t, status: 'needs_input' });
+          tasks.put({ ...t, notes: 'Evidence', status: 'needs_input' });
+          const threads = tx.objectStore('threads');
+          for (const [id, title, status, unread] of [['fixture-unread', 'Unread task', 'open', true], ['fixture-both', 'Both task', 'needs_input', true], ['fixture-none', 'No marker', 'open', false]] as const) {
+            tasks.put({ ...t, id, title, status, notes: unread ? 'Evidence' : undefined });
+            if (unread) threads.put({ id, title, updatedAt: 1, messages: [{ id: 'q', role: 'user', text: 'Question', at: 1 }, { id: 'm', role: 'assistant', text: 'Answer ' + 'Readable reply. '.repeat(160), at: 2 }], unreadReplyIds: ['m'], place: 'device' });
+          }
           const project = projects.get(t.projectId);
           project.onsuccess = () => {
             if (!project.result) return tx.abort();
@@ -194,6 +215,12 @@ test('attention dots use the project tone and real saved task state', async ({ p
   const dot = row(page, 'Order seed').getByRole('img', { name: 'Needs your attention' });
   await expect(dot).toBeVisible();
   await expect(dot).toHaveAttribute('data-tone', 'malachite');
+  await expect(dot).toHaveAttribute('data-attention', 'needs-attention');
+  await expect(row(page, 'Order seed').locator('[data-slot=task-description]')).toHaveText('Evidence');
+  await expect(row(page, 'Unread task').locator('[data-attention=unread]')).toHaveAttribute('aria-label', 'New messages');
+  await expect(row(page, 'Both task').locator('[data-attention=needs-attention]')).toHaveCount(1);
+  await expect(row(page, 'No marker').locator('[data-slot=task-attention], [data-slot=task-description]')).toHaveCount(0);
+  await expect(row(page, 'Unread task').getByRole('checkbox')).toBeVisible();
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme });
     await expect.poll(() => dot.evaluate((el) => {
@@ -206,6 +233,33 @@ test('attention dots use the project tone and real saved task state', async ({ p
       return actual === expected;
     })).toBe(true);
   }
+  await page.evaluate(() => void (location.hash = 'search'));
+  await page.locator('#search-all').fill('Unread task');
+  await expect(page.locator('#found-tasks [data-attention=unread]')).toBeVisible();
+  await page.evaluate(() => void (location.hash = 'projects'));
+  await page.locator('#project-list a').click();
+  await expect(page.locator('#project-tasks [data-attention=unread]')).toBeVisible();
+  await openTasks(page);
+  await page.getByRole('navigation', { name: 'Tasks' }).getByRole('link', { name: 'Board' }).click();
+  const card = (title: string) => page.locator('#task-board [data-task]', { hasText: title });
+  await expect(card('Unread task').locator('[data-attention=unread]')).toBeVisible();
+  await expect(card('Both task').locator('[data-attention=needs-attention]')).toHaveCount(1);
+  await expect(card('No marker').locator('[data-slot=task-attention], [data-slot=task-description]')).toHaveCount(0);
+  await card('Unread task').getByRole('link').click();
+  await page.getByRole('button', { name: 'Reply in task chat' }).click();
+  await expect(page.locator('#thread')).toBeVisible();
+  await expect(page.locator('#thread')).toContainText('Answer');
+  const divider = page.getByRole('separator', { name: 'New messages' });
+  await expect(divider).toBeVisible();
+  await page.getByRole('button', { name: 'Jump to the latest message' }).click();
+  await expect(divider).toHaveCount(0);
+  await openChats(page);
+  await page.locator('.side-primary').getByRole('button', { name: 'Tasks' }).click();
+  await expect(row(page, 'Unread task').locator('[data-slot=task-attention]')).toHaveCount(0);
+  await page.reload();
+  await page.waitForSelector('html[data-ready="true"]');
+  await openTasks(page);
+  await expect(row(page, 'Unread task').locator('[data-slot=task-attention]')).toHaveCount(0);
 });
 
 test('what is being typed is not wiped by something else changing, and a task that cannot be saved keeps its words', async ({ page }) => {

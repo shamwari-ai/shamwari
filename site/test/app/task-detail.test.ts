@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { attentionFor, taskNeighbours, swipeDirection } from '../../src/chat/task-detail';
+import { attentionFor, attentionKind, taskNeighbours, swipeDirection } from '../../src/chat/task-detail';
 import type { Task } from '../../src/chat/task';
 import type { Thread } from '../../src/chat/store';
 
@@ -16,6 +16,12 @@ describe('task detail projections', () => {
     for (const status of ['needs_input', 'ready_for_review', 'failed'] as const)
       expect(attentionFor(task('a', status), [])).toBe(true);
     expect(attentionFor(task('a', 'completed'), [])).toBe(false);
+  });
+
+  it('uses one explicit marker, action before unread, and clears it after reading', () => {
+    expect(attentionKind(task('a'), [chat('a', ['m'])])).toBe('unread');
+    expect(attentionKind(task('a', 'needs_input'), [chat('a', ['m'])])).toBe('needs-attention');
+    expect(attentionKind(task('a', 'running'), [chat('a')])).toBeUndefined();
   });
 
   it('moves within the selected project in list order without mutating the task list', () => {

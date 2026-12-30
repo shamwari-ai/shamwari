@@ -2,7 +2,7 @@ import type { Store, Thread, Project } from './store';
 import { createTask, editTask, findTasks, groupOf, movesFor, moveTask, tasksForProject, type Task, type TaskGroup, type TaskStatus } from './task';
 import { bindBoard, drawBoard, leaveBoard } from './board-ui';
 import { h, plainText } from './render';
-import { attentionFor, taskNeighbours, swipeDirection } from './task-detail';
+import { attentionKind, taskNeighbours, swipeDirection } from './task-detail';
 import { fillRows, type Words } from './rows';
 import { taskItem } from './task-item';
 
@@ -64,14 +64,16 @@ export function taskRow(task: Task, projects: Project[], opts: { project?: boole
   const look = projects.find((p) => p.id === task.projectId);
   const project = opts.project ? look?.name : undefined;
   const summary = task.notes?.trim().replace(/\s+/g, ' ');
+  const kind = attentionKind(task, opts.chats ?? []);
   const row = taskItem(task, 'row', {
     title: task.title,
     // `open`, `doing` and `completed` are the names of the lists they stand in.
     state: !mine && statusWord(task.status, s),
-    project: [project, summary].filter(Boolean).join(' · '),
+    project,
+    description: summary,
     when: host.whenOf(task.completedAt ?? task.updatedAt),
     tick: mine && s.taskTick.replace('{title}', task.title),
-    attention: attentionFor(task, opts.chats ?? []) ? s.taskAttention : undefined,
+    attention: kind ? { kind, label: kind === "unread" ? s.taskUnread : s.taskAttention } : undefined,
     tone: look?.tone,
   });
   const box = row.querySelector('input');
@@ -228,10 +230,10 @@ export function bindTasks(theHost: TasksHost, theWords: () => Words, theRedraw: 
     if (!link.hidden && link.hasAttribute('href')) link.click();
   });
   $('task-conversation').addEventListener('click', async () => {
-    const [id, gen] = [open, host.store.generation];
+    const [id, gen, hash] = [open, host.store.generation, location.hash];
     try {
       const task = (await host.store.tasks()).find((item) => item.id === id);
-      if (!task || gen !== host.store.generation || id !== open) return;
+      if (!task || gen !== host.store.generation || id !== open || hash !== location.hash) return;
       // Use a stable ID within the active account's store, and start with no
       // project repository context, tools, or messages from the source chat.
       await host.openChat(id, { id, title: task.title, updatedAt: Date.now(), messages: [], place: 'device' });

@@ -144,3 +144,4 @@
   text-underline-offset: 0.2em;
 }
 .chat-task-link .task-attention { flex-shrink: 0; }
+[data-slot="task-attention"][data-tone] { --primary: var(--project-accent); }
