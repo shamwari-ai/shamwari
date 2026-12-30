@@ -318,7 +318,9 @@ export async function drawAddedPlugins(theHost: AddedHost, theWords: () => Words
     $('plugin-form').addEventListener('submit', (e) => {
       e.preventDefault();
       const name = $<HTMLInputElement>('plugin-repository').value.trim();
-      if (name) void ask(name);
+      const folder = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/tree\/(?:HEAD|main)\/([^?#]+?)\/?(?:[?#].*)?$/i.exec(name);
+      if (folder) void ask(folder[1]!, folder[2]!);
+      else if (name) void ask(name);
     });
   }
   if (drawnFor !== host.store.generation) {

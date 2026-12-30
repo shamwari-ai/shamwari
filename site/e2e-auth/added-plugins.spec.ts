@@ -152,6 +152,19 @@ test('a repository with several plugins asks which, and each refusal says why', 
   await expect(found(page)).toContainText('farm/kit/plugins/two');
 });
 
+test('a GitHub folder link opens that plugin directly in a large marketplace', async ({ page }) => {
+  const repository = 'zai-org/zcode-plugins';
+  const path = 'external_plugins/jev-decisions';
+  const asked: unknown[] = [];
+  await start(page, (request) => {
+    asked.push(request);
+    return { json: plugin({ repository, path, also: { local_servers: 1 } }) };
+  });
+  await look(page, `https://github.com/${repository}/tree/main/${path}`);
+  await expect(found(page).getByRole('heading', { name: `${repository}/${path}` })).toBeVisible();
+  expect(asked).toEqual([{ repository, path }]);
+});
+
 test('a plugin we checked is chosen from our list, at the version we checked', async ({ page }) => {
   const asked: { repository: string; commit?: string }[] = [];
   let onList: unknown[] | null = [{ name: 'Garden help', description: 'Plans a garden.', repository: 'farm/kit', commit: COMMIT, path: 'plugins/two', license: 'MIT' }, { name: 'Broken', repository: 'a/b', path: '', commit: 'main' }];
