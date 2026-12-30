@@ -345,6 +345,10 @@ export function forget(): void {
   find('#usage')?.replaceChildren();
   if (filled) beside.closePanel();
   forgetGithubAccount();
+  const instructions = document.querySelector<HTMLTextAreaElement>('#project-instructions');
+  if (instructions) instructions.value = '';
+  document.querySelector('#project-instructions-text')?.replaceChildren();
+  document.querySelector('#project-instructions-note')?.replaceChildren();
   document.querySelectorAll(':is(main > [data-panel], #side-panel) .page-rows').forEach((el) => el.replaceChildren());
   document.querySelectorAll<HTMLInputElement>('main > [data-panel] input[type="search"]').forEach((el) => (el.value = ''));
   if (host) drawPerson();

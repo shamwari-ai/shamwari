@@ -106,6 +106,26 @@ test('a task made from a chat keeps the chat and its project, and outlives the p
   await expect(page.locator('#task-in')).toHaveText('No project');
 });
 
+test('each task opens its own chat and a missing task cannot open one', async ({ page }) => {
+  await openChat(page);
+  await addTask(page, 'Order seed');
+  await row(page, 'Order seed').getByRole('link').click();
+  const task = page.url();
+  await page.getByRole('button', { name: 'Open task chat' }).click();
+  await expect(page.locator('#thread')).toBeVisible();
+  await ask(page, 'When should I plant maize?');
+  await expect(page.locator('article.msg.bot:not(.pending)')).toHaveCount(1);
+  await page.goto(task);
+  await page.getByRole('button', { name: 'Continue task chat' }).click();
+  await expect(page.locator('#thread')).toContainText('When should I plant maize?');
+  await addTask(page, 'Fix pump');
+  await row(page, 'Fix pump').getByRole('link').click();
+  await page.getByRole('button', { name: 'Open task chat' }).click();
+  await expect(page.locator('#thread')).not.toContainText('When should I plant maize?');
+  await page.evaluate(() => void (location.hash = '#tasks/missing'));
+  await expect(page.locator('#task-conversation')).toBeHidden();
+});
+
 test('what is being typed is not wiped by something else changing, and a task that cannot be saved keeps its words', async ({ page }) => {
   await openChat(page);
   await openTasks(page);
@@ -190,15 +210,18 @@ test('a project says what it is for, can be renamed, and keeps what was typed wh
   await page.getByRole('link', { name: 'New project' }).click();
   await expect(page.locator('#project-name')).toBeFocused();
   await page.locator('#project-name').fill('  Maize   2026 ');
-  await page.locator('#project-purpose').fill('The north field');
+  await page.getByLabel('What do you want to achieve? (optional)').fill('The north field');
+  await page.getByRole('textbox', { name: 'Custom instructions', exact: true }).fill('Prefer measurements in metres.');
   await page.getByRole('button', { name: 'Create project' }).click();
   const project = page.locator('#projects-page [data-page="projects/*"]');
   await expect(project.getByRole('heading', { name: 'Maize 2026', exact: true })).toBeVisible();
   await expect(project).toContainText('The north field');
+  await expect(project.locator('#project-instructions-text')).toHaveText('Prefer measurements in metres.');
   await project.locator('#project-pin').click();
   await expect(project.locator('#project-pin')).toHaveText('Unpin project');
   await project.locator('#project-edit').click();
   await expect(page.locator('#project-name')).toHaveValue('Maize 2026');
+  await expect(page.locator('#project-instructions')).toHaveValue('Prefer measurements in metres.');
   await page.locator('#project-name').fill('Maize 2027');
   await page.locator('#project-purpose').fill('');
   await page.evaluate(() => {

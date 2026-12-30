@@ -70,6 +70,7 @@ function drawForm(item: string, projects: Project[]): void {
   filledFor = key;
   $<HTMLInputElement>('project-name').value = project?.name ?? '';
   $<HTMLTextAreaElement>('project-purpose').value = project?.purpose ?? '';
+  $<HTMLTextAreaElement>('project-instructions').value = project?.instructions ?? '';
   $<HTMLAnchorElement>('project-cancel').href = project ? addressOf(project.id) : '#projects';
   kept = { icon: project?.icon, tone: project?.tone };
   toneChosen = !!project;
@@ -130,6 +131,8 @@ function drawOne(item: string, { tasks, chats, projects }: TaskData, extras: Ext
   const about = section('projects/*').querySelector<HTMLElement>('[data-slot="profile-section-description"]')!;
   about.textContent = project?.purpose ?? '';
   about.hidden = !project?.purpose;
+  $('project-instructions-text').textContent = project?.instructions ?? '';
+  $('project-instructions-card').closest<HTMLElement>('[data-slot="mzizi-settings-group"]')!.hidden = !project?.instructions;
   $('project-chats').closest<HTMLElement>('.page-groups')!.hidden = !project;
   if (!project) return;
   const mine = tasksOf(tasks, { projectId: item });
@@ -164,7 +167,10 @@ interface Extras {
 }
 /** Draw the page at an address: `''`, `edit/new`, `edit/<id>` or `<id>`. */
 export function drawProjects(item: string, data: TaskData, extras: Extras): void {
-  if (open !== item) $<HTMLDetailsElement>('project-chat-attach').open = false;
+  if (open !== item) {
+    $<HTMLDetailsElement>('project-chat-attach').open = false;
+    $('project-instructions-note').textContent = '';
+  }
   open = item;
   const form = item.startsWith('edit/');
   if (!form) filledFor = '';
@@ -193,16 +199,31 @@ export function bindProjects(theHost: ProjectsHost, theWords: () => Words, redra
       const gen = host.store.generation;
       const before = asked === 'new' ? { id: host.newId() } : await current(asked);
       if (!before || gen !== host.store.generation) return;
-      const { purpose: _, icon: __, tone: ___, ...rest } = before as Project;
+      const { purpose: _, icon: __, tone: ___, instructions: ____, ...rest } = before as Project;
       const { icon, tone } = kept;
       const purpose = wordsOf('project-purpose', 300);
+      const instructions = wordsOf('project-instructions', 4000);
       // Not saved: the words stay in the form.
-      if (await host.saveProject({ ...rest, name, ...(purpose && { purpose }), ...(icon && { icon }), ...(tone && { tone }) })) host.go('projects', before.id);
+      if (await host.saveProject({ ...rest, name, ...(purpose && { purpose }), ...(instructions && { instructions }), ...(icon && { icon }), ...(tone && { tone }) })) host.go('projects', before.id);
     } finally {
       save.disabled = false;
     }
   });
   bindRepositories(host, words);
+  $('project-instructions-copy').addEventListener('click', async () => {
+    const [id, gen] = [open, host.store.generation];
+    const instructions = $('project-instructions-text').textContent;
+    if (!instructions) return;
+    let copied = false;
+    try {
+      await navigator.clipboard.writeText(instructions);
+      copied = true;
+    } catch {
+      // Clipboard permission may be unavailable. The instructions remain selectable.
+    } finally {
+      if (id === open && gen === host.store.generation) $('project-instructions-note').textContent = copied ? words().projectInstructionsCopied : words().projectInstructionsCopyFailed;
+    }
+  });
   $('project-chat-new').addEventListener('click', () => host.newChatIn(open));
   $('project-chat-attach-form').addEventListener('submit', async (event) => {
     event.preventDefault();

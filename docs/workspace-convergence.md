@@ -156,3 +156,16 @@ leaves its boundary, and training provenance plus explicit consent remain
 enforced. Green CI and the configured review/merge queue are necessary;
 production smoke and rollback evidence are separate. No deployment is
 claimed here.
+
+
+## Reuse in the Mzizi workspace
+
+| Source | Adopt in Shamwari | Verification before enabling it |
+| --- | --- | --- |
+| [LibreChat projects](https://www.librechat.ai/docs/user_guides/projects) and [tool approvals](https://www.librechat.ai/docs/user_guides/agent_tools) | Project instructions, a context library, private-by-default chats and human approval in the task thread. | Each source and action stays scoped to the signed-in actor and project. A decision names the exact run, tool and target. |
+| [Open WebUI resource access](https://docs.openwebui.com/features/authentication-access/rbac/) and [channels](https://docs.openwebui.com/features/channels/) | Show who can read a resource separately from who can write or execute. Use Mzizi rows, dialogs, and task states for the interaction. | Resolve user, entity, and project scope before opening resources, and before every action. |
+| [OpenCode instructions](https://opencode.ai/docs/instructions/) and [permissions](https://opencode.ai/docs/permissions/) | Keep Factory's existing OpenCode runtime. Link a task to a session in its project environment. Expose a read-only plan and an explicit build approval. | Test the pinned Factory version before adopting newer permission syntax. Recheck the scope at the gateway, bind approvals to a specific action, and deny out-of-project access by default. |
+| [Agentic AI Foundation projects](https://aaif.io/projects) | Use MCP for tools, resources and connectors, and keep AGENTS.md and Agent Skills portable. Evaluate Open Responses at the streaming boundary and A2A when a task needs to cross an agent runtime boundary. | Verify interoperability on the existing Rust gateway and OpenCode path first. Evaluate Goose and sandbox protocols when a concrete compatibility gap needs them. |
+
+The first project settings step saves guidance on the device and lets the person explicitly copy it into a chat. Automatically applying
+instructions or file context needs a scoped runtime path. Track task execution and approvals in [#597](https://github.com/shamwari-ai/shamwari/issues/597).

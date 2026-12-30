@@ -15,6 +15,7 @@ export interface TasksHost {
   whenOf(at: number): string;
   say(text: string): void;
   newId(): string;
+  openChat(id: string, initial?: Thread): Promise<void>;
   go(section: 'tasks' | 'projects', item?: string): void;
 }
 export interface TaskData {
@@ -59,11 +60,13 @@ async function keep(task: Task): Promise<Task> {
 export function taskRow(task: Task, projects: Project[], opts: { project?: boolean } = { project: true }): HTMLElement {
   const s = words();
   const mine = movesFor(task).length > 0;
+  const project = opts.project ? projects.find((p) => p.id === task.projectId)?.name : undefined;
+  const summary = task.notes?.trim().replace(/\s+/g, ' ');
   const row = taskItem(task, 'row', {
     title: task.title,
     // `open`, `doing` and `completed` are the names of the lists they stand in.
     state: !mine && statusWord(task.status, s),
-    project: opts.project ? projects.find((p) => p.id === task.projectId)?.name : undefined,
+    project: [project, summary].filter(Boolean).join(' · '),
     when: host.whenOf(task.completedAt ?? task.updatedAt),
     tick: mine && s.taskTick.replace('{title}', task.title),
   });
@@ -134,6 +137,8 @@ function drawOne(item: string, { tasks, chats, projects }: TaskData, extras: { c
   $('task-in').textContent = projects.find((p) => p.id === task.projectId)?.name ?? s.noProject;
   $('task-words').textContent = task.notes ?? '';
   groupOn('task-words', !!task.notes);
+  const conversation = chats.find((chat) => chat.id === task.id);
+  $('task-conversation').textContent = conversation ? s.taskContinueChat : s.taskOpenChat;
   const chat = chats.find((c) => c.id === task.threadId);
   fillRows('task-chat', chat ? [extras.chatRow(chat)] : [], '');
   groupOn('task-chat', !!chat);
@@ -142,6 +147,7 @@ function drawOne(item: string, { tasks, chats, projects }: TaskData, extras: { c
   groupOn('task-artifacts', answers.length > 0);
   const group = groupOf(task);
   const mine = movesFor(task).length > 0;
+  $('task-delete').hidden = !mine;
   const finish = $('task-finish');
   finish.hidden = !mine;
   finish.textContent = group === 'done' ? s.taskReopen : s.taskFinish;
@@ -176,10 +182,25 @@ export function bindTasks(theHost: TasksHost, theWords: () => Words, theRedraw: 
   };
   $('task-finish').addEventListener('click', () => void move((t) => (groupOf(t) === 'done' ? 'todo' : 'done')));
   $('task-start').addEventListener('click', () => void move((t) => (groupOf(t) === 'doing' ? 'todo' : 'doing')));
+  $('task-conversation').addEventListener('click', async () => {
+    const [id, gen] = [open, host.store.generation];
+    try {
+      const task = (await host.store.tasks()).find((item) => item.id === id);
+      if (!task || gen !== host.store.generation || id !== open) return;
+      // Use a stable ID within the active account's store, and start with no
+      // project repository context, tools, or messages from the source chat.
+      await host.openChat(id, { id, title: task.title, updatedAt: Date.now(), messages: [], place: 'device' });
+    } catch {
+      host.say(words().taskChatUnavailable);
+    }
+  });
   $('task-delete').addEventListener('click', async () => {
+    const [id, gen] = [open, host.store.generation];
     if (!confirm(words().deleteTaskConfirm)) return;
     try {
-      await host.store.removeTask(open);
+      const task = (await host.store.tasks()).find((item) => item.id === id);
+      if (!task || gen !== host.store.generation || id !== open || !movesFor(task).length) return;
+      await host.store.removeTask(id);
       host.go('tasks');
     } catch {
       host.say(words().taskNotSaved);
