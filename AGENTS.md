@@ -6,6 +6,17 @@ file disagree, the file wins; fix this page.
 
 `mobile/` has its own [`mobile/AGENTS.md`](./mobile/AGENTS.md) for Expo work.
 
+## Product direction
+
+Read [docs/product-positioning.md](./docs/product-positioning.md) before
+changing product copy, prompts, retrieval, examples, evaluation or training.
+Shamwari is general-purpose, rooted in African languages, knowledge,
+emerging markets and the informal economy. Zimbabwe is the first country;
+law and civic retrieval are a baseline proof, not the product identity.
+Prefer real Mukoko/Nyuchi platform facts over guessed current data.
+Keep README, site metadata, docs and release evidence current with every
+relevant change. Do not turn implementation claims into deployment claims.
+
 ## The two rules
 
 These are the point of the project. Do not weaken either without the owner's
@@ -42,7 +53,7 @@ Each rule has tests. Read them before touching the files they cover.
 | `workers/core/`                       | Core on Cloudflare: checks each record again, saves it      | TypeScript, Cloudflare Workers   |
 | `site/`                               | shamwari.ai landing page and the chat app at `/chat/`       | Astro                            |
 | `mobile/`                             | the mobile app                                              | Expo / React Native              |
-| `factory/`                            | Shamwari Factory: OpenCode per person in a Container (#330) | TypeScript, Workers + Containers |
+| `factory/`                            | Shamwari Factory: OpenCode in isolated project workspaces   | TypeScript, Workers + Containers |
 | `docs-site/`                          | canonical public docs; shared Mzizi tokens                  | Astro                            |
 | `db/`                                 | reference SQL and Mongo setup (not run by Core)             | SQL, JS                          |
 | `scripts/`                            | `e2e.sh` (Worker against real Core) and generators          | bash                             |
@@ -100,8 +111,9 @@ PR-title lint and the gitleaks secret scan, all in CI.
 - **Trunk-based: `main` is the only target.** Open every pull request against
   `main`; it merges through the merge queue once CI is green. There is no
   `staging` branch.
-- A push to `main` deploys: Workers Builds and Fly deploy what `main` holds
-  (`docs/domains-and-deploy.md`). The organisation's `bundu-release` app cuts
+- The production target is Cloudflare through GitHub-managed deployment
+  workflows; verify the deployed commit separately. Fly is rollback only,
+  not a new deployment target. See `docs/domains-and-deploy.md`. The organisation's `bundu-release` app cuts
   releases on `main`, tagging the merged commit `vX.Y.Z`; not every merge is a
   release.
 - CI runs on every pull request whatever it targets, so a stacked PR targets the

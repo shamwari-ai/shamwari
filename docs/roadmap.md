@@ -1,5 +1,11 @@
 # Roadmap: the `shamwari-ai` org, and the API gateway build-out
 
+> **Current direction (30 December 2026):** [Product direction](./product-positioning.md)
+> supersedes geographic and law-first positioning in this dated record.
+> Zimbabwe is the first country, not the product boundary. Deployment,
+> corpus, commercial and architecture states below are historical unless
+> independently verified.
+
 Tracking: #103. Companion pages: `docs/launch-plan.md` (the 2026-10-31 launch
 plan and its recorded decisions), `docs/repo-split.md` (the monorepo extraction
 plan). Written 2026-12-26.
