@@ -242,8 +242,9 @@ test('it never goes beside a private repository, and a chat it has helped in get
   expect(sent[0]).toHaveProperty('added_skills');
 
   await page.goto(project);
-  await page.getByRole('button', { name: 'Choose a private repository' }).click();
-  await page.getByRole('button', { name: 'Add private repository' }).click();
+  await page.getByRole('button', { name: 'Choose repositories from GitHub' }).click();
+  await page.getByRole('button', { name: 'tariro/books' }).click();
+  await page.getByRole('button', { name: 'Add selected repositories' }).click();
   await expect(page.locator('#project-repositories')).toContainText('tariro/books');
   await page.getByRole('button', { name: 'New chat in this project' }).click();
   await pickSkill(page, 'plan-a-bed');
