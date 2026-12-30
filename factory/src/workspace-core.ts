@@ -1,4 +1,4 @@
-import { OPENCODE_ARGV, OPENCODE_PORT, CA_PATH, opencodeEnv } from "./opencode";
+import { OPENCODE_ARGV, OPENCODE_PORT, OPENCODE_VERSION, CA_PATH, opencodeEnv } from "./opencode";
 
 /**
  * One person's workspace: the logic of the `FactoryWorkspace` Durable Object
@@ -139,10 +139,20 @@ export class WorkspaceCore {
     const deadline = this.d.now() + SERVER_START_MS;
     while (this.d.now() < deadline) {
       try {
-        const r = await server.fetch("http://opencode/", {
+        // Use the native server contract from the pinned OpenCode SDK.
+        // An HTTP response from the web UI alone does not establish API readiness.
+        const r = await server.fetch("http://opencode/global/health", {
+          headers: { Accept: "application/json" },
           signal: AbortSignal.timeout(1_000),
         });
-        await r.body?.cancel();
+        if (!r.ok) {
+          await r.body?.cancel();
+          throw new Error("OpenCode health request failed");
+        }
+        const health = await r.json<{ healthy?: unknown; version?: unknown }>();
+        if (health?.healthy !== true || health.version !== OPENCODE_VERSION) {
+          throw new Error("OpenCode API is not ready at the pinned version");
+        }
         this.serverReady = true;
         return server;
       } catch {

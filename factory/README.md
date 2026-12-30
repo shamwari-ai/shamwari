@@ -15,6 +15,14 @@ server through its own `opencode.json`.
 (`test/config.test.ts`). The WorkOS bindings are not set either, so a deployed
 copy would answer every request with 503 and never start a container.
 
+## Project builds
+
+The project execution design is tracked in #430. Each project owns an isolated
+Cloudflare Sandbox that runs OpenCode. A build starts or resumes that sandbox
+after Shamwari authorizes access to the project. Opening a project or chatting
+in it leaves the sandbox asleep. The router below still uses person-scoped
+workspaces until the project authorization and session handoff are wired.
+
 ## How it works
 
 ```text
@@ -67,6 +75,9 @@ configuration; one person cannot reach another's workspace; OpenCode's
 configuration uses only keys the pinned release reads, enables only the
 `shamwari` provider, loads platform and project skills, and names only the
 official MCP servers; and untrusted plugins stay off.
+
+Factory waits for OpenCode's native `GET /global/health` response to report
+healthy and match the pinned version before proxying requests.
 
 ## Versions and where they were checked (2026-11-18)
 
