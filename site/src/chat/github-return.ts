@@ -13,12 +13,13 @@ let back: { code: string; state: string } | 'refused' | null = null;
 export function takeGithubReturn(): void {
   if (location.pathname !== GITHUB_RETURN) return;
   const q = new URLSearchParams(location.search);
-  const [code, state] = [q.get('code'), q.get('state')];
+  const code = q.get('code');
+  const state = q.get('state');
   // GitHub also comes back here when a person has only changed what Shamwari may see (`setup_action`). Nothing is left to finish then.
   back = code && state ? { code, state } : q.has('setup_action') ? null : 'refused';
-  let from = '';
+  let from: string | null | undefined;
   try {
-    from = sessionStorage.getItem(GITHUB_FROM) ?? '';
+    from = sessionStorage.getItem(GITHUB_FROM);
     sessionStorage.removeItem(GITHUB_FROM);
   } catch {
     /* no session storage: the list of projects opens */
