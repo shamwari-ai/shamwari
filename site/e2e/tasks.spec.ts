@@ -160,7 +160,17 @@ test('saved task instructions fill the correct chat composer without sending', a
   await page.locator('#task-edit').click();
   await page.locator('#task-notes').fill('Check the maize inventory and list shortages.');
   await page.getByRole('button', { name: 'Save task' }).click();
-  await page.getByRole('button', { name: 'Use saved instructions' }).click();
+  const instructions = page.getByRole('button', { name: 'Use saved instructions' });
+  await expect(instructions).toHaveAttribute('type', 'button');
+  await expect(page.locator('#task-transcript')).toHaveAttribute('data-slot', 'chat-messages');
+  const action = await instructions.boundingBox();
+  const transcript = await page.locator('#task-transcript').boundingBox();
+  expect(action).not.toBeNull();
+  expect(transcript).not.toBeNull();
+  expect(action!.y + action!.height).toBeLessThan(transcript!.y);
+  const detail = page.locator('#tasks-page [data-page="tasks/*"]');
+  expect(await detail.evaluate((element) => element.scrollWidth)).toBeLessThanOrEqual(await detail.evaluate((element) => element.clientWidth));
+  await instructions.click();
   await expect(page.locator('#q')).toHaveValue('Review seed stocks\n\nCheck the maize inventory and list shortages.');
   await expect(page.locator('article.msg')).toHaveCount(0);
 });
