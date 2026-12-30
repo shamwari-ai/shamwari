@@ -96,6 +96,16 @@ test('a task made from a chat keeps the chat and its project, and outlives the p
   await expect(page.locator('#task-in')).toHaveText('Harvest');
   await page.locator('#task-chat a', { hasText: 'When should I plant maize?' }).click();
   await expect(page.locator('#thread')).toBeVisible();
+  const link = page.locator('#chat-task-links').getByRole('link', { name: 'Order seed' });
+  await expect(link).toBeVisible();
+  await link.click();
+  await expect(page.locator('#task-in')).toHaveText('Harvest');
+  await page.locator('#task-chat a', { hasText: 'When should I plant maize?' }).click();
+  await page.reload();
+  await page.waitForSelector('html[data-ready="true"]');
+  await expect(link).toBeVisible();
+  await page.locator('#new-chat').click();
+  await expect(page.locator('#chat-task-links')).toBeHidden();
   await openSection(page, 'Projects');
   await page.locator('#project-list a').click();
   page.once('dialog', (d) => void d.accept());
