@@ -31,7 +31,7 @@ export const PAGES: NavItem[] = [
   { path: '/project/', label: 'Project' },
   { path: '/contact/', label: 'Contact' },
   { path: 'https://docs.shamwari.ai', label: 'Documentation', external: true },
-  { path: 'https://docs.shamwari.ai/release-notes/', label: 'Release notes', external: true },
+  { path: 'https://github.com/shamwari-ai/shamwari/releases', label: 'Release notes', external: true },
 ];
 
 // deriveBreadcrumbs (@bundu/ui) wants a segment -> label map, not full paths.
