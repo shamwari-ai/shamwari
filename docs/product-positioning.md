@@ -15,6 +15,14 @@ code-switching, local knowledge, agriculture, informal trade and enterprise,
 work, learning, collaboration and practical problem solving. Frontier models
 are not assumed to have reliable coverage of those contexts.
 
+## Research preview
+
+Shamwari is a research preview across the ecosystem, not general availability.
+Keep that status visible beside the main app brand and in marketing, public
+docs and repository descriptions. Features and model availability may change;
+users should verify important outputs. Published artifacts and tested code do
+not establish end-to-end production availability.
+
 ## Product and platform
 
 - Everyday conversation, research, writing and building; projects and

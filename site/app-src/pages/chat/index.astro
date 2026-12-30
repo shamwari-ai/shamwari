@@ -37,7 +37,7 @@ const profileCard = profileCardEnabled(import.meta.env.PUBLIC_CHAT_PROFILE_CARD)
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
   <title>Shamwari Chat</title>
-  <meta name="description" content="Ask in Shona, Ndebele or English about farming, weather, news and places, and get the answer with its source." />
+  <meta name="description" content="Shona, Ndebele and English chat with sources." />
   <link rel="canonical" href="https://shamwari.ai/chat/" />
   <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
   <link rel="icon" type="image/png" href="/favicon.png" sizes="256x256" />
@@ -60,7 +60,7 @@ const profileCard = profileCardEnabled(import.meta.env.PUBLIC_CHAT_PROFILE_CARD)
       that the top bar's panel button hides and shows. */}
   <aside id="chat-sidebar" popover aria-label={en.yourChats} data-slot="app-sidebar">
     <div class="side-head" data-slot="sidebar-head">
-      <a href="/chat/" class="brand" aria-label="Shamwari"><span class="brand-mark" aria-hidden="true"></span><span class="wordmark">Shamwari</span></a>
+      <a href="/chat/" class="brand"><span class="brand-mark" aria-hidden="true"></span><span class="wordmark">Shamwari<br><span class="note">Research Preview</span></span></a>
       <button type="button" id="side-search" class="icon-btn" data-section="search" aria-label={en.search} data-i18n-attr="aria-label:search"><Icon name="search" class="i" /></button>
     </div>
     <div class="chats" data-slot="sidebar-body">
@@ -111,7 +111,7 @@ const profileCard = profileCardEnabled(import.meta.env.PUBLIC_CHAT_PROFILE_CARD)
     <header class="topbar" data-slot="app-topbar">
       <button type="button" class="icon-btn menu-btn" popovertarget="chat-sidebar" aria-controls="chat-sidebar" aria-label={en.openChats}><Icon name="panel-left" class="i" /></button>
       <button type="button" id="side-toggle" class="icon-btn side-toggle" aria-pressed="false" aria-controls="chat-sidebar" aria-label={en.collapseChats} data-i18n-attr="aria-label:collapseChats"><Icon name="panel-left" class="i" /></button>
-      <a href="/chat/" class="brand" aria-label="Shamwari"><span class="brand-mark" aria-hidden="true"></span><span class="wordmark">Shamwari</span></a>
+      <a href="/chat/" class="brand"><span class="brand-mark" aria-hidden="true"></span><span class="wordmark">Shamwari<br><span class="note">Research Preview</span></span></a>
       {/* The chat's title (the page's one heading) and a quiet subtitle; the whole block is one button that opens the chat's menu. */}
       <div class="chat-head">
         <div class="chat-heading">
