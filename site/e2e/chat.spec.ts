@@ -328,6 +328,19 @@ test('the chat has no small print under it: a link opens the disclaimer and priv
   expect(await page.evaluate(() => getComputedStyle(document.documentElement).overflowY)).not.toBe('hidden');
 });
 
+test('a project can attach an existing chat and still shows it after reload', async ({ page }) => {
+  await openChat(page);
+  await ask(page, 'Is everyone equal under the law?');
+  await expect(page.locator('article.msg.bot .cite').first()).toBeVisible();
+  await makeProject(page, 'Know my rights');
+  await page.locator('#project-chat-attach summary').click();
+  await page.locator('#project-chat-select').selectOption({ label: 'Is everyone equal under the law?' });
+  await page.getByRole('button', { name: 'Attach chat', exact: true }).click();
+  await expect(page.locator('#project-chats')).toContainText('Is everyone equal under the law?');
+  await page.reload();
+  await expect(page.locator('#project-chats')).toContainText('Is everyone equal under the law?');
+});
+
 test('the drawer pins a chat, files it in a project, keeps a saved answer, and deleting history clears all of it', async ({ page }) => {
   await openChat(page);
   await ask(page, 'Is everyone equal under the law?');

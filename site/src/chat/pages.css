@@ -25,22 +25,19 @@
 .page-tick { display: flex; align-items: center; }
 .page-tick > label { display: flex; align-items: center; justify-content: center; flex: none; min-inline-size: var(--ctl); min-block-size: var(--ctl); margin-inline-start: var(--gap-floor); cursor: pointer; }
 .page-tick > a { flex: 1; min-inline-size: 0; }
-/* A project's colour, by name: Mzizi's minerals, which have a value for light and for dark. */
-[data-tone='cobalt'] { color: var(--color-cobalt); }
-[data-tone='tanzanite'] { color: var(--color-tanzanite); }
-[data-tone='malachite'] { color: var(--color-malachite); }
-[data-tone='gold'] { color: var(--color-gold); }
-[data-tone='terracotta'] { color: var(--color-terracotta); }
+.project-icon { color: var(--project-accent, currentColor); }
 [data-slot='profile-section'] h2 > svg { margin-inline-end: var(--gap-floor); vertical-align: middle; }
-/* Icons and colours to choose from: radio buttons, so the arrow keys move between them. */
-.page-picks { display: flex; flex-wrap: wrap; gap: var(--gap-floor); min-inline-size: 0; padding: 0; border: 0; }
-.page-picks > legend { padding: 0 0 var(--gap-floor); }
-.page-pick { position: relative; display: flex; align-items: center; justify-content: center; gap: var(--gap-floor); min-inline-size: var(--ctl); min-block-size: var(--ctl); }
-.page-pick:has(span) { padding-inline: var(--inset-floor); }
-.page-pick > input { appearance: none; position: absolute; inset: 0; margin: 0; border: var(--hairline); border-radius: var(--box); cursor: pointer; }
-.page-pick > input:checked { background: var(--fill-on); border: var(--control-line); outline: var(--control-line); }
-.page-pick > input:focus-visible { outline: var(--focus-ring); }
-.page-pick > :not(input) { position: relative; pointer-events: none; }
+.page-picks, .project-palette { display: flex; flex-wrap: wrap; gap: var(--gap-floor); min-inline-size: 0; padding: 0; border: 0; }
+.page-picks > legend { padding-block-end: var(--gap-floor); }
+.project-palette { inline-size: 100%; }
+.project-palette > p { inline-size: 100%; }
+.page-pick { display: grid; place-items: center; inline-size: var(--ctl); block-size: var(--ctl); padding: 0; border: var(--hairline); border-radius: var(--box); cursor: pointer; }
+.page-pick > svg { inline-size: var(--icon-bar); block-size: var(--icon-bar); }
+.page-pick[aria-pressed='true'] { background: var(--fill-on); outline: var(--control-line); }
+.page-pick:focus-visible { outline: var(--focus-ring); }
+#project-tones .page-pick { border-radius: var(--radius-full); }
+.project-swatch { inline-size: var(--icon-bar); block-size: var(--icon-bar); border: var(--hairline); border-radius: var(--radius-full); background: var(--project-accent, var(--background)); }
+#project-chat-attach > summary { min-block-size: var(--ctl); cursor: pointer; }
 #project-preview { align-self: stretch; border: var(--hairline); border-radius: var(--box); }
 /* On the board: the column a card is dragged over, and a card that a mouse can drag. */
 [data-group][data-over] { border-radius: var(--box); outline: var(--focus-ring); }
@@ -102,3 +99,10 @@
 
 /* The words a search was for, marked in the chat it opened (search.ts). */
 ::highlight(found) { background-color: var(--primary); color: var(--primary-foreground); }
+
+.project-repository-list { display: grid; gap: var(--gap-floor); max-block-size: 18rem; overflow-y: auto; }
+.project-repository-list > button { justify-content: space-between; text-align: start; white-space: normal; overflow-wrap: anywhere; }
+.project-repository-list > button[aria-pressed='true'] { background: var(--fill-on); border: var(--control-line); }
+.project-repository-list > button[aria-disabled='true'] { color: var(--quiet); cursor: default; }
+.project-repository-list > button[hidden] { display: none; }
+.project-repository-private { margin-inline-start: var(--gap-floor); }

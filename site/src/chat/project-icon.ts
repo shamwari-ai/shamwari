@@ -1,4 +1,5 @@
-import { PROJECT_TONES, projectIcon, type ProjectTone } from '@bundu/ui/project-icons';
+import { color } from '@bundu/ui/tokens.json';
+import { projectIcon } from './project-icons-catalog';
 import type { Project } from './store';
 import { rowOf, type RowWords } from './rows';
 
@@ -7,11 +8,15 @@ import { rowOf, type RowWords } from './rows';
  * the drawing and the colour stay Mzizi's to change. A name this version does not know is drawn as the plain folder.
  */
 export type ProjectLook = Pick<Project, 'icon' | 'tone'>;
-const isTone = (tone: string | undefined): tone is ProjectTone => (PROJECT_TONES as readonly (string | undefined)[]).includes(tone);
+export const projectPalettes = [Object.keys(color.minerals), Object.keys(color.heritage), Object.keys(color.experimental)];
+const isTone = (tone?: string): tone is string => !!tone && projectPalettes.some((palette) => palette.includes(tone));
 
 /** Turn the folder a row came with into the project's own icon. */
 export function dressIcon(svg: SVGElement, { icon, tone }: ProjectLook): SVGElement {
-  if (isTone(tone)) svg.dataset.tone = tone;
+  if (isTone(tone)) {
+    svg.classList.add('project-icon');
+    svg.dataset.tone = tone;
+  }
   // The set's own id, never the text that came in: only a name from the set can reach the address.
   const known = projectIcon(icon);
   if (known) {
