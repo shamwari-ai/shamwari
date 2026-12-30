@@ -237,19 +237,24 @@ const themes = [
       <div data-page="tasks/*">
         <ProfileTabs tabs={[]} section={inside('tasks', '#tasks')}>
           <div class="page-groups">
-            <SettingsGroup title="t:about" hideTitle rows>
-              <SettingsRow label="t:taskStatus"><span class="task-status-summary"><span id="task-status" /><span id="task-updated" class="task-message-meta" /></span></SettingsRow>
-              <SettingsRow label="t:project"><span id="task-in" /></SettingsRow>
-            </SettingsGroup>
+            <div class="task-meta">
+              <strong id="task-status" />
+              <span id="task-in" />
+              <span id="task-updated" />
+            </div>
             <SettingsGroup title="t:taskNotes"><p id="task-words" class="page-text" /></SettingsGroup>
             <nav id="task-navigation" class="page-actions" aria-label="t:taskNavigation">
               <a id="task-previous" class="btn" hidden>t:taskPrevious</a>
               <a id="task-next" class="btn" hidden>t:taskNext</a>
             </nav>
-            <SettingsGroup title="t:taskChat" description="t:taskChatDescription" rows>
-              <div id="task-transcript" class="page-rows task-transcript" />
-              <div class="page-pad"><button type="button" id="task-conversation" class="btn primary">t:taskOpenChat</button></div>
-            </SettingsGroup>
+            <div class="task-conversation-actions page-actions">
+              <button type="button" id="task-conversation" class="btn primary">t:taskOpenChat</button>
+              <button type="button" id="task-use-instructions" class="btn">t:taskUseInstructions</button>
+            </div>
+            <section class="task-conversation-preview" aria-labelledby="task-conversation-title">
+              <h3 id="task-conversation-title">t:taskChat</h3>
+              <div id="task-transcript" class="task-transcript" />
+            </section>
             <SettingsGroup title="t:taskFrom" rows><div id="task-chat" class="page-rows" data-of="chats" /></SettingsGroup>
             <SettingsGroup title="t:artifacts" rows><div id="task-artifacts" class="page-rows" data-of="artifacts" /></SettingsGroup>
             <div class="page-actions">
