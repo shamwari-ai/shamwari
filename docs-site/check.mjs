@@ -16,6 +16,23 @@ if (pages.length < 9) fail.push(`expected at least 9 built pages, found ${pages.
 const routes = new Set(pages.map((p) => p.replace(/^dist/, '').replace(/index\.html$/, '')));
 const assets = new Set(files.map((f) => f.replace(/^dist/, '')));
 
+// The public release index and its navigation must exist in the static build.
+const releaseNotesPath = 'dist/release-notes/index.html';
+if (!files.includes(releaseNotesPath)) {
+  fail.push('release notes page is missing');
+} else {
+  const releaseNotes = readFileSync(releaseNotesPath, 'utf8');
+  for (const href of [
+    'https://github.com/shamwari-ai/shamwari/releases/latest',
+    'https://github.com/shamwari-ai/shamwari/releases',
+    'https://www.shamwari.ai/project/',
+  ]) {
+    if (!releaseNotes.includes('href="' + href + '"')) fail.push('release notes: missing ' + href);
+  }
+}
+const overview = readFileSync('dist/index.html', 'utf8');
+if (!overview.includes('href="/release-notes/"')) fail.push('overview: release notes link is missing');
+
 // Astro extracts component styles into their own stylesheet, so the tokens
 // live there rather than inline. Collect every :root block in the build.
 const css = files.filter((f) => f.endsWith('.css')).map((f) => readFileSync(f, 'utf8'));
