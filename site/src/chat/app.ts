@@ -3,7 +3,6 @@ import type { Attach } from './attach';
 import { mukokoAuth } from './auth-mukoko';
 import { createClient } from './client';
 import { createSignals, type Rating, type Reason } from './signals';
-import { chooseModel } from './model-picker';
 import { readStoredUser, rememberUser, subjectOf, userKeyOf } from './user';
 import { applyStrings, currentLanguage, hasSavedLanguage, saveLanguage } from './i18n';
 import {
@@ -231,6 +230,11 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   let thread: Thread = saved.find((t) => t.messages.length) ?? fresh();
   /** Bumped by Delete history, so a request still in flight cannot write its thread back. */
   let epoch = 0;
+  // Composer text is local to a chat and must never follow an account or history reset.
+  const drafts = new Map<string, string>();
+  const draftBusy = () => setBusy('draft', drafts.size > 0);
+  const forgetChats = () => { live.clear(); drafts.clear(); input.value = ''; draftBusy(); };
+  const forgetDraft = (id: string) => { drafts.delete(id); draftBusy(); };
   /** The start-up renewal while it is in flight (Mukoko only). A send in that window waits for it. */
   let startup: Promise<void> | null = null;
 
@@ -396,8 +400,11 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     const changed = renderedThread !== thread.id;
     const previousTop = threadEl.scrollTop;
     const wasLatest = nearLatest();
+    if (changed) {
+      input.value = drafts.get(thread.id) || '';
+      readIntent = false;
+    }
     renderedThread = thread.id;
-    if (changed) readIntent = false;
     // Off while rebuilding: replacing the whole thread must not be read aloud again.
     log.setAttribute('aria-live', 'off');
     log.replaceChildren();
@@ -414,7 +421,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       void loadMarkdown().then(() => markdownReady() && rebuild());
     }
     syncSkills();
-    syncComposer();
+    autosize();
   };
 
   /** Close the chats drawer (a popover below 64rem) and the account menu: after an action they must not stay over the page. */
@@ -427,6 +434,16 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       pagesCode = null; // no network: the next opening tries again
       return null;
     }));
+  // A standalone draft without a saved message has no history entry to reopen.
+  // Return to it instead of hiding it behind a different chat or project's context.
+  const holdNewDraft = () => {
+    if (thread.messages.length || thread.title || !input.value.trim()) return false;
+    showSection('chat');
+    closeDrawer();
+    $('#toast').textContent = strings().draftPending;
+    input.focus({ preventScroll: true });
+    return true;
+  };
   const pagesHost = {
     apiBase: opts.apiBase,
     strings,
@@ -445,6 +462,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     whenOf: (at: number) => whenOf(at),
     openChat: (id: string, initial?: Thread) => openThread(id, initial),
     newChatIn: (projectId: string) => {
+      if (holdNewDraft()) return;
       $('#new-chat').click();
       thread.projectId = projectId;
       syncChatTools();
@@ -555,7 +573,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     // An async account read must not override a newer workspace navigation.
     const gen = store.generation + location.hash;
     const found = (await listThreads()).find((x) => x.id === id) ?? initial;
-    if (!found || gen !== store.generation + location.hash) return;
+    if (!found || gen !== store.generation + location.hash || id !== thread.id && holdNewDraft()) return;
     live.set(id, found);
     thread = found;
     attach.clear(); // what was being added belongs to the chat it was added in
@@ -590,6 +608,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
             live.delete(t.id);
             void store.removeFilesOf(t.id).catch(() => undefined);
             await store.remove(t.id);
+            forgetDraft(t.id);
             if (t === thread) thread = fresh();
           },
           changed: (ids) => {
@@ -761,6 +780,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     if (wasOpen) attach.clear();
     t.messages = [];
     await save(t); // an empty thread is removed from the store
+    forgetDraft(t.id);
     if (wasOpen) {
       thread = fresh();
       rebuild();
@@ -1381,7 +1401,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     // previous person's chat showing on a phone that is being handed over.
     epoch += 1;
     clearTimeout(retryTimer);
-    live.clear();
+    forgetChats();
     thread = fresh();
     rebuild();
     syncAuth();
@@ -1438,8 +1458,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   const stopBtn = $<HTMLButtonElement>('#stop-current');
   const currentStop = () => [...thread.messages].reverse().map((m) => stoppers.get(m.id)).find((c) => c && !c.signal.aborted);
   function syncComposer() {
-    const stop = !input.value.trim() && !!currentStop();
-    form.dataset.state = stop ? 'busy' : 'idle'; // the round button sends, or stops (Mzizi's message box)
+    form.dataset.state = !input.value.trim() && currentStop() ? 'busy' : 'idle'; // the round button sends, or stops (Mzizi's message box)
   }
   stopBtn.addEventListener('click', () => {
     currentStop()?.abort();
@@ -1471,8 +1490,10 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     if (personalOn || !auth.signedIn()) return;
     const held = thread;
     const started = epoch;
+    const route = location.hash;
     try {
-      if (held !== thread || started !== epoch || !auth.signedIn()) return;
+      const { chooseModel } = await import('./model-picker');
+      if (held !== thread || started !== epoch || route !== location.hash || personalOn || !auth.signedIn()) return;
       await chooseModel({
         client, strings, selected: held.model, offline: offlineMode || !navigator.onLine,
         choose(selection) {
@@ -1489,10 +1510,12 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   };
   $('#choose-model').addEventListener('click', () => void openModelPicker());
   const autosize = () => {
-    setBusy('draft', input.value.trim() !== ''); // text in the question box is not reloaded away by a release
-    form.toggleAttribute('data-draft', input.value.length > 0);
+    if (input.value.trim()) drafts.set(thread.id, input.value);
+    else drafts.delete(thread.id);
+    draftBusy(); // text in the question box is not reloaded away by a release
+    form.toggleAttribute('data-draft', !!input.value);
     syncComposer();
-    sendBtn.disabled = input.value.trim() === ''; // the round send button is muted until there is something to send
+    sendBtn.disabled = !input.value.trim(); // the round send button is muted until there is something to send
     input.style.height = 'auto';
     input.style.height = `${Math.min(input.scrollHeight, 128)}px`;
   };
@@ -1572,8 +1595,9 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   });
   $('#new-chat').addEventListener('click', () => {
     showSection('chat'); // a new chat is a chat: the drawer's next opening shows the chats again
+    if (holdNewDraft()) return;
     attach.clear();
-    if (thread.messages.length) {
+    if (thread.messages.length || thread.title || thread.projectId) {
       thread = fresh();
       rebuild();
       void renderHistory();
@@ -1597,7 +1621,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     forgetProfile();
     clearTimeout(retryTimer);
     await store.switchTo(key, store.key === null);
-    live.clear();
+    forgetChats();
     const all = await listThreads();
     saved.splice(0, saved.length, ...all);
     thread = all.find((t) => t.messages.length) ?? fresh();
@@ -1613,7 +1637,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     epoch += 1;
     forgetProfile();
     clearTimeout(retryTimer);
-    live.clear();
+    forgetChats();
     saved.splice(0, saved.length);
     thread = fresh();
     rebuild();
@@ -1621,7 +1645,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     rememberUser(null);
     await store.switchTo(null);
     forgetProfile(); // again: a page may have been drawn once more from the store that was just left
-    live.clear();
+    forgetChats();
     void renderHistory();
   }
 
@@ -1639,7 +1663,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     } catch {
       /* the in-memory thread is replaced below either way */
     }
-    live.clear();
+    forgetChats();
     thread = fresh();
     rebuild();
     showSection('chat');

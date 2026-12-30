@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { ask, makeProject, newChat, openChat, openChats, openSection } from './helpers';
+import { ask, makeProject, newChat, openChat, openChats, openSection, openPrivacy } from './helpers';
 
 // A person's own tasks: write one, find it, finish it. They are kept on this device like the chats (src/chat/tasks-ui.ts).
 
@@ -151,6 +151,73 @@ test('each task opens its own chat and a missing task cannot open one', async ({
   await expect(page.locator('#thread')).not.toContainText('When should I plant maize?');
   await page.evaluate(() => void (location.hash = '#tasks/missing'));
   await expect(page.locator('#task-conversation')).toBeHidden();
+});
+
+test('saved task instructions fill the correct chat composer without sending', async ({ page }) => {
+  await openChat(page);
+  await addTask(page, 'Review seed stocks');
+  await row(page, 'Review seed stocks').getByRole('link').click();
+  await page.locator('#task-edit').click();
+  await page.locator('#task-notes').fill('Check the maize inventory and list shortages.');
+  await page.getByRole('button', { name: 'Save task' }).click();
+  const instructions = page.getByRole('button', { name: 'Use saved instructions' });
+  await expect(instructions).toHaveAttribute('type', 'button');
+  await expect(page.locator('#task-transcript')).toHaveAttribute('data-slot', 'chat-messages');
+  const action = await instructions.boundingBox();
+  const transcript = await page.locator('#task-transcript').boundingBox();
+  expect(action).not.toBeNull();
+  expect(transcript).not.toBeNull();
+  expect(action!.y + action!.height).toBeLessThan(transcript!.y);
+  const detail = page.locator('#tasks-page [data-page="tasks/*"]');
+  expect(await detail.evaluate((element) => element.scrollWidth)).toBeLessThanOrEqual(await detail.evaluate((element) => element.clientWidth));
+  await instructions.click();
+  await expect(page.locator('#q')).toHaveValue('Review seed stocks\n\nCheck the maize inventory and list shortages.');
+  await expect(page.locator('article.msg')).toHaveCount(0);
+});
+
+test('saved task instructions and unsent source drafts stay in their own chats', async ({ page }) => {
+  await openChat(page);
+  await ask(page, 'Source chat');
+  await expect(page.locator('article.msg.bot:not(.pending)')).toHaveCount(1);
+  await page.locator('#q').fill('Unsent source text');
+  await addTask(page, 'Inspect inventory');
+  await row(page, 'Inspect inventory').getByRole('link').click();
+  await page.getByRole('button', { name: 'Use saved instructions' }).click();
+  await expect(page.locator('#q')).toHaveValue('Inspect inventory');
+  await page.locator('#q').fill('Unsent task text');
+  await openTasks(page);
+  await row(page, 'Inspect inventory').getByRole('link').click();
+  await page.getByRole('button', { name: 'Open task chat' }).click();
+  await expect(page.locator('#q')).toHaveValue('Unsent task text');
+  await newChat(page);
+  await expect(page.locator('#q')).toHaveValue('');
+  await openTasks(page);
+  await row(page, 'Inspect inventory').getByRole('link').click();
+  await page.getByRole('button', { name: 'Open task chat' }).click();
+  await expect(page.locator('#q')).toHaveValue('Unsent task text');
+  await openChats(page);
+  await page.locator('#history-list button.chat-row', { hasText: 'Source chat' }).click();
+  await expect(page.locator('#q')).toHaveValue('Unsent source text');
+  await openPrivacy(page, 'delete-history');
+  await page.getByRole('button', { name: 'Delete everything' }).click();
+  await expect(page.locator('#q')).toHaveValue('');
+});
+
+test('an unsent new-chat draft is not lost when a task chat is requested', async ({ page }) => {
+  await openChat(page);
+  await page.locator('#q').fill('Unsent new chat');
+  await addTask(page, 'Inspect inventory');
+  await row(page, 'Inspect inventory').getByRole('link').click();
+  await page.getByRole('button', { name: 'Use saved instructions' }).click();
+  await expect(page.locator('#q')).toBeVisible();
+  await expect(page.locator('#q')).toHaveValue('Unsent new chat');
+  await expect(page.locator('#toast')).toContainText('Finish or clear this unsent draft');
+  await expect(page.locator('article.msg')).toHaveCount(0);
+  await page.locator('#q').fill('');
+  await openTasks(page);
+  await row(page, 'Inspect inventory').getByRole('link').click();
+  await page.getByRole('button', { name: 'Use saved instructions' }).click();
+  await expect(page.locator('#q')).toHaveValue('Inspect inventory');
 });
 
 test('opening a task chat cannot overwrite a newer workspace route', async ({ page }) => {

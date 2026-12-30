@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { begin, openChat } from './helpers';
+import { ask, begin, newChat, openChat, openChats } from './helpers';
 
 // A new release's service worker takes over at once. While the page is in view it says so (the "new version" popup) and does
 // not reload under the person; once the page goes to the background (or they choose Update now) it reloads ONCE, not while
@@ -96,6 +96,28 @@ test('NEVER MID-DRAFT: a release waits while there is text in the question box, 
   await expect(page.locator('#q')).toHaveValue('a question I am still writing');
   await page.locator('#q').fill('');
   await expect.poll(() => marked(page, 'draft'), { timeout: 15_000 }).toBe(false); // right after it settles
+});
+
+test('a release also waits for a draft in a different chat', async ({ page }) => {
+  await openChat(page);
+  await begin(page);
+  await ask(page, 'Source draft chat');
+  await expect(page.locator('article.msg.bot:not(.pending)')).toHaveCount(1);
+  await controlled(page);
+  await page.locator('#q').fill('Unsent source draft');
+  await newChat(page);
+  await expect(page.locator('#q')).toHaveValue('');
+  await mark(page, 'hiddenDraft');
+  await release(page);
+  await expect(page.locator('#update-note')).toBeVisible({ timeout: 15_000 });
+  await background(page);
+  await page.waitForTimeout(4000);
+  expect(await marked(page, 'hiddenDraft'), 'not reloaded while another chat has a draft').toBe(true);
+  await openChats(page);
+  await page.locator('#history-list button.chat-row', { hasText: 'Source draft chat' }).click();
+  await expect(page.locator('#q')).toHaveValue('Unsent source draft');
+  await page.locator('#q').fill('');
+  await expect.poll(() => marked(page, 'hiddenDraft'), { timeout: 15_000 }).toBe(false);
 });
 
 test('a question sent while a release is waiting is not lost: it is on the device after the reload', async ({ page }) => {

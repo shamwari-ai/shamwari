@@ -9,6 +9,7 @@ export const sn: Strings = {
   placeholder: 'Bvunza mubvunzo',
   send: 'Tumira',
   newChat: 'Hurukuro itsva',
+  draftPending: 'Pedzisa kana kudzima mashoko asina kutumirwa usati wavhura imwe hurukuro.',
   collapseChats: 'Vhara rondedzero yehurukuro',
   search: 'Tsvaga',
   recents: 'Dzazvino',

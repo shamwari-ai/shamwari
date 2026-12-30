@@ -145,6 +145,7 @@ const en = {
   taskNoConversation: 'No messages in this task yet.',
   taskOpenChat: 'Open task chat',
   taskContinueChat: 'Reply in task chat',
+  taskUseInstructions: 'Use saved instructions',
   taskChatUnavailable: 'This task chat could not be opened.',
   taskChatDescription: 'This chat is saved on this device. Opening it does not start a run or grant tool access.',
   taskFrom: 'From this chat',

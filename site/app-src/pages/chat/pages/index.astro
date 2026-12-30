@@ -9,6 +9,8 @@
 // Translated.astro. Each `data-page` is one address after the # (docs/chat-app.md). A control appears here only when Shamwari can
 // really do it.
 import ActionMenu from '@bundu/ui/app/ActionMenu.astro';
+import ChatMessage from '@bundu/ui/app/ChatMessage.astro';
+import { appButtonVariants } from '@bundu/ui/ui/variants';
 import EmptyState from '@bundu/ui/app/EmptyState.astro';
 import PageHeader from '@bundu/ui/app/PageHeader.astro';
 import ProfileCard from '@bundu/ui/app/ProfileCard.astro';
@@ -237,26 +239,31 @@ const themes = [
       <div data-page="tasks/*">
         <ProfileTabs tabs={[]} section={inside('tasks', '#tasks')}>
           <div class="page-groups">
-            <SettingsGroup title="t:about" hideTitle rows>
-              <SettingsRow label="t:taskStatus"><span class="task-status-summary"><span id="task-status" /><span id="task-updated" class="task-message-meta" /></span></SettingsRow>
-              <SettingsRow label="t:project"><span id="task-in" /></SettingsRow>
-            </SettingsGroup>
+            <div class="task-meta">
+              <strong id="task-status" />
+              <span id="task-in" />
+              <span id="task-updated" />
+            </div>
+            <div class="task-conversation-actions page-actions">
+              <button type="button" id="task-conversation" class={appButtonVariants({ variant: 'primary' })}>t:taskOpenChat</button>
+              <button type="button" id="task-use-instructions" class={appButtonVariants({ variant: 'outline' })}>t:taskUseInstructions</button>
+            </div>
             <SettingsGroup title="t:taskNotes"><p id="task-words" class="page-text" /></SettingsGroup>
             <nav id="task-navigation" class="page-actions" aria-label="t:taskNavigation">
               <a id="task-previous" class="btn" hidden>t:taskPrevious</a>
               <a id="task-next" class="btn" hidden>t:taskNext</a>
             </nav>
-            <SettingsGroup title="t:taskChat" description="t:taskChatDescription" rows>
-              <div id="task-transcript" class="page-rows task-transcript" />
-              <div class="page-pad"><button type="button" id="task-conversation" class="btn primary">t:taskOpenChat</button></div>
-            </SettingsGroup>
+            <section class="task-conversation-preview" aria-labelledby="task-conversation-title">
+              <h3 id="task-conversation-title">t:taskChat</h3>
+              <div id="task-transcript" data-slot="chat-messages" role="log" aria-labelledby="task-conversation-title" />
+            </section>
             <SettingsGroup title="t:taskFrom" rows><div id="task-chat" class="page-rows" data-of="chats" /></SettingsGroup>
             <SettingsGroup title="t:artifacts" rows><div id="task-artifacts" class="page-rows" data-of="artifacts" /></SettingsGroup>
             <div class="page-actions">
-              <button type="button" id="task-finish" class="btn primary">t:taskFinish</button>
-              <button type="button" id="task-start" class="btn">t:taskStart</button>
-              <a id="task-edit" class="btn" href="#tasks/edit/new">t:editTask</a>
-              <button type="button" id="task-delete" class="btn danger">t:deleteSkill</button>
+              <button type="button" id="task-finish" class={appButtonVariants({ variant: 'secondary' })}>t:taskFinish</button>
+              <button type="button" id="task-start" class={appButtonVariants({ variant: 'outline' })}>t:taskStart</button>
+              <a id="task-edit" class={appButtonVariants({ variant: 'outline' })} href="#tasks/edit/new">t:editTask</a>
+              <button type="button" id="task-delete" class={appButtonVariants({ variant: 'destructive-outline' })}>t:deleteSkill</button>
             </div>
           </div>
         </ProfileTabs>
@@ -699,3 +706,9 @@ const themes = [
     <div data-row="part-failed"><StateMessage kind="error" look="plain" title="" message="t:partFailed"><button type="button" class="btn">t:retry</button></StateMessage></div>
   </template>
 </Translated>
+
+<template id="task-message-template">
+  <ChatMessage from="assistant" name="" time="00:00">
+    <span slot="attachments" hidden />
+  </ChatMessage>
+</template>

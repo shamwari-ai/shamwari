@@ -17,6 +17,8 @@ export interface TasksHost {
   say(text: string): void;
   newId(): string;
   openChat(id: string, initial?: Thread): Promise<void>;
+  thread(): Thread;
+  inChat(): boolean;
   go(section: 'tasks' | 'projects', item?: string): void;
 }
 export interface TaskData {
@@ -160,10 +162,19 @@ function drawOne(item: string, { tasks, chats, projects }: TaskData, extras: { c
   const transcript = $('task-transcript');
   if (conversation?.messages.length) {
     const messages = conversation.messages;
-    const row = (m: Thread['messages'][number]) => h('div', { class: 'task-message', 'data-slot': 'mzizi-chat-message', 'data-from': m.role === 'assistant' ? 'assistant' : 'me' },
-      h('p', { class: 'task-message-meta' }, `${m.role === 'assistant' ? s.shamwari : s.you} · ${host.whenOf(m.at)}`),
-      h('p', { 'data-slot': 'message-text' }, plainText(m.answer?.text ?? m.text)),
-      ...((m.attachments ?? []).map((a) => h('p', { class: 'task-message-meta' }, a.name))));
+    const template = $<HTMLTemplateElement>('task-message-template');
+    const row = (message: Thread['messages'][number]) => {
+      const node = template.content.firstElementChild!.cloneNode(true) as HTMLElement;
+      const assistant = message.role === 'assistant';
+      node.dataset.from = assistant ? 'assistant' : 'me';
+      node.querySelector('[data-slot="message-name"]')!.textContent = assistant ? s.shamwari : s.you;
+      node.querySelector('[data-slot="message-text"]')!.textContent = plainText(message.answer?.text ?? message.text);
+      node.querySelector('time')!.textContent = host.whenOf(message.at);
+      const attachments = node.querySelector('[data-slot="message-attachments"]')!;
+      if (message.attachments?.length) attachments.replaceChildren(...message.attachments.map((attachment) => h('span', {}, attachment.name)));
+      else attachments.remove();
+      return node;
+    };
     const earlier = messages.slice(0, -8);
     if (earlier.length) transcript.append(h('details', {}, h('summary', {}, s.taskEarlierMessages.replace('{n}', String(earlier.length))), ...earlier.map(row)));
     transcript.append(...messages.slice(-8).map(row));
@@ -229,7 +240,7 @@ export function bindTasks(theHost: TasksHost, theWords: () => Words, theRedraw: 
     const link = $<HTMLAnchorElement>(direction === 'next' ? 'task-next' : 'task-previous');
     if (!link.hidden && link.hasAttribute('href')) link.click();
   });
-  $('task-conversation').addEventListener('click', async () => {
+  const openConversation = async (useInstructions: boolean) => {
     const [id, gen, hash] = [open, host.store.generation, location.hash];
     try {
       const task = (await host.store.tasks()).find((item) => item.id === id);
@@ -237,10 +248,20 @@ export function bindTasks(theHost: TasksHost, theWords: () => Words, theRedraw: 
       // Use a stable ID within the active account's store, and start with no
       // project repository context, tools, or messages from the source chat.
       await host.openChat(id, { id, title: task.title, updatedAt: Date.now(), messages: [], place: 'device' });
+      if (!useInstructions || gen !== host.store.generation || host.thread().id !== id || !host.inChat()) return;
+      const composer = $<HTMLTextAreaElement>('q');
+      const brief = [task.title, task.notes?.trim()].filter(Boolean).join('\n\n');
+      const draft = composer.value.trimEnd();
+      // The person reviews the editable text and sends it through the normal composer.
+      if (!draft.endsWith(brief)) composer.value = draft ? `${draft}\n\n${brief}` : brief;
+      composer.dispatchEvent(new Event('input', { bubbles: true }));
+      composer.focus({ preventScroll: true });
     } catch {
       host.say(words().taskChatUnavailable);
     }
-  });
+  };
+  $('task-conversation').addEventListener('click', () => void openConversation(false));
+  $('task-use-instructions').addEventListener('click', () => void openConversation(true));
   $('task-delete').addEventListener('click', async () => {
     const [id, gen] = [open, host.store.generation];
     if (!confirm(words().deleteTaskConfirm)) return;
