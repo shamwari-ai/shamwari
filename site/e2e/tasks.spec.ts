@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { ask, makeProject, openChat, openChats, openSection } from './helpers';
+import { ask, makeProject, newChat, openChat, openChats, openSection } from './helpers';
 
 // A person's own tasks: write one, find it, finish it. They are kept on this device like the chats (src/chat/tasks-ui.ts).
 
@@ -104,7 +104,7 @@ test('a task made from a chat keeps the chat and its project, and outlives the p
   await page.reload();
   await page.waitForSelector('html[data-ready="true"]');
   await expect(link).toBeVisible();
-  await page.locator('#new-chat').click();
+  await newChat(page);
   await expect(page.locator('#chat-task-links')).toBeHidden();
   await openSection(page, 'Projects');
   await page.locator('#project-list a').click();
