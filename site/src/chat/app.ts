@@ -443,7 +443,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     sync,
     chats: async () => (await listThreads()).filter((t) => t.messages.length),
     whenOf: (at: number) => whenOf(at),
-    openChat: (id: string) => openThread(id),
+    openChat: (id: string, initial?: Thread) => openThread(id, initial),
     newChatIn: (projectId: string) => {
       $('#new-chat').click();
       thread.projectId = projectId;
@@ -551,10 +551,12 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   };
 
   // ---- the drawer: pinned, projects, chats, artifacts ------------------------------------------------
-  const openThread = async (id: string) => {
+  const openThread = async (id: string, initial?: Thread) => {
     // Read it again: a question queued in that chat may have been answered in the background since the list was drawn.
-    const found = (await listThreads()).find((x) => x.id === id);
-    if (!found) return;
+    const gen = store.generation;
+    const found = (await listThreads()).find((x) => x.id === id) ?? initial;
+    if (!found || gen !== store.generation) return;
+    live.set(id, found);
     thread = found;
     attach.clear(); // what was being added belongs to the chat it was added in
     showSection('chat'); // first: a hidden thread cannot be scrolled to where the reader left off

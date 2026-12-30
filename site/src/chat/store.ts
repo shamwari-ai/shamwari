@@ -195,6 +195,8 @@ export interface Project {
   name: string;
   /** What it is for, in the person's words. */
   purpose?: string;
+  /** Saved guidance the person can copy into a chat. */
+  instructions?: string;
   /** Read for the questions asked in this project (repositories-ui.ts). */
   repositories?: ProjectRepository[];
   /** The names of its icon and colour, never a drawing or a colour value (project-icon.ts). */

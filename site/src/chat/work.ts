@@ -16,7 +16,6 @@ export interface WorkHost extends SkillsHost, Omit<TasksHost & ProjectsHost & Ar
   store: Pick<Store, 'skills' | 'putSkill' | 'removeSkill'> & Pick<SwitchableStore, 'key'> & TasksHost['store'] & ProjectsHost['store'] & ArtifactsHost['store'];
   /** Every chat with something in it, the open one included. */
   chats(): Promise<Thread[]>;
-  openChat(id: string): Promise<void>;
 }
 export const WORK = ['search', 'projects', 'tasks', 'artifacts', 'plugins'] as const;
 export type WorkSection = (typeof WORK)[number];
@@ -54,7 +53,7 @@ async function drawNow(): Promise<void> {
   if (item && (data.failed.includes(section) || (item.startsWith('edit/') && data.failed.includes('projects')))) throw new Error(`chat: ${section} could not be read`);
   if (section === 'projects') drawProjects(item, data, { chatRow, answers: (id) => answerRows(data, (_, projectId) => projectId === id) });
   else if (section === 'artifacts') drawArtifacts(data);
-  else drawTasks(item, data, { chatRow, answers: (id) => answerRows(data, (a) => a.taskId === id) });
+  else drawTasks(item, data, { chatRow, answers: (id) => answerRows(data, (a) => a.taskId === id || a.threadId === id) });
   showFailed(panelOf(section), data.failed, refreshWork);
 }
 const panelOf = (section: WorkSection) => document.querySelector<HTMLElement>(`main > [data-panel="${section}"]`)!;

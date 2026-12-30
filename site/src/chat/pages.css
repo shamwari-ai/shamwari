@@ -106,3 +106,7 @@
 .project-repository-list > button[aria-disabled='true'] { color: var(--quiet); cursor: default; }
 .project-repository-list > button[hidden] { display: none; }
 .project-repository-private { margin-inline-start: var(--gap-floor); }
+
+#tasks-page [data-slot='task-project'] { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#tasks-page [data-slot='task-when'] { flex: none; }
+#task-conversation { justify-self: start; }
