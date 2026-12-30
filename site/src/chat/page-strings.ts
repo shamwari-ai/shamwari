@@ -145,7 +145,9 @@ const en = {
   taskNoConversation: 'No messages in this task yet.',
   taskOpenChat: 'Open task chat',
   taskContinueChat: 'Reply in task chat',
+  taskUseInstructions: 'Use saved instructions',
   taskChatUnavailable: 'This task chat could not be opened.',
+  taskDraftPending: 'Finish or clear this unsent draft before opening the task chat.',
   taskChatDescription: 'This chat is saved on this device. Opening it does not start a run or grant tool access.',
   taskFrom: 'From this chat',
   saveTask: 'Save task',
@@ -332,6 +334,7 @@ export type PageStrings = typeof en;
 const sn: PageStrings = {
   ...en,
   taskUnread: 'Mameseji matsva',
+  taskDraftPending: 'Pedzisa kana kudzima mashoko asina kutumirwa usati wavhura hurukuro yebasa.',
   profile: 'Purofaira',
   tabYou: 'Iwe',
   tabUsage: 'Mashandisiro',
@@ -439,6 +442,7 @@ const sn: PageStrings = {
 };
 const nd: PageStrings = {
   ...en,
+  taskDraftPending: 'Qedisa kumbe usule umlayezo ongakathunyelwa ungakavuli ingxoxo yomsebenzi.',
   taskUnread: 'Imilayezo emitsha',
   profile: 'Iphrofayili',
   tabYou: 'Wena',

@@ -13,6 +13,7 @@ import { bindTasks, drawTasks, type TasksHost } from './tasks-ui';
  * shows, and keeps a failure where it happened. Loaded with pages.ts, not the first load.
  */
 export interface WorkHost extends SkillsHost, Omit<TasksHost & ProjectsHost & ArtifactsHost, 'store' | 'go' | 'newId'> {
+  go(section: 'chat' | 'projects' | 'tasks' | 'plugins', item?: string): void;
   store: Pick<Store, 'skills' | 'putSkill' | 'removeSkill'> & Pick<SwitchableStore, 'key'> & TasksHost['store'] & ProjectsHost['store'] & ArtifactsHost['store'];
   /** Every chat with something in it, the open one included. */
   chats(): Promise<Thread[]>;
