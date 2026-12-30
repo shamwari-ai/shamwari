@@ -20,7 +20,7 @@ export function artifactRow(a: Artifact, projects: Project[], projectId = a.proj
   return rowOf('artifact', { label: a.title || '…', description: about, href: '#artifacts', open: () => host.showArtifact(a) });
 }
 /** The project a saved answer is in: the one its chat is in, unless it was filed in one itself. */
-const projectOf = (a: Artifact, chats: Thread[]) => a.projectId ?? chats.find((t) => t.id === a.threadId)?.projectId;
+export const artifactProjectId = (a: Artifact, chats: Thread[]) => a.projectId ?? chats.find((t) => t.id === a.threadId)?.projectId;
 
 export interface ArtifactData {
   artifacts: Artifact[];
@@ -29,7 +29,10 @@ export interface ArtifactData {
 }
 /** The saved answers `keep` says yes to, as rows. */
 export const answerRows = ({ artifacts, chats, projects }: ArtifactData, keep: (a: Artifact, projectId?: string) => boolean): HTMLElement[] =>
-  artifacts.filter((a) => keep(a, projectOf(a, chats))).map((a) => artifactRow(a, projects, projectOf(a, chats)));
+  artifacts.flatMap((a) => {
+    const projectId = artifactProjectId(a, chats);
+    return keep(a, projectId) ? [artifactRow(a, projects, projectId)] : [];
+  });
 
 export function drawArtifacts(data: ArtifactData): void {
   const search = document.getElementById('artifact-search') as HTMLInputElement;
