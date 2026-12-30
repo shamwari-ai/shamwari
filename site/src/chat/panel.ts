@@ -4,7 +4,7 @@ import { allSkills, titleOf } from './skills';
 import type { Artifact, AttachmentMeta, Store, Thread } from './store';
 import { taskRow, tasksOf } from './tasks-ui';
 import type { Citation } from './types';
-import { artifactRow } from './artifacts-ui';
+import { artifactProjectId, artifactRow } from './artifacts-ui';
 import { fillRows, readEach, rowOf, showFailed, type Words } from './rows';
 import { beside, refreshWork, type WorkHost } from './work';
 
@@ -94,10 +94,13 @@ async function draw(): Promise<void> {
   fillRows('chat-tasks', tasksOf(tasks, { threadId: t.id }).map((task) => taskRow(task, projects)), s.chatNoTasks);
   $<HTMLAnchorElement>('chat-task-new').href = `#tasks/edit/new/chat/${encodeURIComponent(t.id)}`;
   $('chat-task-new').hidden = !t.messages.length; // a chat is kept once something is said in it
-  fillRows('chat-artifacts', artifacts.filter((a) => a.threadId === t.id).map((a) => artifactRow(a, projects)), s.chatNoArtifacts);
+  fillRows('chat-artifacts', artifacts.filter((a) => a.threadId === t.id).map((a) => artifactRow(a, projects, artifactProjectId(a, [t]))), s.chatNoArtifacts);
   showFailed(panel(), failed, refreshWork);
   if (!shown) return;
   if (shownFor !== gen) return closePanel();
+  const projectId = artifactProjectId(shown, chats);
+  const sourceProject = projects.find((p) => p.id === projectId);
+  fill('artifact-project', sourceProject ? [projectRow(sourceProject)] : []);
   const origin = tasks.find((x) => x.id === shown!.taskId);
   fill('artifact-task', origin ? [taskRow(origin, projects)] : []);
   // Its chat may be the one on the screen, or deleted since.
@@ -163,9 +166,12 @@ function drawVersion(): void {
   fill('artifact-cites', record.citations.map(sourceRow));
 }
 export function showArtifact(a: Artifact): void {
-  openPanel('artifact');
   shown = a;
   shownFor = host.store.generation;
+  fill('artifact-project', []);
+  fill('artifact-task', []);
+  $('artifact-open').hidden = true;
+  openPanel('artifact');
   panel().querySelector('[data-page="panel/artifact"] [data-slot="profile-section"] > h2')!.textContent = a.title;
   const count = (a.versions?.length ?? 0) + 1;
   const version = $<HTMLSelectElement>('artifact-version');
@@ -173,7 +179,6 @@ export function showArtifact(a: Artifact): void {
   version.value = '0';
   $<HTMLTextAreaElement>('artifact-edit').value = a.text;
   drawVersion();
-  void draw().catch(() => undefined);
 }
 async function saveVersion(): Promise<void> {
   const a = shown;

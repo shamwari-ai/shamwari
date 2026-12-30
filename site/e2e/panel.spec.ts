@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
-import { ask, openChat, underTheFloor } from './helpers';
+import { ask, makeProject, openChat, underTheFloor } from './helpers';
 
 // The panel beside the chat, on a phone: a sheet a person opens, which never opens by itself.
 test('on a phone the panel is a sheet: it opens from the bar, shows this chat, and closes back to it', async ({ page }) => {
@@ -37,6 +37,7 @@ test('removing the open answer goes back to the list, and "Open the chat" is off
   await page.evaluate(() => void (location.hash = 'artifacts'));
   await page.locator('#artifact-list a').first().click();
   await expect(panel.locator('#artifact-open')).toBeVisible();
+  await expect(panel.locator('#artifact-project a')).toHaveCount(0);
   await panel.locator('#artifact-open').click();
   await expect(panel).toBeHidden();
   await page.locator('#panel-open').click();
@@ -46,6 +47,33 @@ test('removing the open answer goes back to the list, and "Open the chat" is off
   await expect(panel.locator('#artifact-open')).toBeHidden();
   await panel.locator('#artifact-remove').click();
   await expect(panel.locator('#chat-artifacts')).toContainText('No answers kept');
+});
+
+test('the global artifact library opens the project and chat a saved answer came from', async ({ page }) => {
+  await openChat(page);
+  await makeProject(page, 'Know my rights');
+  const projectUrl = page.url();
+  await page.getByRole('button', { name: 'New chat in this project' }).click();
+  await ask(page, 'Is everyone equal under the law?');
+  await page.getByRole('button', { name: 'Save answer' }).click();
+  await expect(page.locator('#toast')).toContainText('Saved to Artifacts');
+
+  const panel = page.locator('#side-panel');
+  const projectLink = panel.locator('#artifact-project').getByRole('link', { name: 'Know my rights' });
+  const artifact = page.locator('#artifact-list a').filter({ hasText: 'Is everyone equal under the law?' });
+  await page.evaluate(() => void (location.hash = 'artifacts'));
+  await artifact.click();
+  await expect(projectLink).toHaveJSProperty('href', projectUrl);
+  await projectLink.click();
+  await expect(page).toHaveURL(projectUrl);
+  await expect(panel).toBeHidden();
+  await expect(page.locator('#project-artifacts a')).toContainText('Is everyone equal under the law?');
+
+  await page.evaluate(() => void (location.hash = 'artifacts'));
+  await artifact.click();
+  await panel.locator('#artifact-open').click();
+  await expect(page.locator('#thread')).toBeVisible();
+  await expect(page.locator('#thread')).toContainText('Is everyone equal under the law?');
 });
 
 for (const colorScheme of ['light', 'dark'] as const) {
