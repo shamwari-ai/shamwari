@@ -238,11 +238,16 @@ const themes = [
         <ProfileTabs tabs={[]} section={inside('tasks', '#tasks')}>
           <div class="page-groups">
             <SettingsGroup title="t:about" hideTitle rows>
-              <SettingsRow label="t:taskStatus"><span id="task-status" /></SettingsRow>
+              <SettingsRow label="t:taskStatus"><span class="task-status-summary"><span id="task-status" /><span id="task-updated" class="task-message-meta" /></span></SettingsRow>
               <SettingsRow label="t:project"><span id="task-in" /></SettingsRow>
             </SettingsGroup>
             <SettingsGroup title="t:taskNotes"><p id="task-words" class="page-text" /></SettingsGroup>
+            <nav id="task-navigation" class="page-actions" aria-label="t:taskNavigation">
+              <a id="task-previous" class="btn" hidden>t:taskPrevious</a>
+              <a id="task-next" class="btn" hidden>t:taskNext</a>
+            </nav>
             <SettingsGroup title="t:taskChat" description="t:taskChatDescription" rows>
+              <div id="task-transcript" class="page-rows task-transcript" />
               <div class="page-pad"><button type="button" id="task-conversation" class="btn primary">t:taskOpenChat</button></div>
             </SettingsGroup>
             <SettingsGroup title="t:taskFrom" rows><div id="task-chat" class="page-rows" data-of="chats" /></SettingsGroup>

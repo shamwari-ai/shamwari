@@ -116,14 +116,86 @@ test('each task opens its own chat and a missing task cannot open one', async ({
   await ask(page, 'When should I plant maize?');
   await expect(page.locator('article.msg.bot:not(.pending)')).toHaveCount(1);
   await page.goto(task);
-  await page.getByRole('button', { name: 'Continue task chat' }).click();
+  await page.reload();
+  await page.waitForSelector('html[data-ready="true"]');
+  await expect(page.locator('#task-transcript')).toContainText('When should I plant maize?');
+  await expect(page.locator('#task-transcript [data-from="assistant"]')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Reply in task chat' }).click();
   await expect(page.locator('#thread')).toContainText('When should I plant maize?');
   await addTask(page, 'Fix pump');
   await row(page, 'Fix pump').getByRole('link').click();
+  await expect(page.locator('#task-transcript')).not.toContainText('When should I plant maize?');
+  await page.locator('#task-next').click();
+  await expect(page.locator('#task-transcript')).toContainText('When should I plant maize?');
+  await page.locator('#task-previous').click();
+  await expect(page.locator('#task-transcript')).not.toContainText('When should I plant maize?');
+  const detail = page.locator('[data-page="tasks/*"]');
+  await detail.dispatchEvent('pointerdown', { pointerType: 'touch', pointerId: 1, isPrimary: true, clientX: 220, clientY: 200 });
+  await detail.dispatchEvent('pointerup', { pointerType: 'touch', pointerId: 1, isPrimary: true, clientX: 80, clientY: 202 });
+  await expect(page.locator('#task-transcript')).toContainText('When should I plant maize?');
+  await page.locator('#task-previous').click();
+  await expect(page.locator('#task-transcript')).not.toContainText('When should I plant maize?');
   await page.getByRole('button', { name: 'Open task chat' }).click();
   await expect(page.locator('#thread')).not.toContainText('When should I plant maize?');
   await page.evaluate(() => void (location.hash = '#tasks/missing'));
   await expect(page.locator('#task-conversation')).toBeHidden();
+});
+
+test('attention dots use the project tone and real saved task state', async ({ page }) => {
+  await openChat(page);
+  await makeProject(page, 'Harvest');
+  await page.locator('#project-task-new').click();
+  await page.locator('#task-title').fill('Order seed');
+  await page.getByRole('button', { name: 'Save task' }).click();
+  await expect(page.locator('#project-tasks')).toContainText('Order seed');
+  // Seed an executor state in the test database only. Creating an ordinary task does not start an executor.
+  await page.evaluate(async () => {
+    const name = (await indexedDB.databases()).find((item) => item.name?.startsWith('shamwari-chat'))?.name;
+    if (!name) throw new Error('Task database missing');
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const req = indexedDB.open(name);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(['tasks', 'projects'], 'readwrite');
+        tx.oncomplete = () => resolve();
+        tx.onabort = () => reject(tx.error);
+        const tasks = tx.objectStore('tasks');
+        const projects = tx.objectStore('projects');
+        const list = tasks.getAll();
+        list.onsuccess = () => {
+          const t = list.result.find((item) => item.title === 'Order seed');
+          if (!t) return tx.abort();
+          tasks.put({ ...t, status: 'needs_input' });
+          const project = projects.get(t.projectId);
+          project.onsuccess = () => {
+            if (!project.result) return tx.abort();
+            projects.put({ ...project.result, tone: 'malachite' });
+          };
+        };
+      });
+    } finally { db.close(); }
+  });
+  await page.reload();
+  await page.waitForSelector('html[data-ready="true"]');
+  await openTasks(page);
+  const dot = row(page, 'Order seed').getByRole('img', { name: 'Needs your attention' });
+  await expect(dot).toBeVisible();
+  await expect(dot).toHaveAttribute('data-tone', 'malachite');
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme });
+    await expect.poll(() => dot.evaluate((el) => {
+      const actual = getComputedStyle(el).backgroundColor;
+      const probe = document.createElement('span');
+      probe.style.backgroundColor = 'var(--project-color-malachite)';
+      document.body.append(probe);
+      const expected = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return actual === expected;
+    })).toBe(true);
+  }
 });
 
 test('what is being typed is not wiped by something else changing, and a task that cannot be saved keeps its words', async ({ page }) => {

@@ -136,7 +136,7 @@ function drawOne(item: string, { tasks, chats, projects }: TaskData, extras: Ext
   $('project-chats').closest<HTMLElement>('.page-groups')!.hidden = !project;
   if (!project) return;
   const mine = tasksOf(tasks, { projectId: item });
-  const row = (t: Task) => taskRow(t, projects, {});
+  const row = (t: Task) => taskRow(t, projects, { chats });
   // What waits for the person first, then what they have begun, then the rest: the order of the Tasks page.
   const left = (['needs_you', 'doing', 'todo'] as const).flatMap((g) => mine.filter((t) => groupOf(t) === g));
   fillRows('project-tasks', left.map(row), mine.length ? s.tasksAllDone : s.projectNoTasks);

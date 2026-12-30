@@ -13,6 +13,8 @@ export interface TaskWords {
   when?: string;
   /** Names the box to tick. Without it, a picture of the state stands there. */
   tick?: string | false;
+  attention?: string;
+  tone?: string;
 }
 const STATES: Record<TaskStatus, TaskState> = {
   open: 'todo', doing: 'running', draft: 'todo', queued: 'queued', running: 'running', needs_input: 'needs-input',
@@ -35,6 +37,15 @@ export function taskItem(task: Pick<Task, 'id' | 'status'>, look: 'row' | 'card'
     else slot(part).remove();
   }
   if (!slot('about').childElementCount) slot('about').remove();
+  if (w.attention) {
+    const dot = document.createElement('span');
+    dot.className = 'task-attention';
+    if (w.tone) dot.dataset.tone = w.tone;
+    dot.setAttribute('role', 'img');
+    dot.setAttribute('aria-label', w.attention);
+    dot.title = w.attention;
+    slot('title').append(dot);
+  }
   if (w.tick) {
     const box = el.querySelector('input')!;
     box.setAttribute('aria-label', w.tick);

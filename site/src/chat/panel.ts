@@ -91,7 +91,7 @@ async function draw(): Promise<void> {
     fill('chat-files', files.map((f) => rowOf('file', { label: f.name, description: `${sizeLabel(f.size)} · ${s.attachKept} ${s.attachLocalOnly}`, href: '#chat', open: () => host.openFile(f) }))) +
     fill('chat-sources', sourcesOf(t.messages).map(sourceRow));
   $('chat-context-empty').hidden = found > 0 || failed.includes('skills');
-  fillRows('chat-tasks', tasksOf(tasks, { threadId: t.id }).map((task) => taskRow(task, projects)), s.chatNoTasks);
+  fillRows('chat-tasks', tasksOf(tasks, { threadId: t.id }).map((task) => taskRow(task, projects, { project: true, chats })), s.chatNoTasks);
   $<HTMLAnchorElement>('chat-task-new').href = `#tasks/edit/new/chat/${encodeURIComponent(t.id)}`;
   $('chat-task-new').hidden = !t.messages.length; // a chat is kept once something is said in it
   fillRows('chat-artifacts', artifacts.filter((a) => a.threadId === t.id).map((a) => artifactRow(a, projects)), s.chatNoArtifacts);
@@ -99,7 +99,7 @@ async function draw(): Promise<void> {
   if (!shown) return;
   if (shownFor !== gen) return closePanel();
   const origin = tasks.find((x) => x.id === shown!.taskId);
-  fill('artifact-task', origin ? [taskRow(origin, projects)] : []);
+  fill('artifact-task', origin ? [taskRow(origin, projects, { project: true, chats })] : []);
   // Its chat may be the one on the screen, or deleted since.
   $('artifact-open').hidden = (host.inChat() && shown.threadId === t.id) || !chats.some((c) => c.id === shown!.threadId);
 }
