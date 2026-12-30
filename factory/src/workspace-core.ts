@@ -79,19 +79,25 @@ interface StoredCredential {
 
 export class WorkspaceCore {
   private setup: Promise<void> | null = null;
+  private containerConfigured = false;
   private serverReady = false;
+  private startingServer: Promise<Fetcher> | null = null;
 
   constructor(private readonly d: WorkspaceDeps) {}
 
   /** Set up each new container, and a running one after the Durable Object restarts. */
   ensureRunning(): Promise<void> {
-    if (this.setup === null || !this.d.container.running) {
-      this.setup = this.startContainer().catch((error) => {
-        this.setup = null;
-        throw error;
-      });
-    }
-    return this.setup;
+    if (this.setup !== null) return this.setup;
+    if (this.containerConfigured && this.d.container.running) return Promise.resolve();
+    this.containerConfigured = false;
+    const pending = this.startContainer().then(() => {
+      this.containerConfigured = true;
+    });
+    this.setup = pending;
+    void pending.finally(() => {
+      if (this.setup === pending) this.setup = null;
+    }).catch(() => undefined);
+    return pending;
   }
 
   private async startContainer(): Promise<void> {
@@ -125,6 +131,19 @@ export class WorkspaceCore {
 
   /** Start `opencode serve` once per container and wait until it answers. */
   async openCode(): Promise<Fetcher> {
+    if (this.startingServer) return this.startingServer;
+    // Native API calls can arrive concurrently (message, event stream, diff).
+    // One startup/probe owns the process; all callers wait for that result.
+    const pending = this.startOpenCode();
+    this.startingServer = pending;
+    try {
+      return await pending;
+    } finally {
+      if (this.startingServer === pending) this.startingServer = null;
+    }
+  }
+
+  private async startOpenCode(): Promise<Fetcher> {
     await this.ensureRunning();
     const c = this.d.container;
     const server = c.getTcpPort(OPENCODE_PORT);
@@ -194,7 +213,14 @@ export class WorkspaceCore {
     const server = await this.openCode();
     // The container port accepts only http: URLs.
     url.protocol = "http:";
-    return server.fetch(new Request(url.toString(), request));
+    try {
+      return await server.fetch(new Request(url.toString(), request));
+    } catch (error) {
+      // The ready process may have exited while the container remains alive.
+      // Recover on the next request, never replay an ambiguous mutation.
+      this.serverReady = false;
+      throw error;
+    }
   }
 
   /** Called by the Worker on every signed-in request, with the token it just verified. */
