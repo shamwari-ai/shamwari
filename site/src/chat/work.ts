@@ -3,7 +3,7 @@ import { drawPlugins } from './plugins-ui';
 import { bindProjects, drawProjects, type ProjectsHost } from './projects-ui';
 import { pageFailed, readEach, rowOf, showFailed, type Words } from './rows';
 import type { SkillsHost } from './skills-ui';
-import type { Store, Thread } from './store';
+import type { Store, SwitchableStore, Thread } from './store';
 import { bindTasks, drawTasks, type TasksHost } from './tasks-ui';
 
 /**
@@ -13,7 +13,7 @@ import { bindTasks, drawTasks, type TasksHost } from './tasks-ui';
  * shows, and keeps a failure where it happened. Loaded with pages.ts, not the first load.
  */
 export interface WorkHost extends SkillsHost, Omit<TasksHost & ProjectsHost & ArtifactsHost, 'store' | 'go' | 'newId'> {
-  store: Pick<Store, 'skills' | 'putSkill' | 'removeSkill'> & TasksHost['store'] & ProjectsHost['store'] & ArtifactsHost['store'];
+  store: Pick<Store, 'skills' | 'putSkill' | 'removeSkill'> & Pick<SwitchableStore, 'key'> & TasksHost['store'] & ProjectsHost['store'] & ArtifactsHost['store'];
   /** Every chat with something in it, the open one included. */
   chats(): Promise<Thread[]>;
   openChat(id: string): Promise<void>;

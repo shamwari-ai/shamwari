@@ -152,6 +152,19 @@ test('a repository with several plugins asks which, and each refusal says why', 
   await expect(found(page)).toContainText('farm/kit/plugins/two');
 });
 
+test('a GitHub folder link opens that plugin directly in a large marketplace', async ({ page }) => {
+  const repository = 'zai-org/zcode-plugins';
+  const path = 'external_plugins/jev-decisions';
+  const asked: unknown[] = [];
+  await start(page, (request) => {
+    asked.push(request);
+    return { json: plugin({ repository, path, also: { local_servers: 1 } }) };
+  });
+  await look(page, `https://github.com/${repository}/tree/main/${path}`);
+  await expect(found(page).getByRole('heading', { name: `${repository}/${path}` })).toBeVisible();
+  expect(asked).toEqual([{ repository, path }]);
+});
+
 test('a plugin we checked is chosen from our list, at the version we checked', async ({ page }) => {
   const asked: { repository: string; commit?: string }[] = [];
   let onList: unknown[] | null = [{ name: 'Garden help', description: 'Plans a garden.', repository: 'farm/kit', commit: COMMIT, path: 'plugins/two', license: 'MIT' }, { name: 'Broken', repository: 'a/b', path: '', commit: 'main' }];
@@ -209,11 +222,25 @@ test('one of our own plugins is used by itself when a question fits, and its ans
   await checked.getByRole('button', { name: 'Add plugin' }).click();
   await expect(note(page)).toContainText('Operations is added. Shamwari uses its skills when they fit a question.');
   await expect(list(page)).toContainText('Checked · runbook');
+  const listingSwitch = checked.getByRole('switch', { name: 'Operations' });
+  const installedSwitch = list(page).getByRole('switch', { name: 'Operations' });
+  await expect(listingSwitch).toHaveAttribute('aria-checked', 'true');
+  await listingSwitch.click();
+  await expect(installedSwitch).toHaveAttribute('aria-checked', 'false');
+  await page.reload();
+  await expect(listingSwitch).toHaveAttribute('aria-checked', 'false');
+  await page.locator('#new-chat').evaluate((b: HTMLElement) => b.click());
+  await ask(page, 'Write a runbook for a small clinic');
+  await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0]!.added_skills).toBeUndefined();
+  await openPlugins(page);
+  await installedSwitch.click();
+  await expect(listingSwitch).toHaveAttribute('aria-checked', 'true');
   await page.locator('#new-chat').evaluate((b: HTMLElement) => b.click());
   await ask(page, 'Write a runbook for a small clinic');
   await expect(page.locator('.msg.bot').getByRole('link', { name: 'the guide' })).toBeVisible();
   await expect(page.locator('.msg.user')).toContainText('runbook (Shamwari)');
-  expect(sent[0]!.added_skills).toEqual([{ ...ours, commit: COMMIT, name: 'runbook' }]);
+  expect(sent[1]!.added_skills).toEqual([{ ...ours, commit: COMMIT, name: 'runbook' }]);
   commit = 'd'.repeat(40);
   await openPlugins(page);
   await page.reload();

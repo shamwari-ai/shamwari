@@ -1,4 +1,5 @@
 import { h } from './render';
+import { pluginEnabled, pluginSetting, setPluginEnabled } from './plugin-state';
 import type { RepositoriesHost } from './repositories-ui';
 import { fillRows, type Words } from './rows';
 import { isOurs } from './skills';
@@ -14,7 +15,7 @@ import type { SkillRecord } from './store';
  * What is kept on this device is each skill as it was then, with the commit. A question sends only where the skill is; the gateway
  * holds the same text. A newer version is never taken by itself: the person looks inside and adds it again.
  */
-export type AddedHost = SkillsHost & Pick<RepositoriesHost, 'apiBase' | 'canAsk' | 'renew'> & { store: { generation: number } };
+export type AddedHost = SkillsHost & Pick<RepositoriesHost, 'apiBase' | 'canAsk' | 'renew'> & { store: { generation: number; readonly key: string | null } };
 
 const TIMEOUT_MS = 20_000;
 const SKILLS_SHOWN = 30;
@@ -187,13 +188,42 @@ function blankRow(label: string, description: string): HTMLElement {
   return el;
 }
 
-/** One we checked. With this very version already added there is nothing to press; with another, looking inside offers this one. */
-function checkedRow(p: Listed, added: boolean): HTMLElement {
+function pluginSwitch(from: Found['from'], name: string, skills: SkillRecord[]): HTMLButtonElement {
+  const s = words();
+  const setting = pluginSetting(host.store.key, from);
+  const gen = host.store.generation;
+  const b = h('button', { type: 'button', class: 'btn offline-switch', role: 'switch', 'aria-label': name, 'data-plugin-switch': setting }) as HTMLButtonElement;
+  const show = (button: HTMLElement, enabled: boolean) => {
+    button.setAttribute('aria-checked', String(enabled));
+    button.textContent = enabled ? s.offlineModeOn : s.offlineModeOff;
+  };
+  show(b, pluginEnabled(setting));
+  b.addEventListener('click', () => {
+    if (gen !== host.store.generation) return;
+    const enabled = !pluginEnabled(setting);
+    try {
+      setPluginEnabled(setting, enabled);
+    } catch {
+      return host.say(s.storageFailed);
+    }
+    for (const button of document.querySelectorAll<HTMLElement>('[data-plugin-switch]')) {
+      if (button.dataset.pluginSwitch === setting) show(button, enabled);
+    }
+    if (enabled) return;
+    const on = host.onInChat();
+    const left = on.filter((id) => !skills.some((k) => k.id === id));
+    if (left.length !== on.length) void host.setOnInChat(left).catch(() => host.say(s.storageFailed));
+  });
+  return b;
+}
+
+/** With this version already added, the checked row can manage it. Otherwise it offers a preview. */
+function checkedRow(p: Listed, added?: SkillRecord[]): HTMLElement {
   const s = words();
   const el = blankRow(p.name, [p.description, added && s.pluginIsAdded].filter(Boolean).join(' · '));
   const button = el.querySelector('button')!;
   if (added) {
-    button.remove();
+    button.replaceWith(pluginSwitch(p, p.name, added));
     return el;
   }
   button.textContent = s.pluginLook;
@@ -224,6 +254,7 @@ function row(f: Found['from'], skills: SkillRecord[]): HTMLElement {
   const known = listed ? [now && skills.every((k) => k.from!.commit === now.commit) ? s.skillChecked : now && isOurs(f) ? s.pluginNewer : s.skillUnchecked] : [];
   const el = blankRow(nameOf(f), `${[...known, ''].join(' · ')}${skills.map((k) => k.from!.name).join(', ')}`);
   const remove = el.querySelector('button')!;
+  remove.before(pluginSwitch(f, nameOf(f), skills));
   remove.setAttribute('aria-label', put(s.repositoryRemove, { name: nameOf(f) }));
   remove.addEventListener('click', async () => {
     remove.disabled = true;
@@ -256,7 +287,7 @@ async function drawAdded() {
   // A page kept for offline use can be older than this script.
   if (!$('checked-plugins')) return;
   $('checked-plugins').hidden = !ours.length;
-  fillRows('checked-list', ours.map((c) => checkedRow(c, plugins.some((p) => sameOne(p.from, c) && p.from.commit === c.commit))), '');
+  fillRows('checked-list', ours.map((c) => checkedRow(c, plugins.find((p) => sameOne(p.from, c) && p.from.commit === c.commit)?.skills)), '');
 }
 
 async function ask(repository: string, path?: string, commit?: string, by: HTMLElement = $('plugin-repository')) {
@@ -287,7 +318,9 @@ export async function drawAddedPlugins(theHost: AddedHost, theWords: () => Words
     $('plugin-form').addEventListener('submit', (e) => {
       e.preventDefault();
       const name = $<HTMLInputElement>('plugin-repository').value.trim();
-      if (name) void ask(name);
+      const folder = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/tree\/(?:HEAD|main)\/([^?#]+?)\/?(?:[?#].*)?$/i.exec(name);
+      if (folder) void ask(folder[1]!, folder[2]!);
+      else if (name) void ask(name);
     });
   }
   if (drawnFor !== host.store.generation) {

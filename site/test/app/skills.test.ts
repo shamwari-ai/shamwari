@@ -1,11 +1,12 @@
 // Rule 1 at the client (AGENTS.md): a personal-scope skill never leaves the device, and a question asked with one on is
 // personal scope. chat/skills.ts decides what a question carries; the gateway's half is in
 // gateway/test/scope-decision.test.ts ("skills: ...").
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { memoryStore, type SkillRecord, type Store } from '../../src/chat/store';
 import { allOurs, fitting, requestFields, skillsForAsk, titlesFor } from '../../src/chat/skills';
 import { writeSkillMd } from '../../src/chat/skill';
 import { createClient } from '../../src/chat/client';
+import { pluginSetting, setPluginEnabled } from '../../src/chat/plugin-state';
 
 const rec = (id: string, scope: SkillRecord['scope'], source: SkillRecord['source'] = scope === 'personal' ? 'personal' : 'plugin'): SkillRecord => ({
   id,
@@ -29,6 +30,31 @@ describe('skills from plugins the person added', () => {
     from: { repository, commit: 'a'.repeat(40), path: 'plugins/x', name: id, checked: true },
   });
   const question = 'Write a runbook for a clinic';
+
+  it('a paused plugin stays installed and is skipped on an already queued request for that account', async () => {
+    const skill = added('runbook', 'shamwari-ai/marketplace', 'runbook*');
+    const s = await storeWith(skill);
+    const first = { ...s, key: 'first' };
+    const another = { ...s, key: 'another' };
+    const kept = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => kept.get(key) ?? null,
+      setItem: (key: string, value: string) => kept.set(key, value),
+      removeItem: (key: string) => kept.delete(key),
+    });
+    try {
+      const setting = pluginSetting(first.key, skill.from!);
+      setPluginEnabled(setting, false);
+      expect(await first.skills()).toHaveLength(1);
+      expect(await skillsForAsk(first, [skill.id])).toEqual({ skills: [], ownInformation: false, ours: [] });
+      expect(await requestFields(first, [skill.id])).toEqual({});
+      expect((await requestFields(another, [skill.id])).added_skills).toHaveLength(1);
+      setPluginEnabled(setting, true);
+      expect((await requestFields(first, [skill.id])).added_skills).toHaveLength(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 
   it("ours may be used by itself, one at most, even when it is longer than a person's own may be", async () => {
     const s = await storeWith(added('runbook', 'Shamwari-AI/marketplace', 'runbook*', 'Long. '.repeat(2_200)), added('other', 'shamwari-ai/marketplace', 'clinic*'));
