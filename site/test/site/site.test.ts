@@ -11,6 +11,12 @@ describe('marketing site links', () => {
     expect(CHAT_LIVE).toBe(false); // the build flag PUBLIC_CHAT_LIVE=true is the release switch
   });
 
+  it('links to the canonical public release notes without adding a marketing route', () => {
+    expect(PAGES.filter((p) => p.label === 'Release notes')).toEqual([
+      { path: 'https://docs.shamwari.ai/release-notes/', label: 'Release notes', external: true },
+    ]);
+  });
+
   it('has no internal chat page in its navigation', () => {
     expect(PAGES.some((p) => !p.external && p.path.includes('chat'))).toBe(false);
   });
