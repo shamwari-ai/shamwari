@@ -6,7 +6,6 @@ import { isBusy, whenIdle } from './busy';
 import { checkForUpdate, reloadOnTakeover, settled, startUpdateChecks } from './update-reload';
 import { setAppState } from './app-state';
 import { applyTheme, savedTheme } from './theme';
-import { startFonts } from './fonts';
 import { hideInstallCard, startInstallCard } from './install-card';
 
 takeGithubReturn();
@@ -24,8 +23,12 @@ if (apiBase) {
   void startApp({ apiBase, authMode });
 }
 // The family's typefaces, after the page has painted in the device's own font.
-if (document.readyState === 'complete') void startFonts();
-else addEventListener('load', () => void startFonts(), { once: true });
+// Defer the loader itself as well, so this optional work does not compete with the initial app shell.
+const loadFonts = () => void import('./fonts').then(({ startFonts }) => startFonts()).catch(() => {
+  document.documentElement.dataset.fonts = 'device';
+});
+if (document.readyState === 'complete') loadFonts();
+else addEventListener('load', loadFonts, { once: true });
 
 // Offline shell. Registered after load so it never competes with the first paint,
 // and scoped to /chat/ so the marketing pages are never served from it.

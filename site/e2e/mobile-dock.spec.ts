@@ -125,3 +125,27 @@ for (const [width, height] of [[320, 49], [390, 56]] as const) {
     }
   });
 }
+
+// The trimmed chat token file must carry the page inset from Bundu UI, including the mineral strip clearance.
+test('mobile page and dock keep the Mzizi page inset plus the mineral strip', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 740 });
+  await openChat(page);
+  const edges = await page.locator('[data-slot="mzizi-bottom-nav"]').evaluate((el) => {
+    const strip = document.querySelector('[data-slot="mineral-strip"]')!.getBoundingClientRect();
+    const dock = el.getBoundingClientRect();
+    return { left: dock.left - strip.right, right: innerWidth - dock.right };
+  });
+  expect(edges.left).toBeGreaterThanOrEqual(20.9);
+  expect(edges.right).toBeGreaterThanOrEqual(20.9);
+});
+
+// A failed optional font-loader module cannot keep the shell from becoming usable.
+test.describe('optional fonts without a service worker', () => {
+  test.use({ serviceWorkers: 'block' });
+  test('blocked optional font loader leaves the device font and a usable composer', async ({ page }) => {
+    await page.route('**/chat/_astro/fonts.*.js', (route) => route.abort());
+    await openChat(page, undefined, { settle: false });
+    await expect(page.locator('html')).toHaveAttribute('data-fonts', 'device');
+    await expect(page.locator('#q')).toBeEditable();
+  });
+});

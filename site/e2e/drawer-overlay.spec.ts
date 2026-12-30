@@ -4,6 +4,7 @@ import { openChat } from './helpers';
 // Below 64rem the drawer reveals behind the page, shifting it right by its width. The dimmed remainder is inert and light-dismiss still works.
 
 const toggle = (page: Page) => page.locator('.menu-btn');
+const pageInset = (page: Page) => page.evaluate(() => parseFloat(getComputedStyle(document.body).paddingLeft) || 0);
 const pageX = (page: Page) => page.locator('[data-slot="app-main"]').evaluate((el) => el.getBoundingClientRect().x);
 const drawerLeft = (page: Page) => page.locator('#chat-sidebar').evaluate((el) => Math.round(el.getBoundingClientRect().left));
 
@@ -56,7 +57,7 @@ test('the close button closes it, and so does a tap on the dim part of the page'
   await page.mouse.click(w + (width - w) / 2, 300); // the dim part beside the drawer
   await expect(page.locator('html')).not.toHaveAttribute('data-drawer', 'open');
   await expect(page.locator('#chat-sidebar')).toBeHidden();
-  await expect.poll(() => pageX(page)).toBe(0);
+  await expect.poll(() => pageX(page)).toBe(await pageInset(page));
 });
 
 test('while it is open the page behind cannot be reached: nothing in it takes focus', async ({ page }) => {
@@ -100,5 +101,5 @@ test('a horizontal touch swipe on the exposed page dismisses the drawer', async 
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 300, y: 330 }] });
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await expect(page.locator('html')).not.toHaveAttribute('data-drawer', 'open');
-  await expect.poll(() => pageX(page)).toBe(0);
+  await expect.poll(() => pageX(page)).toBe(await pageInset(page));
 });
