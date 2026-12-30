@@ -1,5 +1,11 @@
 # Shamwari AI — Architecture & Go-to-Market
 
+> **Current direction (30 December 2026):** [Product direction](./product-positioning.md)
+> supersedes geographic and law-first positioning in this dated record.
+> Zimbabwe is the first country, not the product boundary. Deployment,
+> corpus, commercial and architecture states below are historical unless
+> independently verified.
+
 Bundu Foundation / Nyuchi Africa · v2 · August 2026
 
 Supersedes v1, which framed the product as three infrastructure tiers. That was

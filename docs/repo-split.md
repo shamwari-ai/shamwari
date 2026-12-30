@@ -1,5 +1,11 @@
 # Which parts get their own repository
 
+> **Current direction (30 December 2026):** [Product direction](./product-positioning.md)
+> supersedes geographic and law-first positioning in this dated record.
+> Zimbabwe is the first country, not the product boundary. Deployment,
+> corpus, commercial and architecture states below are historical unless
+> independently verified.
+
 Agreed 2026-12-29. This replaces the plan of 2026-08-27, which would have moved
 the gateway, the site and the old Python Core into repositories of their own.
 The older text is in this file's history.

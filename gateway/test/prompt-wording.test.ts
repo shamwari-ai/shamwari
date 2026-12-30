@@ -46,9 +46,21 @@ describe("system prompt wording", () => {
   // the 2026-11-23 rewrite: repeat our internal word for sources back to a person, open every reply with a
   // disclaimer, or run to tables and headings on a phone.
   it("never hands the model our internal vocabulary to repeat back to people", () => {
-    const told = BASE.split("\n").filter((l) => !/^- Never mention/.test(l)).join("\n");
+    const told = BASE.split("\n")
+      .filter((l) => !/^- Never mention/.test(l))
+      .join("\n");
     expect(told).not.toMatch(/\bGround\b/);
     expect(told).not.toMatch(/\bcontext\b/i);
+  });
+
+  it("describes a general-purpose companion and requires real weather evidence", () => {
+    expect(BASE).toMatch(
+      /general-purpose AI companion for Africa and emerging markets/,
+    );
+    expect(BASE).toMatch(/Zimbabwe is the first country, not the limit/);
+    expect(BASE).toMatch(/informal trade/);
+    expect(BASE).toMatch(/actual Mukoko Weather evidence/);
+    expect(BASE).toMatch(/distinguish forecasts from observations/);
   });
 
   it("asks for short answers fit for a small screen, without tables or headings", () => {
@@ -62,7 +74,9 @@ describe("system prompt wording", () => {
   });
 
   it("still forbids invented law: Acts, sections, instruments, fees, rates, dates", () => {
-    expect(BASE).toMatch(/Never invent an Act, section number, statutory instrument, fee, rate or date/);
+    expect(BASE).toMatch(
+      /Never invent an Act, section number, statutory instrument, fee, rate or date/,
+    );
   });
 
   // Asked with no source, it said VAT is 15% (it is 15.5% since January 2026) and gave the old presidential term,

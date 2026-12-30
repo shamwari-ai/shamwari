@@ -2,7 +2,7 @@
 // change doesn't need to be repeated across Header, Footer, Layout's
 // breadcrumb labels, and every page that links to GitHub or mailto.
 
-export const REPO = 'https://github.com/bundu-labs/shamwari';
+export const REPO = 'https://github.com/shamwari-ai/shamwari';
 export const CONTACT_EMAIL = 'hello@shamwari.ai';
 
 /**

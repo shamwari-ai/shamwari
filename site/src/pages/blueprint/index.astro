@@ -22,16 +22,16 @@ const rules = [
 const mindSteps = [
   { title: 'Seed', body: 'question/answer pairs from Ground documents.' },
   { title: 'Generate', body: 'candidates in Shona, Ndebele, Zimbabwean English and code-switched registers with Kimi K3 and Qwen — never Claude or GPT, whose terms bar using their output to train a competing model.' },
-  { title: 'Correct', body: 'with paid human annotators. This is the irreplaceable part: Shamwari employs Zimbabweans to teach an AI Zimbabwe.' },
+  { title: 'Correct', body: 'with paid human annotators. This is the irreplaceable part: Local speakers and domain experts help teach and evaluate African languages and everyday knowledge.' },
   { title: 'Train', body: 'with QLoRA on Qwen 4B — an Apache-2.0 base, so Mind is genuinely open: weights, data recipe and eval suite all publishable.' },
   { title: 'Quantize', body: 'to q4, targeting a ~US$120 Android device.' },
 ];
 
 const groundPriority = [
-  { title: 'Law', body: 'the Constitution (approved, first in), Parliament, then Veritas (partnership first) and ZimLII (non-commercial by default, so permission first)' },
-  { title: 'Economy', body: 'ZIMRA, RBZ, ZIMSTAT, Ministry of Finance' },
-  { title: 'Verticals', body: 'AGRITEX, MoHCC, ZIMSEC (licence required)' },
-  { title: 'Language', body: 'Masakhane, Common Voice, VOA, UZ ALRI partnership' },
+  { title: 'Agriculture and weather', body: 'Local agronomy, actual Mukoko Weather data and licensed agricultural extension sources' },
+  { title: 'Places and trade', body: 'Verified local services, news, market information and informal economic activity where available' },
+  { title: 'Language and knowledge', body: 'African languages, code-switching, community knowledge and rights-reviewed datasets' },
+  { title: 'Civic information', body: 'Laws, public policy, national statistics and regulations with source rights reviewed' },
 ];
 
 const economics = [
@@ -75,9 +75,9 @@ const ecosystem = [
       <Card padding="lg">
         <h2 class="font-serif text-h4 text-foreground">Ground</h2>
         <p class="mt-3 text-body-sm text-muted-foreground">
-          The Zimbabwean corpus, kept fresh and cited by section: farming
-          information and the Constitution first, then law, tax and
-          regulation as each source is licensed. What makes an answer <em>correct</em> instead of just
+          Regional knowledge, licensed local sources and live platform data,
+          starting in Zimbabwe. Agriculture, weather, local trade and
+          other everyday domains; law is one early proof of citation. What makes an answer <em>correct</em> instead of just
           fluent.
         </p>
       </Card>
@@ -135,7 +135,7 @@ const ecosystem = [
     <p class="mt-4 max-w-2xl text-body text-muted-foreground">
       What people actually ask becomes the roadmap for what we ingest next —
       <code class="rounded bg-sodalite-container px-1.5 py-0.5 text-body-sm text-sodalite-on-container">shamwari.groundMisses</code>
-      logs every question Ground couldn't answer, so the corpus roadmap is
+      records eligible non-personal retrieval misses, so the corpus roadmap is
       written by the people asking, not by guesswork.
     </p>
     <ol class="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
@@ -180,8 +180,8 @@ const ecosystem = [
       ))}
     </ol>
     <p class="mt-6 max-w-2xl text-body-sm text-muted-foreground">
-      ShamwariBench — a Zimbabwean law, tax, agriculture, health, Shona and
-      Ndebele fluency benchmark — gets built and published <em>before</em>
+      ShamwariBench — a benchmark of African-language fluency, local knowledge,
+      agriculture, practical tasks and grounded retrieval — is planned <em>before</em>
       training starts. Whoever owns the benchmark owns the argument about
       who's actually best at African languages.
     </p>

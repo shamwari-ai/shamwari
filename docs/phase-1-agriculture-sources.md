@@ -1,5 +1,11 @@
 # Phase 1 (agriculture): official sources, terms and proposed flags
 
+> **Current direction (30 December 2026):** [Product direction](./product-positioning.md)
+> supersedes geographic and law-first positioning in this dated record.
+> Zimbabwe is the first country, not the product boundary. Deployment,
+> corpus, commercial and architecture states below are historical unless
+> independently verified.
+
 Tracking: #148. Read on **2026-11-01**. Related: #87.
 **Read-only.** Nothing was ingested, no database was written, no `is_approved`
 flag was changed, and no one was contacted. Every flag below is a **proposal**;

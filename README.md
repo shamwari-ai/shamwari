@@ -2,7 +2,7 @@
 
 # Shamwari AI
 
-**An AI companion that cites the law instead of guessing it.**
+**An AI companion for life, work and building in Africa and emerging markets.**
 
 Built in Zimbabwe. Community pillar of the Bundu Ecosystem.
 Shona for _"friend"_ — _"A friend that serves; a friend that does not control."_
@@ -21,27 +21,30 @@ Shona for _"friend"_ — _"A friend that serves; a friend that does not control.
 
 ## Why this exists
 
-Ask a general-purpose model what Zimbabwe's current PAYE threshold is, or
-what a specific Statutory Instrument actually says, and it will answer
-confidently — often wrong, always unsourced, and stale the moment policy
-changes. Zimbabwean law, tax, and monetary policy shift monthly. A model
-with that baked into its weights was wrong on arrival.
+Shamwari is a general-purpose AI companion and working platform for Africa and emerging markets, built in Zimbabwe.
+Zimbabwe is our first country and proof of the architecture, not its boundary.
+The aim is to make AI useful in the places, languages and economic conditions
+that general-purpose models often represent poorly.
 
-Shamwari doesn't try to memorize the answer. It retrieves the actual
-document, cites the provision, and shows the effective date — the same
-discipline a good lawyer or accountant already uses, applied to an AI
-companion that answers in Shona, Ndebele, and Zimbabwean English.
+Shamwari combines conversation, research, projects, persistent agent tasks,
+artifacts and building tools with the Nyuchi and Mukoko platform's knowledge
+and live services. Agriculture, weather intelligence, news, local places,
+trade and the informal economy are central; law and civic information are
+one early proof of retrieval with citation and effective dates.
 
-> _Shamwari cites the Statutory Instrument. A general-purpose model guesses._
+Our knowledge and training programme prioritises African languages,
+code-switching, local knowledge, low-bandwidth access and emerging-market
+realities. Weather and time-sensitive facts must come from actual sources,
+not a model's memory. Coverage and released functionality are verified
+separately; where evidence is unavailable, Shamwari says so.
 
-That's the pitch. Here's the part that makes it more than a pitch: **the
-two claims that matter most are enforced in code, not asserted in a pitch
-deck.**
+See [Product direction](./docs/product-positioning.md) for the canonical
+product, source and evaluation requirements.
 
 ## Two rules, enforced twice each
 
 **1. Your own data never reaches a third-party model.** Shamwari's world is
-three data scopes, not deployment tiers — `personal` (your own pod data),
+three data scopes, not deployment tiers — `personal` (your own data),
 `community` (anonymised platform data), `platform` (base shared knowledge).
 Personal-scope content is never sent to Cloud inference, full stop. Not a
 policy, not a checkbox — a `409` if a request tries. Checked twice
@@ -66,7 +69,7 @@ rule's _second_ check exists because of.
 |            | What it is                                                                                                                    | Where your data goes                                   |
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
 | **Mind**   | An on-device, open-weight model, distilled and quantized to run on modest hardware                                            | Never leaves the device                                |
-| **Ground** | Zimbabwean law, tax, and policy — retrieved with citation and an effective date, kept fresh as sources change                 | Retrieval only; personal-scope stays pod-scoped        |
+| **Ground** | Regional knowledge, public data and live platform facts with sources and dates                                                | Retrieval only; personal scope stays protected         |
 | **Cloud**  | Multi-provider routed inference for community/platform-scope questions, degrading gracefully if any single provider goes down | Community and platform scope only — **never personal** |
 
 Mind is not a someday feature bolted onto a chatbot — if personal-scope
@@ -81,24 +84,33 @@ route Shamwari Cloud."
 
 ## Where this actually is right now
 
-Building in public means saying this part plainly. As of this writing:
+The [workspace](https://shamwari.ai/chat/) is available for testing and use.
+Consult the [product status](https://www.shamwari.ai/project/),
+[release history](https://github.com/shamwari-ai/shamwari/releases) and
+[engineering issues](https://github.com/shamwari-ai/shamwari/issues) for
+feature-specific evidence; an implementation or release is not proof of
+a successful production path.
 
-| Piece                                                                | Status                                                                                     |
-| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| [shamwari.ai](https://shamwari.ai) — the public site                 | live, built from `site/` as Astro static output on Cloudflare Workers                      |
-| [docs.shamwari.ai](https://docs.shamwari.ai) — the architecture docs | live, now served from [`shamwari-ai/docs`](https://github.com/shamwari-ai/docs) (Mintlify) |
-| Core (FastAPI) + Gateway (Cloudflare Workers)                        | written, tested, **not deployed yet**                                                      |
-| Ground's vector + text search indexes                                | live and ready                                                                             |
-| Ground's actual content                                              | **empty** — this is the one thing standing between this repo and a working demo            |
-| Corpus licensing (law, tax, health, education sources)               | 22 sources seeded; 7 blocked pending licence review — see `docs/launch-plan.md`            |
-| `platform.shamwari.ai`                                               | **not the console yet** — a stale pre-pivot Vercel deployment still answers there          |
-
-If you're evaluating this as a product today: it isn't one yet. If you're
-looking for a project where the architecture is already decided, documented,
-and defensible, and the actual build is genuinely still forming — this is
-that project, and it's a good time to have opinions that stick.
+- Site and canonical docs source: `site/` and `docs-site/`; retiring the
+  previous docs repository depends on verified docs-domain cutover.
+- Chat, projects, tasks, artifacts and Factory are one workspace under
+  active development. Signed-in persistence and full execution have their
+  own acceptance gates.
+- The private live Worker includes weather, places, events and news
+  adapters. The official Mukoko Weather MCP is also declared in the plugin
+  manifests. Service-binding MCP invocation and end-to-end coverage must
+  be verified, not inferred from those declarations.
+- Core and gateway are migrating to Rust; Cloudflare is the target, with
+  data access behind the Nyuchi Servers API. Verify cutover and health
+  against the deployed services.
+- Mind is in development; training, evaluation and released weights are
+  separate milestones.
 
 ## Quickstart
+
+The commands below are for the legacy local Python/TypeScript compatibility
+components; consult the current service READMEs for the Rust/Cloudflare path.
+Do not provision old production infrastructure from this example.
 
 ```bash
 # 1. Shamwari Core
@@ -210,10 +222,10 @@ Some parts will move to repositories of their own, one at a time:
 | [`shamwari-platform`](https://github.com/shamwari-ai/shamwari-platform)                                                        | [admin.shamwari.ai](https://admin.shamwari.ai), where people manage their own entities |
 | [`docs`](https://github.com/shamwari-ai/docs)                                                                                  | [docs.shamwari.ai](https://docs.shamwari.ai)                                           |
 | [`.github`](https://github.com/shamwari-ai/.github)                                                                            | org defaults, reusable workflows, rulesets                                             |
-| [`shamwari-mind`](https://github.com/shamwari-ai/shamwari-mind)                                                                | training pipeline and eval harness, a scaffold                                         |
+| [`shamwari-mind`](https://github.com/shamwari-ai/shamwari-mind)                                                                | African-language training pipeline and evaluation harness                              |
 | [`shamwari-sandbox`](https://github.com/shamwari-ai/shamwari-sandbox)                                                          | `code.shamwari.ai`, the Rust execution host, a scaffold                                |
-| [`shamwari-gateway`](https://github.com/shamwari-ai/shamwari-gateway)                                                          | a Rust port of `gateway/`. It serves no users                                          |
-| [`shamwari-web`](https://github.com/shamwari-ai/shamwari-web), [`shamwari-core`](https://github.com/shamwari-ai/shamwari-core) | from an older plan. Nothing more moves into them                                       |
+| [`shamwari-gateway`](https://github.com/shamwari-ai/shamwari-gateway)                                                          | Rust edge gateway; verify parity and production cutover                                |
+| [`shamwari-web`](https://github.com/shamwari-ai/shamwari-web), [`shamwari-core`](https://github.com/shamwari-ai/shamwari-core) | web extraction and Rust Core; see their current repositories                           |
 
 ## Contributing
 
@@ -224,13 +236,13 @@ it worth joining early:
   FastAPI), corpus ingestion tooling. Start with [`AGENTS.md`](./AGENTS.md)
   and the per-directory READMEs; both rules above have tests you should
   read before you touch the files they cover.
-- **Corpus review** — several high-value Zimbabwean legal and policy
+- **Corpus review** — high-value agricultural, local knowledge, language and civic
   sources are blocked purely on licence review, not engineering. If you can
   read a licence and tell us whether it permits reuse, that unblocks real
   content faster than a code change would. See the source table in
   `docs/ground-ingest.md` and the corpus section of `docs/launch-plan.md`.
-- **Language and annotation** — Shona and Ndebele fluency matters more here
-  than almost anywhere else building AI right now. Shamwari Mind's training
+- **Language and annotation** — African-language fluency and code-switching are core to this work;
+  Shona and Ndebele are the first languages for review. Shamwari Mind's training
   data is human-corrected, by design and by necessity — that correction
   work is the irreplaceable asset this project is built on, not a
   footnote to it.
@@ -256,10 +268,9 @@ docs/desired-cloudflare-state.md  what should exist in the CF account
 docs/scaling-and-memory.md     surfaces, Durable Objects, sandboxes, memory
 docs/workers-ai-models.md      verified provider slugs and model ids
 
-docs-site/                     Astro + MDX; pages MIGRATED to shamwari-ai/docs.
-                               A stale mirror — see shamwari-ai/shamwari#23
+docs-site/                     canonical public documentation, Astro + MDX
 
-site/                          shamwari.ai — the landing page (Astro, static)
+site/                          shamwari.ai — site and chat workspace
 
 gateway/                       Cloudflare Workers, TypeScript
   src/scope.ts                 the scope gate — read this first
