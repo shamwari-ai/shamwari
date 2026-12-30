@@ -13,6 +13,7 @@
  */
 import { parseSkillMd } from './skill';
 import { fits, isFollowUp } from './skill-fit';
+import { pluginEnabled, pluginSetting } from './plugin-state';
 import type { SkillRecord, Store } from './store';
 import type { ChatRequest } from './types';
 import zimbabweLawAndTax from '../../../skills/zimbabwe-law-and-tax/SKILL.md?raw';
@@ -88,6 +89,13 @@ export async function allSkills(store: Pick<Store, 'skills'>): Promise<SkillReco
   return [...PLATFORM_SKILLS, ...(await store.skills())];
 }
 
+export type SkillStore = Pick<Store, 'skills'> & { readonly key?: string | null };
+
+export async function enabledSkills(store: SkillStore): Promise<SkillRecord[]> {
+  const account = store.key;
+  return (await allSkills(store)).filter((k) => !k.from || pluginEnabled(pluginSetting(account, k.from)));
+}
+
 /** The names a question shows for the skills it carries. */
 export async function titlesFor(store: Pick<Store, 'skills'>, ids: readonly string[]): Promise<string[]> {
   const all = await allSkills(store).catch(() => [...PLATFORM_SKILLS]);
@@ -99,9 +107,9 @@ export async function titlesFor(store: Pick<Store, 'skills'>, ids: readonly stri
  * beside a private repository, which no added skill goes with. A skill deleted since
  * is simply not on. If the skills cannot be read at all, the question is treated as personal: it fails closed, never open.
  */
-export async function skillsForAsk(store: Pick<Store, 'skills'> & Partial<Pick<Store, 'projects'>>, ids: readonly string[], projectId?: string): Promise<{ skills: string[]; ownInformation: boolean; ours: SkillRecord[] }> {
+export async function skillsForAsk(store: SkillStore & Partial<Pick<Store, 'projects'>>, ids: readonly string[], projectId?: string): Promise<{ skills: string[]; ownInformation: boolean; ours: SkillRecord[] }> {
   try {
-    const all = await allSkills(store);
+    const all = await enabledSkills(store);
     const closed = projectId && (await store.projects?.())?.find((p) => p.id === projectId)?.repositories?.some((r) => r.private);
     const on = ids.map((id) => all.find((k) => k.id === id)).filter((k): k is SkillRecord => !!k);
     return { skills: on.filter((k) => k.scope === 'platform').map((k) => k.id), ownInformation: on.some((k) => k.scope !== 'platform'), ours: closed ? [] : all.filter((k) => k.scope === 'platform' && isOurs(k.from)) };
@@ -118,8 +126,8 @@ export async function skillsForAsk(store: Pick<Store, 'skills'> & Partial<Pick<S
  * A skill added from GitHub goes as where it is, never as text (gateway/src/added-skills.ts). It never goes with a private
  * repository, whose text it could ask for: give `held` and it is named there instead, for the answer to say so.
  */
-export async function requestFields(store: Pick<Store, 'skills'>, ids: readonly string[], held?: string[]): Promise<Pick<ChatRequest, 'own_information' | 'skills' | 'added_skills'>> {
-  const all = await allSkills(store);
+export async function requestFields(store: SkillStore, ids: readonly string[], held?: string[]): Promise<Pick<ChatRequest, 'own_information' | 'skills' | 'added_skills'>> {
+  const all = await enabledSkills(store);
   const skills: NonNullable<ChatRequest['skills']> = [];
   const added: NonNullable<ChatRequest['added_skills']> = [];
   for (const id of ids) {

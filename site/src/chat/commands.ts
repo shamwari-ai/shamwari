@@ -11,13 +11,14 @@ import { appState } from './app-state';
 import { chatText, saveText } from './chat-text';
 import { h } from './render';
 import { LANGUAGES, type Strings } from './strings';
-import type { Store, Thread } from './store';
+import type { Thread } from './store';
+import type { SkillStore } from './skills';
 import type { Language } from './types';
 
 export interface CommandHost {
   strings(): Strings;
   thread(): Thread;
-  store: Pick<Store, 'skills'>;
+  store: SkillStore;
   skillsOn(): string[];
   setSkillsOn(ids: string[]): Promise<void>;
   offlineMode(): boolean;
@@ -51,9 +52,10 @@ export async function picksFor(host: CommandHost): Promise<Command[]> {
   const s = host.strings();
   const out: Command[] = [];
   try {
-    const [{ allSkills, titleOf, SKILLS_ON_MAX }, { parseSkillMd }] = await Promise.all([import('./skills'), import('./skill')]);
-    const on = host.skillsOn();
-    for (const k of await allSkills(host.store)) {
+    const [{ enabledSkills, titleOf, SKILLS_ON_MAX }, { parseSkillMd }] = await Promise.all([import('./skills'), import('./skill')]);
+    const available = await enabledSkills(host.store);
+    const on = host.skillsOn().filter((id) => available.some((k) => k.id === id));
+    for (const k of available) {
       const p = parseSkillMd(k.skillMd);
       const isOn = on.includes(k.id);
       out.push({
