@@ -22,7 +22,11 @@ Shamwari is the built-in default workspace. After any required sign-in, open dir
 
 A project is a coordinated workspace for a specific outcome the person is building. Shamwari is the project coordinator. Projects group related chats, tasks and artifacts. Shamwari has a default sandbox. Each project has its own isolated sandbox and is the place where that sandbox is managed. There is no separate sandbox to select or attach. Entering a project selects its sandbox context for new work without changing the signed-in account. Projects and the default workspace retain their own execution permissions and files. Opening or leaving a project changes the context inside Shamwari. It does not switch accounts or gate entry into Chat.
 
-Chat is where work begins. Tasks track work handed off from a chat and may belong to a project. Artifacts link back to the work that produced them. The top-level views show the same records across the companion and project context.
+Chat is where work begins. Tasks track work handed off from a chat and may belong to a project. Artifacts has one global library across standalone chats and projects, within the reader's access. Project and chat views surface the same artifacts. An artifact links back to its source chat, project and task where those records exist and the reader can open them. Saved answers currently stay on the device.
+
+Projects start private and can be explicitly shared with an organization once the server can enforce its membership and resource permissions (#601, #552). A shared project keeps its project ID and sandbox. Chat, artifact and context access stays scoped to the allowed audience. Running OpenCode requires its own Build permission (#430, #597).
+
+Use [Campfire](https://crates.io/crates/nyuchi-campfire) for message ordering, reactions and monotonic human read boundaries. Use [Circles](https://crates.io/crates/nyuchi-circles) for the owner and participant contract on member-only conversations, with organization membership resolved by Bundu Identity. Shamwari's adapter keeps AI acknowledgement and task status distinct from human receipts and preserves personal scope. Share the composer, conversation rows and message timeline through [Mzizi Roots and `@bundu/ui`](https://github.com/mzizi-dev/mzizi-registry/issues/959). Follow [Campfire's convergence issue](https://github.com/mukoko-dev/campfire/issues/5) for the storage and offline delivery contracts.
 
 ## Repo ownership and migration
 
