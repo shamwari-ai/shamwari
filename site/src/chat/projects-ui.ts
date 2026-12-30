@@ -1,7 +1,7 @@
 import { bindRepositories, drawRepositories, type RepositoriesHost } from './repositories-ui';
-import { PROJECT_ICONS, PROJECT_TONES, projectIcon } from '@bundu/ui/project-icons';
+import { projectIcon, projectIcons } from './project-icons-catalog';
 import { h } from './render';
-import { iconOf, projectRow, type ProjectLook } from './project-icon';
+import { iconOf, projectPalettes, projectRow, type ProjectLook } from './project-icon';
 import type { Project, Store, Thread } from './store';
 import { groupOf, type Task } from './task';
 import { taskRow, tasksOf, type TaskData } from './tasks-ui';
@@ -17,6 +17,7 @@ export interface ProjectsHost extends RepositoriesHost {
   newId(): string;
   go(section: 'projects', item?: string): void;
   newChatIn(projectId: string): void;
+  attachChat(chatId: string, projectId: string): Promise<void>;
   /** False when this device could not save it. The person has been told. */
   saveProject(p: Project): Promise<boolean>;
   /** Asks first. False when the person says no. */
@@ -76,34 +77,46 @@ function drawForm(item: string, projects: Project[]): void {
   preview();
 }
 
-/** What the project had when the form was filled. A name this version does not know is on no button, and is kept as it was. */
+/** Unknown saved choices are kept until the person picks a replacement. */
 let kept: ProjectLook = {};
-/** An icon brings its own colour until the person has chosen one. */
 let toneChosen = false;
-const picked = (name: 'icon' | 'tone') => $('project-form').querySelector<HTMLInputElement>(`[name="project-${name}"]:checked`);
-const look = (): ProjectLook => {
-  const icon = picked('icon');
-  const tone = picked('tone');
-  return { icon: icon ? icon.value || undefined : kept.icon, tone: tone ? tone.value || undefined : kept.tone };
-};
-const choice = (name: 'icon' | 'tone', value: string, label: string, shown: ProjectLook, checked: boolean) => {
-  const input = h('input', { type: 'radio', name: `project-${name}`, value, 'aria-label': label });
-  input.checked = checked;
-  return h('label', { class: 'page-pick', title: label }, input, iconOf(shown), name === 'tone' && h('span', {}, label));
-};
+
 function drawPicks(): void {
   const s = words();
+  const labelOf = (tone: string) => tone[0]!.toUpperCase() + tone.slice(1);
   const fill = (id: string, all: HTMLElement[]) => $(id).replaceChildren($(id).querySelector('legend')!, ...all);
-  fill('project-icons', [choice('icon', '', s.projectIconNone, {}, !kept.icon), ...PROJECT_ICONS.map((i) => choice('icon', i.id, i.name, { icon: i.id }, i.id === kept.icon))]);
+  const choose = (name: keyof ProjectLook, value: string | undefined, label: string, mark: SVGElement | HTMLElement) => {
+    const button = h('button', { type: 'button', class: 'page-pick', 'aria-label': label, 'aria-pressed': String(kept[name] === value), 'data-choice': value ?? '', title: label }, mark);
+    button.addEventListener('click', () => {
+      kept[name] = value;
+      if (name === 'tone') toneChosen = true;
+      else if (!toneChosen) kept.tone = projectIcon(value)?.tone;
+      for (const group of ['icon', 'tone'] as const) {
+        $(group === 'icon' ? 'project-icons' : 'project-tones').querySelectorAll<HTMLButtonElement>('button').forEach((option) => {
+          option.setAttribute('aria-pressed', String(option.dataset.choice === (kept[group] ?? '')));
+        });
+      }
+      preview();
+    });
+    return button;
+  };
+  const swatch = (tone?: string) => h('span', { class: 'project-swatch', 'data-tone': tone, 'aria-hidden': 'true' });
+  fill('project-icons', [
+    choose('icon', undefined, s.projectIconNone, iconOf({})),
+    ...projectIcons.map((icon) => choose('icon', icon.id, icon.name, iconOf({ icon: icon.id }))),
+  ]);
   fill('project-tones', [
-    choice('tone', '', s.projectToneNone, {}, !kept.tone),
-    ...PROJECT_TONES.map((t) => choice('tone', t, t[0]!.toUpperCase() + t.slice(1), { tone: t }, t === kept.tone)),
+    choose('tone', undefined, s.projectToneNone, swatch()),
+    ...projectPalettes.map((palette, index) => h('div', { class: 'project-palette', role: 'group', 'aria-label': s.projectPalettes[index] },
+      h('p', {}, s.projectPalettes[index]),
+      ...palette.map((tone) => choose('tone', tone, labelOf(tone), swatch(tone))),
+    )),
   ]);
 }
 /** The row as it will stand in every list. */
 function preview(): void {
   const s = words();
-  const { icon, tone } = look();
+  const { icon, tone } = kept;
   $('project-preview').replaceChildren(
     projectRow({ id: 'new', name: wordsOf('project-name', 60) || s.newProject, icon, tone, updatedAt: 0 }, { description: projectIcon(icon)?.name ?? s.projectIconNone }),
   );
@@ -130,6 +143,12 @@ function drawOne(item: string, { tasks, chats, projects }: TaskData, extras: Ext
   $<HTMLAnchorElement>('project-board').href = `#tasks/board/${encodeURIComponent(item)}`;
   $<HTMLAnchorElement>('project-task-new').href = `#tasks/edit/new/project/${encodeURIComponent(item)}`;
   fillRows('project-chats', chats.filter((t) => t.projectId === item).map((t) => extras.chatRow(t)), s.projectEmpty);
+  const attach = $<HTMLSelectElement>('project-chat-select');
+  const selected = attach.value;
+  const candidates = chats.filter((chat) => !chat.projectId && chat.messages.length);
+  attach.replaceChildren(h('option', { value: '' }, s.chooseExistingChat), ...candidates.map((chat) => h('option', { value: chat.id }, chat.title || '…')));
+  attach.value = candidates.some((chat) => chat.id === selected) ? selected : '';
+  $('project-chat-attach').hidden = !candidates.length;
   fillRows('project-artifacts', extras.answers(item), s.projectNoArtifacts);
   drawRepositories(project);
   $<HTMLAnchorElement>('project-edit').href = `#projects/edit/${encodeURIComponent(item)}`;
@@ -145,6 +164,7 @@ interface Extras {
 }
 /** Draw the page at an address: `''`, `edit/new`, `edit/<id>` or `<id>`. */
 export function drawProjects(item: string, data: TaskData, extras: Extras): void {
+  if (open !== item) $<HTMLDetailsElement>('project-chat-attach').open = false;
   open = item;
   const form = item.startsWith('edit/');
   if (!form) filledFor = '';
@@ -161,15 +181,7 @@ export function bindProjects(theHost: ProjectsHost, theWords: () => Words, redra
   const current = async (id: string) => (await host.store.projects()).find((p) => p.id === id);
   $('projects-search').addEventListener('input', () => void redraw());
   const form = $<HTMLFormElement>('project-form');
-  form.addEventListener('input', (e) => {
-    const field = e.target as HTMLInputElement;
-    if (field.name === 'project-tone') toneChosen = true;
-    if (field.name === 'project-icon' && !toneChosen) {
-      const own = projectIcon(field.value)?.tone ?? '';
-      form.querySelector<HTMLInputElement>(`[name="project-tone"][value="${own}"]`)!.checked = true;
-    }
-    preview();
-  });
+  $('project-name').addEventListener('input', preview);
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const save = form.querySelector<HTMLButtonElement>('[type="submit"]')!;
@@ -182,7 +194,7 @@ export function bindProjects(theHost: ProjectsHost, theWords: () => Words, redra
       const before = asked === 'new' ? { id: host.newId() } : await current(asked);
       if (!before || gen !== host.store.generation) return;
       const { purpose: _, icon: __, tone: ___, ...rest } = before as Project;
-      const { icon, tone } = look();
+      const { icon, tone } = kept;
       const purpose = wordsOf('project-purpose', 300);
       // Not saved: the words stay in the form.
       if (await host.saveProject({ ...rest, name, ...(purpose && { purpose }), ...(icon && { icon }), ...(tone && { tone }) })) host.go('projects', before.id);
@@ -192,6 +204,12 @@ export function bindProjects(theHost: ProjectsHost, theWords: () => Words, redra
   });
   bindRepositories(host, words);
   $('project-chat-new').addEventListener('click', () => host.newChatIn(open));
+  $('project-chat-attach-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const select = $<HTMLSelectElement>('project-chat-select');
+    if (!select.value || !open) return;
+    await host.attachChat(select.value, open);
+  });
   $('project-pin').addEventListener('click', async () => {
     const p = await current(open);
     if (p) await host.saveProject({ ...p, pinned: !p.pinned });

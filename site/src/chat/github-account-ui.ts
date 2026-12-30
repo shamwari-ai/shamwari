@@ -10,8 +10,8 @@ import type { ProjectRepository } from './store';
  * does with a private repository is said beside the choice, before it is made. Names come from GitHub and are only set as text.
  */
 export interface AccountHost extends RepositoriesHost {
-  /** Adds one to the project on the page and says so. */
-  add(r: ProjectRepository): Promise<void>;
+  /** Adds the selection to the project in one save. */
+  add(repositories: ProjectRepository[]): Promise<boolean>;
   tell(text: string): void;
 }
 type State = { linked: boolean; login: string };
@@ -23,11 +23,12 @@ let host: AccountHost;
 let words: () => PageStrings;
 /** What is known, and for which signed-in time (`store.generation` changes when somebody signs out). */
 let known: { gen: number; state: State | null } | null = null;
-let project = { id: '', full: false };
+let project = { id: '', remaining: 0, repositories: [] as number[] };
 /** The language it is drawn in. */
 let spoken: PageStrings | null = null;
 /** What the person may choose from, while the list is open. */
 let choice: { repositories: ProjectRepository[]; more: boolean; url: string } | null = null;
+const selected = new Set<number>();
 let busy = false;
 /** Goes up when everybody is forgotten: an answer asked for before that is dropped. */
 let turn = 0;
@@ -111,15 +112,17 @@ const choose = () =>
     if (!here()) return;
     if (!got.ok) return refused(got.why);
     const list = Array.isArray(got.body.repositories) ? (got.body.repositories as Record<string, unknown>[]) : [];
-    const repositories = list.flatMap((r) => {
+    const repositories = new Map<number, ProjectRepository>();
+    for (const r of list) {
       const name = text(r?.full_name, 140);
-      // Public ones are added by name, above, and are read without the account.
-      return name && Number.isSafeInteger(r.id) && r.private === true ? [{ id: r.id as number, name, private: true as const }] : [];
-    });
-    choice = { repositories, more: got.body.more === true, url: onGithub(got.body.choose_url) };
+      if (!name || typeof r?.id !== 'number' || !Number.isSafeInteger(r.id) || r.id <= 0) continue;
+      repositories.set(r.id, { id: r.id, name, ...(r.private !== false && { private: true }) });
+    }
+    selected.clear();
+    choice = { repositories: [...repositories.values()], more: got.body.more === true, url: onGithub(got.body.choose_url) };
     host.tell('');
     render();
-    box().querySelector<HTMLElement>('select, a')?.focus();
+    box().querySelector<HTMLElement>('input, a')?.focus();
   });
 
 const unlink = () =>
@@ -148,17 +151,52 @@ function chooser(): HTMLElement[] {
   const s = words();
   const { repositories, more, url } = choice!;
   const others = url ? [outside(s.githubMore, url)] : [];
-  // What it lists is about to change on GitHub, so the list is asked for again after that.
   others[0]?.addEventListener('click', () => setTimeout(() => ((choice = null), render())));
-  if (!repositories.length) return [h('p', {}, s.githubNone), ...others];
-  const pick = h('select', { id: 'github-repository' }, ...repositories.map((r) => h('option', { value: String(r.id) }, r.name)));
+  const available = repositories.filter((repo) => !project.repositories.includes(repo.id));
+  if (!available.length) return [h('p', {}, s.githubNone), ...others];
+  const search = h('input', { id: 'github-repository-search', type: 'search', autocomplete: 'off' });
+  const list = h('div', { id: 'github-repository', class: 'project-repository-list', role: 'group', 'aria-label': s.repositories });
+  const add = button(s.githubAdd, () => run(async (here) => {
+    add.disabled = true;
+    try {
+      if (await host.add(available.filter((repo) => selected.has(repo.id))) && here()) {
+        selected.clear();
+        choice = null;
+        render();
+        box().querySelector('button')?.focus();
+      }
+    } finally {
+      update();
+    }
+  }));
+  add.classList.add('primary');
+  const rows = available.map((repo) => {
+    const row = button(repo.name, () => {
+      if (selected.has(repo.id)) selected.delete(repo.id);
+      else if (selected.size < project.remaining) selected.add(repo.id);
+      update();
+    });
+    if (repo.private) row.append(h('span', { class: 'project-repository-private' }, s.githubPrivate));
+    return { repo, row };
+  });
+  const update = () => {
+    const query = search.value.trim().toLowerCase();
+    for (const { repo, row } of rows) {
+      const pressed = selected.has(repo.id);
+      row.hidden = !repo.name.toLowerCase().includes(query);
+      row.setAttribute('aria-pressed', String(pressed));
+      row.setAttribute('aria-disabled', String(!pressed && selected.size >= project.remaining));
+    }
+    add.disabled = !selected.size || selected.size > project.remaining;
+  };
+  search.addEventListener('input', update);
+  list.append(...rows.map(({ row }) => row));
+  update();
   return [
-    h('label', { for: 'github-repository' }, s.githubPrivate),
-    pick,
-    button(s.githubAdd, async () => {
-      const r = repositories.find((x) => String(x.id) === pick.value);
-      if (r) await host.add(r);
-    }),
+    h('label', { for: search.id }, s.githubSearch),
+    search,
+    list,
+    add,
     ...(more ? [h('p', {}, s.githubNotAll)] : []),
     ...others,
   ];
@@ -175,7 +213,7 @@ function render(): void {
     h('p', {}, s.githubLinkedAs.replace('{login}', state.login)),
     // Before anything private can be picked, always.
     h('p', {}, s.githubNotice),
-    ...(project.full ? [] : choice ? chooser() : [button(s.githubChoose, choose)]),
+    ...(!project.remaining ? [] : choice ? chooser() : [button(s.githubChoose, choose)]),
     button(s.githubUnlink, unlink),
   );
 }
@@ -205,17 +243,22 @@ async function look(): Promise<void> {
 export function forgetGithubAccount(): void {
   turn += 1;
   known = choice = null;
+  selected.clear();
   // The pages may not be drawn yet.
   const el = document.getElementById('github-account');
   el?.replaceChildren();
   if (el) el.hidden = true;
 }
 
-export function drawGithubAccount(id: string, full: boolean): void {
-  if (project.id !== id) choice = null;
-  // Drawn again only when something changed: what is being chosen must not be reset, nor the focus lost.
-  const same = project.id === id && project.full === full && spoken?.githubLink === words().githubLink && spoken.name === words().name && known?.gen === host.store.generation && !!box().childElementCount;
-  project = { id, full };
+export function drawGithubAccount(id: string, remaining: number, repositories: number[]): void {
+  if (project.id !== id) {
+    choice = null;
+    selected.clear();
+  }
+  for (const repo of repositories) selected.delete(repo);
+  const same = project.id === id && project.remaining === remaining && project.repositories.every((repo, index) => repo === repositories[index])
+    && spoken?.githubLink === words().githubLink && spoken.name === words().name && known?.gen === host.store.generation && !!box().childElementCount;
+  project = { id, remaining, repositories };
   if (!same) render();
   void look();
 }

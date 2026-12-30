@@ -21,6 +21,7 @@ const TIMEOUT_MS = 15_000;
 let host: RepositoriesHost;
 let words: () => PageStrings;
 let project = '';
+let changing = false;
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const tell = (text: string) => void ($('repository-note').textContent = text);
@@ -54,11 +55,17 @@ async function lookUp(name: string): Promise<ProjectRepository | string> {
 
 /** Change the list of the project it was asked for, as that project is now: another tab may have changed it meanwhile. */
 async function change(id: string, gen: number, next: (now: ProjectRepository[]) => ProjectRepository[]): Promise<boolean> {
-  const p = (await host.store.projects()).find((x) => x.id === id);
-  if (!p || gen !== host.store.generation) return false;
-  const { repositories = [], ...rest } = p;
-  const list = next(repositories).slice(0, REPOSITORIES_MAX);
-  return host.saveProject({ ...rest, ...(list.length && { repositories: list }) });
+  if (changing) return false;
+  changing = true;
+  try {
+    const p = (await host.store.projects()).find((x) => x.id === id);
+    if (!p || gen !== host.store.generation) return false;
+    const { repositories = [], ...rest } = p;
+    const list = next(repositories).slice(0, REPOSITORIES_MAX);
+    return await host.saveProject({ ...rest, ...(list.length && { repositories: list }) });
+  } finally {
+    changing = false;
+  }
 }
 
 function row(r: ProjectRepository): HTMLElement {
@@ -96,7 +103,7 @@ export function drawRepositories(p: Project): void {
   const held = rows.contains(at) && at!.getAttribute('aria-label');
   rows.replaceChildren(...list.map(row));
   form.hidden = list.length >= REPOSITORIES_MAX;
-  drawGithubAccount(p.id, form.hidden);
+  drawGithubAccount(p.id, Math.max(0, REPOSITORIES_MAX - list.length), list.map((repo) => repo.id));
   // Drawing again must not drop the focus. When the field goes with the last one added, it moves to that row.
   const buttons = [...rows.querySelectorAll('button')];
   if (held) buttons.find((b) => b.getAttribute('aria-label') === held)?.focus();
@@ -104,9 +111,9 @@ export function drawRepositories(p: Project): void {
 }
 
 /** Adds one to a project, unless the person has gone elsewhere meanwhile. True when it was saved. */
-async function add(asked: string, gen: number, found: ProjectRepository): Promise<boolean> {
-  const saved = await change(asked, gen, (now) => [...now.filter((x) => x.id !== found.id), found]);
-  if (asked === project && gen === host.store.generation) tell(saved ? words().repositoryAdded.replace('{name}', found.name) : '');
+async function add(asked: string, gen: number, found: ProjectRepository[]): Promise<boolean> {
+  const saved = await change(asked, gen, (now) => [...now, ...found.filter((repo) => !now.some((item) => item.id === repo.id))]);
+  if (asked === project && gen === host.store.generation) tell(saved ? words().repositoryAdded.replace('{name}', found.map((repo) => repo.name).join(', ')) : '');
   return saved;
 }
 
@@ -115,7 +122,7 @@ export function bindRepositories(theHost: RepositoriesHost, theWords: () => Page
   host = theHost;
   words = theWords;
   // `host` itself, not a copy: `store.generation` is read as it is now.
-  bindGithubAccount(Object.assign(Object.create(theHost) as RepositoriesHost, { tell, add: async (r: ProjectRepository) => void (await add(project, host.store.generation, r)) }), theWords);
+  bindGithubAccount(Object.assign(Object.create(theHost) as RepositoriesHost, { tell, add: (list: ProjectRepository[]) => add(project, host.store.generation, list) }), theWords);
   let busy = false;
   $('repository-form').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -129,7 +136,7 @@ export function bindRepositories(theHost: RepositoriesHost, theWords: () => Page
       const found = await lookUp(name);
       const here = () => asked === project && gen === host.store.generation;
       if (typeof found === 'string') return void (here() && tell(found));
-      if ((await add(asked, gen, found)) && here()) field.value = '';
+      if ((await add(asked, gen, [found])) && here()) field.value = '';
     } finally {
       busy = false;
     }

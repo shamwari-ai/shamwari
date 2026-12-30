@@ -449,6 +449,11 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       thread.projectId = projectId;
       syncChatTools();
     },
+    attachChat: async (chatId: string, projectId: string) => {
+      const gen = store.generation;
+      const chat = (await listThreads()).find((t) => t.id === chatId);
+      if (gen === store.generation && chat?.messages.length && !chat.projectId) await moveToProject(chat, projectId);
+    },
     saveProject: async (p: Project) => {
       const saved = await saveProject(p);
       await renderHistory();
