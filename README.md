@@ -2,7 +2,7 @@
 
 # Shamwari AI
 
-**An AI companion for life, work and building in Africa and emerging markets.**
+**Research Preview — an AI companion for life, work and building in Africa and emerging markets.**
 
 Built in Zimbabwe. Community pillar of the Bundu Ecosystem.
 Shona for _"friend"_ — _"A friend that serves; a friend that does not control."_
@@ -10,7 +10,7 @@ Shona for _"friend"_ — _"A friend that serves; a friend that does not control.
 [![CI](https://github.com/shamwari-ai/shamwari/actions/workflows/ci.yml/badge.svg)](https://github.com/shamwari-ai/shamwari/actions/workflows/ci.yml)
 [![Lint](https://github.com/shamwari-ai/shamwari/actions/workflows/lint.yml/badge.svg)](https://github.com/shamwari-ai/shamwari/actions/workflows/lint.yml)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://www.apache.org/licenses/LICENSE-2.0)
-[![Status: pre-launch](https://img.shields.io/badge/status-building%20in%20public-orange)](#where-this-actually-is-right-now)
+[![Status: Research Preview](https://img.shields.io/badge/status-research%20preview-orange)](#where-this-actually-is-right-now)
 [![Contributions welcome](https://img.shields.io/badge/contributions-welcome-brightgreen)](#contributing)
 
 **Live:** [shamwari.ai](https://shamwari.ai) · **Docs:** [docs.shamwari.ai](https://docs.shamwari.ai) · **Contact:** [hello@shamwari.ai](mailto:hello@shamwari.ai)
@@ -40,6 +40,11 @@ separately; where evidence is unavailable, Shamwari says so.
 
 See [Product direction](./docs/product-positioning.md) for the canonical
 product, source and evaluation requirements.
+
+Shamwari is a research preview, not a general-availability release. Features,
+models and integrations may change or be incomplete. Check important answers
+and the [product status](https://www.shamwari.ai/project/) before relying on
+them. Published releases and verified production availability are separate.
 
 ## Two rules, enforced twice each
 
@@ -167,6 +172,11 @@ endpoints:
 | Shamwari Docs  | `https://docs.shamwari.ai/mcp`   | none  |
 
 Validate the manifests with `node scripts/validate-plugin.mjs`.
+
+The [plugin marketplace](https://github.com/shamwari-ai/marketplace) also
+includes reviewed skills-only packages and adaptations of third-party free
+plugins. See [Plugin sources and permissions](./docs/plugin-sources-and-permissions.md)
+for attribution, formats, permissions and current limitations.
 
 ### Cursor
 

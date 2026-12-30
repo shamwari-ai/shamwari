@@ -1,0 +1,48 @@
+---
+title: Plugins and adapted skills
+nav: Plugins
+summary: >-
+  Learn where Shamwari plugins come from, what skills and MCP tools can
+  access, and which capabilities are still in research preview.
+order: 10
+---
+
+Shamwari is a **Research Preview**. A plugin can contain written guidance
+(Agent Skills), online tools (MCP servers), or both. A skill is not an
+account connection or a grant of permission.
+
+## Plugin sources
+
+- **First-party:** skills and services from Shamwari and its ecosystem,
+  including Mzizi, Mukoko, GitHub guidance and focused Engineering skills.
+- **Adapted:** Shamwari maintains reviewed adaptations of free third-party
+  plugins. HR, Operations, Marketing and Small Business originate from
+  Anthropic's plugins. Each retains its recorded source, licence and
+  attribution; dependencies on the original provider's services are
+  replaced or omitted. Read each package's source and changes in the
+  [marketplace](https://github.com/shamwari-ai/marketplace).
+- **External:** inspect a plugin published in a public GitHub repository.
+  Checked marketplace entries are pinned to a reviewed commit. Review
+  does not establish that a package is faultless or trusted.
+
+## Formats and permissions
+
+Shamwari's reader recognises Agent Skills, Agent Plugins, Claude Code,
+ZCode and OpenCode plugin formats. Reading these manifests does not
+execute arbitrary code, hooks, commands, agents or MCP servers. A
+skills-only adaptation supplies text guidance and does not connect an
+account or call the original publisher's tools on its own.
+
+First-party MCP access, native MCP Apps rendering and Factory runtime
+execution have independent implementation, authorisation and validation
+requirements. The customer GitHub connection is limited to authorised
+repositories; the internal review MCP is not available as a public
+plugin. No plugin can grant itself cross-project, entity or repository
+access.
+
+Review the source and the disclosed access before using a package. Do
+not share secrets or unnecessary personal data. Learn how a pinned
+version is checked in the
+[marketplace review policy](https://github.com/shamwari-ai/marketplace/blob/main/REVIEW.md).
+The [product status](https://www.shamwari.ai/project/) distinguishes
+research work, released code and verified production availability.

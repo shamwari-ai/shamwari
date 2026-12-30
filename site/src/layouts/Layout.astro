@@ -68,14 +68,14 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
 </head>
 <body class="bg-canvas text-foreground">
   <DiscoverShell
-    homeLabel="Shamwari AI, home"
+    homeLabel="Shamwari AI, Research Preview, home"
     nav={nav}
     footerLinks={footerLinks}
     footerNote={`© ${year} Bundu Foundation. All rights reserved. Shamwari is Shona for friend. Bundu Foundation intellectual property, sold commercially under Nyuchi Africa. Platform code is Apache-2.0. Third-party model and corpus terms are recorded separately.`}
   >
     <span slot="brand" class="flex items-baseline gap-2 font-serif text-h4 font-semibold text-primary">
       Shamwari
-      <span class="font-sans text-caption font-semibold uppercase tracking-widest text-muted-foreground">AI</span>
+      <span class="font-sans text-caption font-semibold text-muted-foreground whitespace-nowrap">Research Preview</span>
     </span>
     {CHAT_LIVE ? (
       <Button slot="action" href={CHAT_URL} size="sm">Open chat</Button>

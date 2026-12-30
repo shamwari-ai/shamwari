@@ -50,3 +50,19 @@ for (const theme of ['light', 'dark'] as const) {
     });
   }
 }
+
+for (const width of [360, 1280]) {
+  test(`research preview accompanies the app brand at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await openChat(page);
+    await begin(page);
+    const brand = page.locator('.brand:visible').first();
+    const preview = brand.locator('.wordmark .note');
+    await expect(brand).toHaveAccessibleName('Shamwari Research Preview');
+    await expect(preview).toHaveText('Research Preview');
+    await expect(preview).toBeVisible();
+    const seen = await measure(page, '.brand:visible .wordmark .note', 'color');
+    expect(seen.contrast).toBeGreaterThanOrEqual(4.5);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  });
+}
