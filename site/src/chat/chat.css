@@ -1027,6 +1027,9 @@ summary > .cite-title {
   summary > .cite-title {
     white-space: normal;
   }
+  .cite-more > summary {
+    padding-inline: var(--space-pill-x-dense);
+  }
   .badge {
     position: absolute;
     inline-size: 1px;
