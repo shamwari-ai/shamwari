@@ -2,7 +2,7 @@
   "name": "shamwari",
   "displayName": "Shamwari",
   "version": "0.1.0",
-  "description": "Official Shamwari plugin: Agent Skills from skills/ and the seven first-party MCP servers (Kweli, Mukoko News, Mukoko Weather, Mukoko Events, Mzizi, Shamwari Docs, Shamwari GitHub).",
+  "description": "Official Shamwari plugin: Agent Skills from skills/ and the six first-party MCP servers (Kweli, Mukoko News, Mukoko Weather, Mukoko Events, Mzizi, Shamwari Docs).",
   "author": {
     "name": "Shamwari",
     "email": "hello@shamwari.ai"

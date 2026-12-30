@@ -33,7 +33,12 @@ let busy = false;
 /** Goes up when everybody is forgotten: an answer asked for before that is dropped. */
 let turn = 0;
 
-const box = () => document.getElementById('github-account')!;
+const marketplace = () => project.id === '~';
+const box = () => document.getElementById(marketplace() ? 'github-marketplace-account' : 'github-account')!;
+const tell = (message: string) => {
+  if (marketplace()) document.getElementById('github-marketplace-note')!.textContent = message;
+  else host.tell(message);
+};
 const text = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
 const onGithub = (v: unknown): string => (typeof v === 'string' && v.startsWith('https://github.com/') ? v : '');
 
@@ -74,9 +79,9 @@ function sorry(why: string): string {
 async function run(work: (stillHere: () => boolean) => Promise<void>): Promise<void> {
   if (busy) return;
   busy = true;
-  const [gen, at, mine] = [host.store.generation, project.id, turn];
+  const [gen, at, mine, route] = [host.store.generation, project.id, turn, location.hash];
   try {
-    await work(() => mine === turn && gen === host.store.generation && at === project.id);
+    await work(() => mine === turn && gen === host.store.generation && at === project.id && route === location.hash);
   } finally {
     busy = false;
   }
@@ -87,16 +92,16 @@ function refused(why: string): void {
   if (why === 'not_linked') learn({ linked: false, login: '' });
   choice = null;
   render();
-  host.tell(sorry(why));
+  tell(sorry(why));
 }
 
 const link = () =>
   run(async (here) => {
-    host.tell(words().repositoryChecking);
+    tell(words().repositoryChecking);
     const got = await ask('start');
     if (!here()) return;
     const url = got.ok ? text(got.body.url, 2_000) : '';
-    if (!url.startsWith(AUTHORIZE)) return host.tell(sorry(got.ok ? '' : got.why));
+    if (!url.startsWith(AUTHORIZE)) return tell(sorry(got.ok ? '' : got.why));
     try {
       sessionStorage.setItem(GITHUB_FROM, project.id);
     } catch {
@@ -107,7 +112,7 @@ const link = () =>
 
 const choose = () =>
   run(async (here) => {
-    host.tell(words().repositoryChecking);
+    tell(words().repositoryChecking);
     const got = await ask('repositories');
     if (!here()) return;
     if (!got.ok) return refused(got.why);
@@ -120,21 +125,28 @@ const choose = () =>
     }
     selected.clear();
     choice = { repositories: [...repositories.values()], more: got.body.more === true, url: onGithub(got.body.choose_url) };
-    host.tell('');
+    tell('');
     render();
     box().querySelector<HTMLElement>('input, a')?.focus();
   });
 
 const unlink = () =>
   run(async (here) => {
+    const [gen, mine] = [host.store.generation, turn];
     const got = await ask('remove');
-    if (!here()) return;
-    if (!got.ok) return refused(got.why);
+    if (gen !== host.store.generation || mine !== turn) return;
+    if (!got.ok) {
+      if (here()) refused(got.why);
+      return;
+    }
+    // Revocation is account-wide even if the person moved to another page.
     learn({ linked: false, login: '' });
     choice = null;
+    selected.clear();
     render();
+    if (!here()) return;
     box().querySelector('button')?.focus();
-    host.tell(words().githubUnlinked);
+    tell(words().githubUnlinked);
     const settings = onGithub(got.body.settings_url);
     // GitHub did not confirm it, so the person is shown where to do it themselves.
     if (got.body.revoked !== true && settings) box().append(outside(words().githubUnlinkThere, settings));
@@ -206,8 +218,8 @@ function render(): void {
   const s = (spoken = words());
   const state = known?.gen === host.store.generation ? known.state : null;
   const el = box();
-  el.hidden = !state;
-  if (!state) return el.replaceChildren();
+  el.hidden = !state && !marketplace();
+  if (!state) return el.replaceChildren(...(marketplace() ? [h('p', {}, host.canAsk() ? s.githubPluginUnavailable : s.repositoryOffline)] : []));
   if (!state.linked) return el.replaceChildren(h('p', {}, s.githubHelp), button(s.githubLink, link));
   el.replaceChildren(
     h('p', {}, s.githubLinkedAs.replace('{login}', state.login)),
@@ -226,16 +238,16 @@ async function look(): Promise<void> {
   await run(async () => {
     const back = githubReturn();
     const s = words();
-    if (back) host.tell(back === 'refused' ? s.githubRefused : s.repositoryChecking);
+    if (back) tell(back === 'refused' ? s.githubRefused : s.repositoryChecking);
     const done = back && back !== 'refused' ? await ask('finish', back) : null;
     const got = done?.ok ? done : await ask('status');
     if (mine !== turn || gen !== host.store.generation) return;
     // Not known today, so nothing is offered. The next opening asks again.
-    if (!got.ok) return void (done && host.tell(sorry(done.ok ? '' : done.why)));
+    if (!got.ok) return void (done && tell(sorry(done.ok ? '' : done.why)));
     const login = text(got.body.login, 60);
     learn(done?.ok || got.body.available === true ? { linked: got.body.linked === true, login } : null);
     render();
-    if (done) host.tell(done.ok ? words().githubDone.replace('{login}', login) : sorry(done.why));
+    if (done) tell(done.ok ? words().githubDone.replace('{login}', login) : sorry(done.why));
   });
 }
 
@@ -245,15 +257,20 @@ export function forgetGithubAccount(): void {
   known = choice = null;
   selected.clear();
   // The pages may not be drawn yet.
-  const el = document.getElementById('github-account');
-  el?.replaceChildren();
-  if (el) el.hidden = true;
+  for (const id of ['github-account', 'github-marketplace-account', 'github-marketplace-note']) {
+    const el = document.getElementById(id);
+    el?.replaceChildren();
+    if (el && id === 'github-account') el.hidden = true;
+  }
 }
 
 export function drawGithubAccount(id: string, remaining: number, repositories: number[]): void {
   if (project.id !== id) {
     choice = null;
     selected.clear();
+    // An old surface must not retain another view's account/repository details.
+    box()?.replaceChildren();
+    if (marketplace()) document.getElementById('github-marketplace-note')?.replaceChildren();
   }
   for (const repo of repositories) selected.delete(repo);
   const same = project.id === id && project.remaining === remaining && project.repositories.every((repo, index) => repo === repositories[index])
@@ -261,6 +278,12 @@ export function drawGithubAccount(id: string, remaining: number, repositories: n
   project = { id, remaining, repositories };
   if (!same) render();
   void look();
+}
+
+/** Included by default; this account panel does not select any repository.
+ * Project pages remain the only place that selects repository context. */
+export function drawMarketplaceGithubAccount(): void {
+  drawGithubAccount('~', 0, []);
 }
 
 export function bindGithubAccount(theHost: AccountHost, theWords: () => PageStrings): void {

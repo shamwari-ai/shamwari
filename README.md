@@ -142,18 +142,17 @@ init --agents <yours>` wires it in.
 The repository is the Shamwari plugin. Manifests live in
 [`.cursor-plugin/plugin.json`](./.cursor-plugin/plugin.json) and
 [`.claude-plugin/plugin.json`](./.claude-plugin/plugin.json). Skills load
-from [`skills/`](./skills/). MCP servers are the seven first-party
+from [`skills/`](./skills/). MCP servers are the six first-party public-bundle
 endpoints:
 
-| Server          | URL                              | Auth  |
-| --------------- | -------------------------------- | ----- |
-| Kweli           | `https://kweli.mukoko.com/mcp`   | none  |
-| Mukoko News     | `https://news.mukoko.com/mcp`    | none  |
-| Mukoko Weather  | `https://weather.mukoko.com/mcp` | none  |
-| Mukoko Events   | `https://events.mukoko.com/mcp`  | OAuth |
-| Mzizi           | `https://mcp.mzizi.dev/mcp`      | none  |
-| Shamwari Docs   | `https://docs.shamwari.ai/mcp`   | none  |
-| Shamwari GitHub | `https://github.shamwari.ai/mcp` | OAuth |
+| Server         | URL                              | Auth  |
+| -------------- | -------------------------------- | ----- |
+| Kweli          | `https://kweli.mukoko.com/mcp`   | none  |
+| Mukoko News    | `https://news.mukoko.com/mcp`    | none  |
+| Mukoko Weather | `https://weather.mukoko.com/mcp` | none  |
+| Mukoko Events  | `https://events.mukoko.com/mcp`  | OAuth |
+| Mzizi          | `https://mcp.mzizi.dev/mcp`      | none  |
+| Shamwari Docs  | `https://docs.shamwari.ai/mcp`   | none  |
 
 Validate the manifests with `node scripts/validate-plugin.mjs`.
 
@@ -174,7 +173,12 @@ For a local checkout, copy or symlink the repo into
 /plugin install shamwari@shamwari
 ```
 
-Mukoko Events and Shamwari GitHub prompt for OAuth on first use.
+Mukoko Events prompts for OAuth on first use.
+
+GitHub for customers is linked in Shamwari, using the person’s own account
+and explicitly selected project repositories. The enterprise review MCP
+(`https://github.shamwari.ai/mcp`) is reserved for authorized internal
+operators. It is not included in this public plugin.
 
 ### OpenCode
 
@@ -189,7 +193,6 @@ opencode mcp add mukoko-weather --global --url https://weather.mukoko.com/mcp
 opencode mcp add mukoko-events --global --url https://events.mukoko.com/mcp
 opencode mcp add mzizi --global --url https://mcp.mzizi.dev/mcp
 opencode mcp add shamwari-docs --global --url https://docs.shamwari.ai/mcp
-opencode mcp add shamwari-github --global --url https://github.shamwari.ai/mcp
 ```
 
 If a server lists `needs authentication`, run `/mcps` and sign in.

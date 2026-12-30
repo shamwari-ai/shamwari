@@ -2,7 +2,7 @@
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "shamwari",
   "version": "0.1.0",
-  "description": "Official Shamwari plugin: Agent Skills from skills/ and the seven first-party MCP servers.",
+  "description": "Official Shamwari plugin: Agent Skills from skills/ and the six first-party MCP servers.",
   "author": {
     "name": "Shamwari",
     "email": "hello@shamwari.ai",
