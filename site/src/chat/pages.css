@@ -114,7 +114,14 @@
 /* Task conversation is a projection of the existing saved chat, using the same semantic message slots. */
 [data-page='tasks/*'] { touch-action: pan-y; }
 #task-navigation { justify-content: space-between; }
+[data-page='tasks/*'] [data-slot='profile-section'] > h2 {
+  font-family: var(--sans);
+  font-size: var(--fs-h5);
+  line-height: var(--leading-floor);
+  overflow-wrap: anywhere;
+}
 [data-page='tasks/*'] .page-groups { gap: var(--space-container-gap); }
+[data-page='tasks/*'] .task-meta + .task-conversation-actions { margin-block-start: calc(var(--space-card-gap) - var(--space-container-gap)); }
 [data-page='tasks/*'] .page-actions { gap: var(--space-control-between); }
 .task-meta {
   display: flex;
