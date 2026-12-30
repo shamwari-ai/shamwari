@@ -153,6 +153,18 @@ test('each task opens its own chat and a missing task cannot open one', async ({
   await expect(page.locator('#task-conversation')).toBeHidden();
 });
 
+test('saved task instructions fill the correct chat composer without sending', async ({ page }) => {
+  await openChat(page);
+  await addTask(page, 'Review seed stocks');
+  await row(page, 'Review seed stocks').getByRole('link').click();
+  await page.locator('#task-edit').click();
+  await page.locator('#task-notes').fill('Check the maize inventory and list shortages.');
+  await page.getByRole('button', { name: 'Save task' }).click();
+  await page.getByRole('button', { name: 'Use saved instructions' }).click();
+  await expect(page.locator('#q')).toHaveValue('Review seed stocks\n\nCheck the maize inventory and list shortages.');
+  await expect(page.locator('article.msg')).toHaveCount(0);
+});
+
 test('opening a task chat cannot overwrite a newer workspace route', async ({ page }) => {
   await openChat(page);
   await addTask(page, 'Race seed');
