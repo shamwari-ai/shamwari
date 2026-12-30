@@ -11,7 +11,7 @@ const ORIGIN = "https://factory.example.test";
 
 type Event = { kind: string; detail?: unknown };
 
-function fake(opts: { caFails?: boolean; healthResponses?: Response[] } = {}) {
+function fake(opts: { caFails?: boolean; healthResponses?: Response[]; failNextProxy?: boolean } = {}) {
   const events: Event[] = [];
   const store = new Map<string, unknown>();
   const portRequests: Request[] = [];
@@ -24,6 +24,10 @@ function fake(opts: { caFails?: boolean; healthResponses?: Response[] } = {}) {
       portRequests.push(r);
       if (r.url === "http://opencode/global/health") {
         return opts.healthResponses?.shift() ?? Response.json({ healthy: true, version: OPENCODE_VERSION });
+      }
+      if (opts.failNextProxy) {
+        opts.failNextProxy = false;
+        throw new Error("native port disconnected");
       }
       return new Response("from opencode", { status: 200 });
     },
@@ -195,6 +199,28 @@ describe("the OpenCode UI at the root of the hostname", () => {
     expect(f.portRequests.map((r) => r.url)).toEqual(Array(4).fill("http://opencode/global/health"));
     await f.core.openCode();
     expect(f.portRequests).toHaveLength(4);
+  });
+
+  it("coalesces concurrent native session and event requests into one startup", async () => {
+    const f = fake();
+    await Promise.all([
+      f.core.fetch(new Request(`${ORIGIN}/session`)),
+      f.core.fetch(new Request(`${ORIGIN}/event`)),
+      f.core.fetch(new Request(`${ORIGIN}/session/abc/diff`)),
+    ]);
+    expect(f.events.filter((e) => e.kind === "start")).toHaveLength(1);
+    expect(f.events.filter((e) => e.kind === "exec" && JSON.stringify(e.detail).includes("serve"))).toHaveLength(1);
+    expect(f.portRequests.filter((r) => r.url === "http://opencode/global/health")).toHaveLength(1);
+  });
+
+  it("recovers a disconnected native port on the next request without replaying a POST", async () => {
+    const f = fake({ failNextProxy: true });
+    const request = new Request(`${ORIGIN}/session/abc/prompt_async`, { method: "POST", body: "{}" });
+    await expect(f.core.fetch(request)).rejects.toThrow("native port disconnected");
+    expect(f.portRequests.filter((r) => r.method === "POST")).toHaveLength(1);
+    await f.core.fetch(new Request(`${ORIGIN}/session/abc`));
+    expect(f.portRequests.filter((r) => r.url === "http://opencode/global/health")).toHaveLength(2);
+    expect(f.portRequests.filter((r) => r.method === "POST")).toHaveLength(1);
   });
 
   it("everything else is proxied to the container's OpenCode port over http", async () => {
