@@ -110,3 +110,16 @@
 #tasks-page [data-slot='task-project'] { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #tasks-page [data-slot='task-when'] { flex: none; }
 #task-conversation { justify-self: start; }
+
+/* Task conversation is a projection of the existing saved chat, using the same semantic message slots. */
+[data-page='tasks/*'] { touch-action: pan-y; }
+#task-navigation { justify-content: space-between; }
+.task-status-summary { display: grid; gap: var(--gap-floor); text-align: end; }
+.task-message-meta { color: var(--quiet); font-size: var(--ui); }
+.task-transcript { display: flex; flex-direction: column; gap: var(--gap-floor); padding: var(--inset-floor); }
+.task-transcript > * + * { border-top: 0; }
+.task-message { display: grid; gap: var(--gap-floor); padding: var(--inset-floor); border: var(--hairline); border-radius: var(--box); overflow-wrap: anywhere; }
+.task-message > p { margin: 0; white-space: pre-wrap; }
+.task-message[data-from='me'] { background: var(--fill-on); margin-inline-start: var(--inset-floor); }
+.task-transcript details > summary { min-block-size: var(--ctl); cursor: pointer; }
+.task-attention { display: inline-block; inline-size: var(--gap-floor); block-size: var(--gap-floor); border-radius: var(--radius-full); background: var(--project-accent, var(--primary)); margin-inline-start: var(--gap-floor); vertical-align: middle; }

@@ -1,3 +1,4 @@
+import { attentionFor } from './task-detail';
 import { groupOf, movesFor, tasksForProject, type Task, type TaskGroup } from './task';
 import type { TaskData } from './tasks-ui';
 import { h } from './render';
@@ -59,13 +60,15 @@ function moveMenu(task: Task, s: Words): HTMLElement {
   return h('div', { 'data-slot': 'task-control' }, menu);
 }
 
-function card(task: Task, { projects }: TaskData, s: Words): HTMLElement {
+function card(task: Task, { projects, chats }: TaskData, s: Words): HTMLElement {
   // An executor's task is moved by what the executor reports, never by hand.
   const mine = movesFor(task).length > 0;
   const el = taskItem(task, 'card', {
     title: task.title,
     project: projectId ? undefined : projects.find((p) => p.id === task.projectId)?.name,
     tick: mine && s.taskTick.replace('{title}', task.title),
+    attention: attentionFor(task, chats) ? s.taskAttention : undefined,
+    tone: projects.find((p) => p.id === task.projectId)?.tone,
   });
   if (!mine) return el;
   const box = el.querySelector('input')!;

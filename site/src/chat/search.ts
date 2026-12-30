@@ -77,7 +77,7 @@ export async function drawSearch(host: WorkHost, s: Words, current: () => boolea
   const found =
     show('found-chats', chats.map((t) => ({ t, hit: inChat(t, query) })).filter(({ t, hit }) => hit || has(query, t.title)).slice(0, MOST).map(({ t, hit }) => chatRow(t, hit?.said || undefined, hit && (() => void host.openChat(t.id).then(() => pointAt(hit.id, query)))))) +
     show('found-projects', projects.filter((p) => has(query, p.name, p.purpose)).map((p) => projectRow(p, { description: chatCount(chats.filter((t) => t.projectId === p.id).length, s) }))) +
-    show('found-tasks', findTasks(tasksForProject(tasks), query).slice(0, MOST).map((t) => taskRow(t, projects))) +
+    show('found-tasks', findTasks(tasksForProject(tasks), query).slice(0, MOST).map((t) => taskRow(t, projects, { project: true, chats }))) +
     show('found-artifacts', artifacts.filter((a) => has(query, a.title, a.text)).slice(0, MOST).map((a) => artifactRow(a, projects))) +
     show('found-skills', skills.map((k) => ({ label: titleOf(k), description: about(k.skillMd), href: `#plugins/skill/${k.id}` })).filter((k) => has(query, k.label, k.description)).map((k) => rowOf('skill', k)));
   showFailed(status.closest('[data-page]')!, failed, refreshWork);
