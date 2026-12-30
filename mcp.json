@@ -24,10 +24,6 @@
     "shamwari-docs": {
       "type": "streamable-http",
       "url": "https://docs.shamwari.ai/mcp"
-    },
-    "shamwari-github": {
-      "type": "streamable-http",
-      "url": "https://github.shamwari.ai/mcp"
     }
   }
 }

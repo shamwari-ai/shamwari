@@ -76,8 +76,8 @@ test('Plugins opens on Skills; Plugins and MCP list the official servers; the sc
   await tabs.nth(1).click();
   await expect(page).toHaveURL(/#plugins\/plugins$/);
   await expect(tabs.nth(1)).toHaveAttribute('aria-current', 'page');
-  // The five official servers, as shared rows: a name, what it does, whether it needs sign-in. No switch: nobody turns one on.
-  await expect(page.locator('#plugin-list [data-slot="plugin-name"]')).toHaveText(['Mukoko Kweli', 'Mukoko News', 'Mukoko Events', 'Mzizi', 'Shamwari Docs']);
+  // The official catalogue and internal weather integration, as shared rows: a name, what it does, whether it needs sign-in. No switch: nobody turns one on.
+  await expect(page.locator('#plugin-list [data-slot="plugin-name"]')).toHaveText(['Mukoko Kweli', 'Mukoko News', 'Mukoko Weather', 'Mukoko Events', 'Mzizi', 'Shamwari Docs']);
   await expect(listRow(page, 'plugin-list', 'Mukoko Events')).toContainText('Included with Shamwari. Nothing to connect.');
   await expect(listRow(page, 'plugin-list', 'Mukoko Kweli')).toHaveAttribute('href', 'https://kweli.mukoko.com');
   await expect(listRow(page, 'plugin-list', 'Mukoko Kweli')).toHaveAttribute('rel', 'noopener noreferrer');
@@ -92,6 +92,7 @@ test('Plugins opens on Skills; Plugins and MCP list the official servers; the sc
   await expect(page.locator('#plugins-page [data-page]:not([hidden])')).toContainText('Shamwari chat asks Mzizi when a question is about it');
   await tabs.nth(2).click();
   await expect(listRow(page, 'mcp-list', 'Shamwari Docs')).toContainText('https://docs.shamwari.ai/mcp');
+  await expect(page.locator('#mcp-list [data-plugin="weather"]')).toHaveCount(0);
   expect(requests).toEqual([]);
   await page.goBack();
   await expect(listRow(page, 'plugin-list', 'Mukoko Kweli')).toBeVisible();

@@ -129,6 +129,12 @@ function bind(): void {
 /** Show the page at an address, for example `settings/privacy`. An address that is not a page shows the first one. */
 export async function show(theHost: PagesHost, section: PageSection, rest = ''): Promise<void> {
   host = theHost;
+  // The OAuth return strips the code before any page loads. The marketplace uses a
+  // reserved, non-project origin; replace that transient address, not the history.
+  if (section === 'projects' && rest === '~' && location.hash === '#projects/~') {
+    history.replaceState(null, '', '#plugins/plugins');
+    return host.go('plugins', 'plugins');
+  }
   await (filled ??= fill().catch((e: unknown) => {
     filled = null;
     throw e;

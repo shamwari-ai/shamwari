@@ -211,6 +211,8 @@ const en = {
   repositoryPrivate: 'Private. Read with your GitHub account.',
   githubHelp: 'Link GitHub to choose from your repositories. You control which ones Shamwari can read.',
   githubLink: 'Link GitHub',
+  githubPluginHelp: 'Included with Shamwari. Link your own GitHub account, then choose exactly which repositories a project may use. Internal review tools are not included.',
+  githubPluginUnavailable: 'GitHub account linking is not available just now.',
   githubLinkedAs: 'Linked to GitHub as {login}.',
   githubNotice: 'When you ask a question here, parts of the private repositories you add go to Shamwari\'s Cloud AI, which runs on other companies\' computers, to write the answer. They are never used for training.',
   githubChoose: 'Choose repositories from GitHub',

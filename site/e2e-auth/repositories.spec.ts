@@ -240,3 +240,79 @@ test('a link that GitHub has ended is offered again', async ({ page }) => {
   await expect(page.locator('#repository-note')).toHaveText('Link your GitHub account again.');
   await expect(box(page).getByRole('button', { name: 'Link GitHub' })).toBeVisible();
 });
+
+const marketplaceAccount = (page: Page) => page.locator('#github-marketplace-account');
+
+test('GitHub is included in Plugins by default but only connects when linking is available', async ({ page }) => {
+  const calls = await account(page, { status: { json: { available: false, linked: false } } });
+  await start(page);
+  await page.goto('/chat/#plugins/plugins');
+  await expect(page.locator('#plugins-page')).toContainText('Internal review tools are not included.');
+  await expect(marketplaceAccount(page)).toContainText('GitHub account linking is not available just now.');
+  await expect(marketplaceAccount(page).getByRole('button', { name: 'Link GitHub' })).toHaveCount(0);
+  await expect.poll(() => calls.map((c) => c.action)).toEqual(['status']);
+});
+
+test('link GitHub from the marketplace and return there without selecting a repository', async ({ page }) => {
+  const calls = await account(page, {
+    status: { json: { available: true, linked: false } },
+    start: { json: { url: AUTHORIZE } },
+    finish: { json: { linked: true, login: 'tariro' } },
+    repositories: mine,
+  });
+  await page.route('https://github.com/**', (route) => route.fulfill({
+    status: 302, headers: { Location: 'http://127.0.0.1:4323/chat/github/?code=c0de&state=s1' },
+  }));
+  await start(page);
+  await page.goto('/chat/#plugins/plugins');
+  await marketplaceAccount(page).getByRole('button', { name: 'Link GitHub' }).click();
+  await expect(page).toHaveURL(/#plugins\/plugins$/);
+  await expect(marketplaceAccount(page)).toContainText('Linked to GitHub as tariro.');
+  await expect(page.locator('#github-marketplace-note')).toContainText('GitHub is linked as tariro.');
+  expect(calls.filter((c) => c.action === 'finish')).toEqual([{ action: 'finish', body: { code: 'c0de', state: 's1' } }]);
+  expect(calls.filter((c) => c.action === 'repositories')).toHaveLength(0);
+  await expect(marketplaceAccount(page).getByRole('button', { name: 'Choose repositories from GitHub' })).toHaveCount(0);
+  expect((await new AxeBuilder({ page }).include('#plugins-page').analyze()).violations).toEqual([]);
+  await makeProject(page, 'Harvest');
+  await expect(box(page)).toContainText('Linked to GitHub as tariro.');
+  await expect(marketplaceAccount(page)).toBeEmpty();
+  await box(page).getByRole('button', { name: 'Choose repositories from GitHub' }).click();
+  await expect(box(page)).toContainText('tariro/books');
+  expect(calls.filter((c) => c.action === 'repositories')).toHaveLength(1);
+});
+
+test('unlink from the marketplace without fetching any repository, and sign-out clears identity', async ({ page }) => {
+  const calls = await account(page, { status: linked, remove: { json: { linked: false, revoked: true } } });
+  await start(page, Buffer.from(JSON.stringify({ sub: 'user_tariro' })).toString('base64url'));
+  await page.goto('/chat/#plugins/plugins');
+  await expect(marketplaceAccount(page)).toContainText('Linked to GitHub as tariro.');
+  await marketplaceAccount(page).getByRole('button', { name: 'Unlink GitHub' }).click();
+  await expect(marketplaceAccount(page).getByRole('button', { name: 'Link GitHub' })).toBeFocused();
+  await expect(page.locator('#github-marketplace-note')).toContainText('GitHub is unlinked.');
+  expect(calls.filter((c) => c.action === 'repositories')).toHaveLength(0);
+  await openAccount(page, 'sign-out');
+  await page.locator('#signout-confirm').click();
+  await expect(page.locator('#auth')).toBeVisible();
+  await expect(marketplaceAccount(page)).toBeEmpty();
+  await expect(page.locator('#github-marketplace-note')).toBeEmpty();
+});
+
+test('an unlink completing after leaving the marketplace also clears the project connection', async ({ page }) => {
+  let finish!: () => void;
+  const hold = new Promise<void>((resolve) => { finish = resolve; });
+  await account(page, { status: linked });
+  await page.route('**/v1/projects/github/remove', async (route) => {
+    await hold;
+    await route.fulfill({ status: 200, headers: cors, json: { linked: false, revoked: true } });
+  });
+  await start(page);
+  await page.goto('/chat/#plugins/plugins');
+  await expect(marketplaceAccount(page)).toContainText('Linked to GitHub as tariro.');
+  const pending = page.waitForRequest('**/v1/projects/github/remove');
+  await marketplaceAccount(page).getByRole('button', { name: 'Unlink GitHub' }).click();
+  await pending;
+  await makeProject(page, 'Harvest');
+  finish();
+  await expect(box(page).getByRole('button', { name: 'Link GitHub' })).toBeVisible();
+  await expect(box(page)).not.toContainText('Linked to GitHub as tariro.');
+});

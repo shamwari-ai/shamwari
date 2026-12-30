@@ -23,10 +23,6 @@
     "shamwari-docs": {
       "type": "http",
       "url": "https://docs.shamwari.ai/mcp"
-    },
-    "shamwari-github": {
-      "type": "http",
-      "url": "https://github.shamwari.ai/mcp"
     }
   }
 }

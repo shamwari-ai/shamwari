@@ -2,7 +2,7 @@
 /**
  * Validate Shamwari plugin manifests, MCP configs, and the skills package.
  *
- * Checks JSON syntax, required fields, the seven official MCP URLs, and that
+ * Checks JSON syntax, required fields, the six public-bundle MCP URLs, and that
  * every path a manifest names exists. Live HTTP is out of scope: CI should
  * stay deterministic if an endpoint is briefly unreachable.
  */
@@ -19,7 +19,6 @@ const OFFICIAL_SERVERS = {
   "mukoko-events": "https://events.mukoko.com/mcp",
   mzizi: "https://mcp.mzizi.dev/mcp",
   "shamwari-docs": "https://docs.shamwari.ai/mcp",
-  "shamwari-github": "https://github.shamwari.ai/mcp",
 };
 
 const CURSOR_NAME = /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/;

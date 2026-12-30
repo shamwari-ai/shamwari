@@ -321,6 +321,10 @@ const themes = [
       <div data-page="plugins/plugins">
         <ProfileTabs label="t:navPlugins" tabs={pluginTabs} current="#plugins/plugins">
           <SettingsGroup title="t:pluginsOfficial" description="t:pluginsIntro" rows><div id="plugin-list" class="page-rows" /></SettingsGroup>
+          <SettingsGroup title="GitHub" description="t:githubPluginHelp">
+            <div id="github-marketplace-account" class="page-stack" />
+            <p id="github-marketplace-note" role="status" tabindex="-1"></p>
+          </SettingsGroup>
           {
             showSkills && (
               <div id="checked-plugins" hidden>

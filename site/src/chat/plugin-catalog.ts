@@ -14,11 +14,14 @@ export interface OfficialPlugin {
   summary: string;
   url: string;
   auth: PluginAuth;
+  /** Internal service integration; its public site is not an MCP endpoint. */
+  mcp?: false;
 }
 
 export const OFFICIAL_PLUGINS: readonly OfficialPlugin[] = [
   { id: 'kweli', name: 'Mukoko Kweli', summary: 'Businesses, places and verification.', url: 'https://kweli.mukoko.com/mcp', auth: 'public' },
   { id: 'news', name: 'Mukoko News', summary: 'Pan-African news briefings and articles.', url: 'https://news.mukoko.com/mcp', auth: 'public' },
+  { id: 'weather', name: 'Mukoko Weather', summary: 'Forecasts and current weather when live data is available.', url: 'https://weather.mukoko.com', auth: 'public', mcp: false },
   { id: 'events', name: 'Mukoko Events', summary: 'Events discovery.', url: 'https://events.mukoko.com/mcp', auth: 'mukoko' },
   { id: 'mzizi', name: 'Mzizi', summary: 'The Mzizi design system. Its skills answer in chat.', url: 'https://mcp.mzizi.dev/mcp', auth: 'public' },
   { id: 'docs', name: 'Shamwari Docs', summary: 'Search the Shamwari documentation.', url: 'https://docs.shamwari.ai/mcp', auth: 'public' },
