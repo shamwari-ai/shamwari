@@ -127,7 +127,11 @@ const themes = [
               <label for="project-name">t:projectName</label>
               <input id="project-name" maxlength="60" required />
               <label for="project-purpose">t:projectPurpose</label>
-              <textarea id="project-purpose" rows="3" maxlength="300"></textarea>
+              <textarea id="project-purpose" rows="3" maxlength="300" aria-describedby="project-purpose-hint"></textarea>
+              <p id="project-purpose-hint">t:projectPurposeHint</p>
+              <label for="project-instructions">t:projectInstructions</label>
+              <textarea id="project-instructions" rows="4" maxlength="4000" aria-describedby="project-instructions-hint"></textarea>
+              <p id="project-instructions-hint">t:projectInstructionsHint</p>
               <fieldset id="project-icons" class="page-picks"><legend>t:projectIcon</legend></fieldset>
               <fieldset id="project-tones" class="page-picks"><legend>t:projectTone</legend></fieldset>
               <p>t:projectPreview</p>
@@ -162,7 +166,14 @@ const themes = [
               </details>
             </div>
             <SettingsGroup title="t:artifacts" rows><div id="project-artifacts" class="page-rows" data-of="artifacts" /></SettingsGroup>
-            <SettingsGroup title="t:repositories" description="t:repositoriesHelp" rows>
+            <SettingsGroup title="t:projectInstructions" rows>
+              <div id="project-instructions-card" class="page-stack page-pad">
+                <p id="project-instructions-text" class="page-text"></p>
+                <button type="button" id="project-instructions-copy" class="btn">t:projectInstructionsCopy</button>
+                <p id="project-instructions-note" role="status"></p>
+              </div>
+            </SettingsGroup>
+            <SettingsGroup title="t:projectContext" description="t:repositoriesHelp" rows>
               <div id="project-repositories" class="page-rows" />
               <div class="page-stack page-pad">
                 <div id="github-account" class="page-stack" hidden />
@@ -227,10 +238,18 @@ const themes = [
         <ProfileTabs tabs={[]} section={inside('tasks', '#tasks')}>
           <div class="page-groups">
             <SettingsGroup title="t:about" hideTitle rows>
-              <SettingsRow label="t:taskStatus"><span id="task-status" /></SettingsRow>
+              <SettingsRow label="t:taskStatus"><span class="task-status-summary"><span id="task-status" /><span id="task-updated" class="task-message-meta" /></span></SettingsRow>
               <SettingsRow label="t:project"><span id="task-in" /></SettingsRow>
             </SettingsGroup>
             <SettingsGroup title="t:taskNotes"><p id="task-words" class="page-text" /></SettingsGroup>
+            <nav id="task-navigation" class="page-actions" aria-label="t:taskNavigation">
+              <a id="task-previous" class="btn" hidden>t:taskPrevious</a>
+              <a id="task-next" class="btn" hidden>t:taskNext</a>
+            </nav>
+            <SettingsGroup title="t:taskChat" description="t:taskChatDescription" rows>
+              <div id="task-transcript" class="page-rows task-transcript" />
+              <div class="page-pad"><button type="button" id="task-conversation" class="btn primary">t:taskOpenChat</button></div>
+            </SettingsGroup>
             <SettingsGroup title="t:taskFrom" rows><div id="task-chat" class="page-rows" data-of="chats" /></SettingsGroup>
             <SettingsGroup title="t:artifacts" rows><div id="task-artifacts" class="page-rows" data-of="artifacts" /></SettingsGroup>
             <div class="page-actions">
@@ -666,7 +685,7 @@ const themes = [
   <template id="work-rows">
     {Object.entries(rowIcons).map(([kind, icon]) => <div data-row={kind}><SettingsRow label="-" description="-" note="-" icon={icon} href="#" /></div>)}
     {/* Tasks and the board (src/chat/task-item.ts, board-ui.ts). */}
-    <div data-row="task"><TaskItem title="-" state="todo" stateLabel="-" project="-" when="-" tick="-" href="#" /></div>
+    <div data-row="task"><TaskItem title="-" description="-" attention={{kind: "unread", label: "-"}} state="todo" stateLabel="-" project="-" when="-" tick="-" href="#" /></div>
     {Object.entries(TASK_STATES).map(([state, { icon }]) => <div data-row={`mark-${state}`}><span data-slot="task-mark"><Icon name={icon} /></span></div>)}
     <div data-row="task-column"><TaskColumn title="-" id="-" count={0} /></div>
     <div data-row="task-menu"><ActionMenu id="-" label="-" items={moves} /></div>

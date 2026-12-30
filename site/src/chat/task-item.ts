@@ -1,4 +1,4 @@
-import type { TaskState } from '@bundu/ui/app/task-state';
+import type { TaskAttention, TaskState } from '@bundu/ui/app/task-state';
 import type { Task, TaskStatus } from './task';
 
 /**
@@ -13,6 +13,9 @@ export interface TaskWords {
   when?: string;
   /** Names the box to tick. Without it, a picture of the state stands there. */
   tick?: string | false;
+  description?: string;
+  attention?: TaskAttention;
+  tone?: string;
 }
 const STATES: Record<TaskStatus, TaskState> = {
   open: 'todo', doing: 'running', draft: 'todo', queued: 'queued', running: 'running', needs_input: 'needs-input',
@@ -28,7 +31,17 @@ export function taskItem(task: Pick<Task, 'id' | 'status'>, look: 'row' | 'card'
   Object.assign(el.dataset, { look, state, task: task.id });
   const slot = (name: string) => el.querySelector<HTMLElement>(`[data-slot="task-${name}"]`)!;
   slot('text').setAttribute('href', `#tasks/${encodeURIComponent(task.id)}`);
-  slot('title').textContent = w.title;
+  const title = slot('title');
+  const dot = slot('attention');
+  title.textContent = w.title;
+  if (w.attention) {
+    dot.dataset.attention = w.attention.kind;
+    if (w.tone) dot.dataset.tone = w.tone;
+    dot.setAttribute('aria-label', w.attention.label);
+    title.append(dot);
+  }
+  if (w.description) slot('description').textContent = w.description;
+  else slot('description').remove();
   for (const part of ['state', 'project', 'when'] as const) {
     // The space keeps two facts apart for a screen reader.
     if (w[part]) slot(part).textContent = `${w[part]} `;

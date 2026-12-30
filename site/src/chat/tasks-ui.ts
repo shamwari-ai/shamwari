@@ -1,20 +1,22 @@
 import type { Store, Thread, Project } from './store';
 import { createTask, editTask, findTasks, groupOf, movesFor, moveTask, tasksForProject, type Task, type TaskGroup, type TaskStatus } from './task';
 import { bindBoard, drawBoard, leaveBoard } from './board-ui';
-import { h } from './render';
+import { h, plainText } from './render';
+import { attentionKind, taskNeighbours, swipeDirection } from './task-detail';
 import { fillRows, type Words } from './rows';
 import { taskItem } from './task-item';
 
 /**
  * The Tasks pages: what a person has to do, what is done, one task, and the form that writes one. Drawn from the rows and cards
- * every page uses (rows.ts), and loaded with them. A task is kept on this device like a chat, through the same store, and nothing
- * here sends it anywhere. What may follow what is in task.ts.
+ * every page uses (rows.ts), and loaded with them. The saved transcript is a read-only projection of the task chat; replies use the existing chat composer.
+ * Task records remain device-local and do not imply cloud execution. What may follow what is in task.ts.
  */
 export interface TasksHost {
   store: Pick<Store, 'tasks' | 'putTask' | 'removeTask' | 'durable'> & { generation: number };
   whenOf(at: number): string;
   say(text: string): void;
   newId(): string;
+  openChat(id: string, initial?: Thread): Promise<void>;
   go(section: 'tasks' | 'projects', item?: string): void;
 }
 export interface TaskData {
@@ -56,16 +58,23 @@ async function keep(task: Task): Promise<Task> {
 }
 
 /** One task: a box to tick where a person may finish it, and the way to its page. */
-export function taskRow(task: Task, projects: Project[], opts: { project?: boolean } = { project: true }): HTMLElement {
+export function taskRow(task: Task, projects: Project[], opts: { project?: boolean; chats?: Thread[] } = { project: true }): HTMLElement {
   const s = words();
   const mine = movesFor(task).length > 0;
+  const look = projects.find((p) => p.id === task.projectId);
+  const project = opts.project ? look?.name : undefined;
+  const summary = task.notes?.trim().replace(/\s+/g, ' ');
+  const kind = attentionKind(task, opts.chats ?? []);
   const row = taskItem(task, 'row', {
     title: task.title,
     // `open`, `doing` and `completed` are the names of the lists they stand in.
     state: !mine && statusWord(task.status, s),
-    project: opts.project ? projects.find((p) => p.id === task.projectId)?.name : undefined,
+    project,
+    description: summary,
     when: host.whenOf(task.completedAt ?? task.updatedAt),
     tick: mine && s.taskTick.replace('{title}', task.title),
+    attention: kind ? { kind, label: kind === "unread" ? s.taskUnread : s.taskAttention } : undefined,
+    tone: look?.tone,
   });
   const box = row.querySelector('input');
   box?.addEventListener('change', async () => {
@@ -86,7 +95,7 @@ export function taskRow(task: Task, projects: Project[], opts: { project?: boole
 export const tasksOf = (tasks: Task[], where: Pick<Task, 'projectId' | 'threadId'>): Task[] =>
   tasksForProject(tasks, where.projectId).filter((t) => !where.threadId || t.threadId === where.threadId);
 
-function drawLists({ tasks, projects }: TaskData): void {
+function drawLists({ tasks, projects, chats }: TaskData): void {
   const s = words();
   const all = tasksForProject(tasks);
   const search = $<HTMLInputElement>('tasks-search');
@@ -98,10 +107,10 @@ function drawLists({ tasks, projects }: TaskData): void {
   const groups = (['needs_you', 'doing', 'todo', 'done'] as const).map((g) => [g, g === 'done' && !query ? [] : of(g)] as const);
   const none = groups.every(([, list]) => !list.length);
   for (const [g, list] of groups) {
-    fillRows(`task-${g}`, list.map((t) => taskRow(t, projects)), query ? s.noMatch : all.length ? s.tasksAllDone : s.tasksEmpty, all.length ? undefined : 'mark-done');
+    fillRows(`task-${g}`, list.map((t) => taskRow(t, projects, { project: true, chats })), query ? s.noMatch : all.length ? s.tasksAllDone : s.tasksEmpty, all.length ? undefined : 'mark-done');
     groupOn(`task-${g}`, list.length > 0 || (none && g === 'todo'));
   }
-  fillRows('task-finished', all.filter((t) => groupOf(t) === 'done').map((t) => taskRow(t, projects)), s.tasksNoneDone, 'mark-done');
+  fillRows('task-finished', all.filter((t) => groupOf(t) === 'done').map((t) => taskRow(t, projects, { project: true, chats })), s.tasksNoneDone, 'mark-done');
 }
 
 function drawForm(item: string, { tasks, chats, projects }: TaskData): void {
@@ -129,11 +138,36 @@ function drawOne(item: string, { tasks, chats, projects }: TaskData, extras: { c
   const task = tasks.find((t) => t.id === item);
   heading('tasks/*', task?.title ?? s.taskGone);
   $('task-status').closest<HTMLElement>('.page-groups')!.hidden = !task;
+  $('task-transcript').replaceChildren();
   if (!task) return;
+  const neighbours = taskNeighbours(tasks, task);
+  for (const [id, next] of [['task-previous', neighbours.previous], ['task-next', neighbours.next]] as const) {
+    const link = $<HTMLAnchorElement>(id);
+    link.hidden = !next;
+    if (next) link.href = `#tasks/${encodeURIComponent(next.id)}`;
+    else link.removeAttribute('href');
+  }
+  $('task-navigation').hidden = !neighbours.previous && !neighbours.next;
   $('task-status').textContent = statusWord(task.status, s);
   $('task-in').textContent = projects.find((p) => p.id === task.projectId)?.name ?? s.noProject;
   $('task-words').textContent = task.notes ?? '';
   groupOn('task-words', !!task.notes);
+  const conversation = chats.find((chat) => chat.id === task.id);
+  // The chat may have a more recent saved reply than the task metadata itself.
+  $('task-updated').textContent = s.taskUpdated.replace('{when}', host.whenOf(Math.max(task.updatedAt, conversation?.updatedAt ?? 0)));
+  $('task-conversation').textContent = conversation ? s.taskContinueChat : s.taskOpenChat;
+  // This is the task's saved conversation, not inferred execution events or the source chat.
+  const transcript = $('task-transcript');
+  if (conversation?.messages.length) {
+    const messages = conversation.messages;
+    const row = (m: Thread['messages'][number]) => h('div', { class: 'task-message', 'data-slot': 'mzizi-chat-message', 'data-from': m.role === 'assistant' ? 'assistant' : 'me' },
+      h('p', { class: 'task-message-meta' }, `${m.role === 'assistant' ? s.shamwari : s.you} · ${host.whenOf(m.at)}`),
+      h('p', { 'data-slot': 'message-text' }, plainText(m.answer?.text ?? m.text)),
+      ...((m.attachments ?? []).map((a) => h('p', { class: 'task-message-meta' }, a.name))));
+    const earlier = messages.slice(0, -8);
+    if (earlier.length) transcript.append(h('details', {}, h('summary', {}, s.taskEarlierMessages.replace('{n}', String(earlier.length))), ...earlier.map(row)));
+    transcript.append(...messages.slice(-8).map(row));
+  } else transcript.append(h('p', { class: 'page-empty' }, s.taskNoConversation));
   const chat = chats.find((c) => c.id === task.threadId);
   fillRows('task-chat', chat ? [extras.chatRow(chat)] : [], '');
   groupOn('task-chat', !!chat);
@@ -142,6 +176,7 @@ function drawOne(item: string, { tasks, chats, projects }: TaskData, extras: { c
   groupOn('task-artifacts', answers.length > 0);
   const group = groupOf(task);
   const mine = movesFor(task).length > 0;
+  $('task-delete').hidden = !mine;
   const finish = $('task-finish');
   finish.hidden = !mine;
   finish.textContent = group === 'done' ? s.taskReopen : s.taskFinish;
@@ -176,10 +211,43 @@ export function bindTasks(theHost: TasksHost, theWords: () => Words, theRedraw: 
   };
   $('task-finish').addEventListener('click', () => void move((t) => (groupOf(t) === 'done' ? 'todo' : 'done')));
   $('task-start').addEventListener('click', () => void move((t) => (groupOf(t) === 'doing' ? 'todo' : 'doing')));
+  // Horizontal task navigation is additive: keyboard and touch users have the same links.
+  const detail = document.querySelector<HTMLElement>('[data-page="tasks/*"]')!;
+  let swipe: { id: number; x: number; y: number; task: string; gen: number } | undefined;
+  detail.addEventListener('pointerdown', (event) => {
+    if (!event.isPrimary || event.pointerType !== 'touch' || !(event.target instanceof Element) ||
+      event.target.closest('a,button,input,textarea,select,summary,[contenteditable]')) return;
+    swipe = { id: event.pointerId, x: event.clientX, y: event.clientY, task: open, gen: host.store.generation };
+  });
+  detail.addEventListener('pointercancel', () => { swipe = undefined; });
+  detail.addEventListener('pointerup', (event) => {
+    const start = swipe;
+    swipe = undefined;
+    if (!start || start.id !== event.pointerId || start.task !== open || start.gen !== host.store.generation) return;
+    const direction = swipeDirection(event.clientX - start.x, event.clientY - start.y);
+    if (!direction) return;
+    const link = $<HTMLAnchorElement>(direction === 'next' ? 'task-next' : 'task-previous');
+    if (!link.hidden && link.hasAttribute('href')) link.click();
+  });
+  $('task-conversation').addEventListener('click', async () => {
+    const [id, gen, hash] = [open, host.store.generation, location.hash];
+    try {
+      const task = (await host.store.tasks()).find((item) => item.id === id);
+      if (!task || gen !== host.store.generation || id !== open || hash !== location.hash) return;
+      // Use a stable ID within the active account's store, and start with no
+      // project repository context, tools, or messages from the source chat.
+      await host.openChat(id, { id, title: task.title, updatedAt: Date.now(), messages: [], place: 'device' });
+    } catch {
+      host.say(words().taskChatUnavailable);
+    }
+  });
   $('task-delete').addEventListener('click', async () => {
+    const [id, gen] = [open, host.store.generation];
     if (!confirm(words().deleteTaskConfirm)) return;
     try {
-      await host.store.removeTask(open);
+      const task = (await host.store.tasks()).find((item) => item.id === id);
+      if (!task || gen !== host.store.generation || id !== open || !movesFor(task).length) return;
+      await host.store.removeTask(id);
       host.go('tasks');
     } catch {
       host.say(words().taskNotSaved);

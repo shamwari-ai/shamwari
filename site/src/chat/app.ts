@@ -443,7 +443,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     sync,
     chats: async () => (await listThreads()).filter((t) => t.messages.length),
     whenOf: (at: number) => whenOf(at),
-    openChat: (id: string) => openThread(id),
+    openChat: (id: string, initial?: Thread) => openThread(id, initial),
     newChatIn: (projectId: string) => {
       $('#new-chat').click();
       thread.projectId = projectId;
@@ -479,7 +479,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     }
     try {
       const code = await loadPages();
-      if (!code) throw new Error('chat: the pages did not load');
+      if (!code) throw new Error('pages unavailable');
       await code.show(pagesHost, name, page);
     } catch {
       if (failed) failed.hidden = false;
@@ -551,10 +551,12 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   };
 
   // ---- the drawer: pinned, projects, chats, artifacts ------------------------------------------------
-  const openThread = async (id: string) => {
-    // Read it again: a question queued in that chat may have been answered in the background since the list was drawn.
-    const found = (await listThreads()).find((x) => x.id === id);
-    if (!found) return;
+  const openThread = async (id: string, initial?: Thread) => {
+    // An async account read must not override a newer workspace navigation.
+    const gen = store.generation + location.hash;
+    const found = (await listThreads()).find((x) => x.id === id) ?? initial;
+    if (!found || gen !== store.generation + location.hash) return;
+    live.set(id, found);
     thread = found;
     attach.clear(); // what was being added belongs to the chat it was added in
     showSection('chat'); // first: a hidden thread cannot be scrolled to where the reader left off
@@ -913,7 +915,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   const besideChat = (run: (p: typeof import('./panel')) => void) =>
     loadPages()
       .then((p) => {
-        if (!p) throw new Error('chat: the pages did not load');
+        if (!p) throw new Error('pages unavailable');
         return p.besideChat(pagesHost, run);
       })
       .catch(() => void ($('#toast').textContent = strings().pageFailed));

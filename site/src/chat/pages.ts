@@ -18,6 +18,7 @@ import { showUsage } from './usage';
 import * as beside from './panel';
 import type { PanelHost } from './panel';
 import { readEach } from './rows';
+import { clearTaskLinks, refreshTaskLinks } from './task-links';
 import { bindWork, isWork, refreshWork, showWork, WORK, type WorkHost } from './work';
 
 /**
@@ -93,6 +94,10 @@ async function fill(): Promise<void> {
   bindWork(host, words);
   beside.bindPanel(host, words);
   onAppState(drawApp);
+  // Read-boundary and thread changes may update an attention dot without navigating.
+  const log = document.getElementById('log');
+  if (log) new MutationObserver(refreshLinks).observe(log, { childList: true });
+  refreshLinks();
 }
 
 function bind(): void {
@@ -341,10 +346,15 @@ async function readPerson(): Promise<void> {
 /** Nobody is known: after a sign-out, or when another person's chats are opened. An answer still on its way is dropped. */
 export function forget(): void {
   asked += 1;
+  clearTaskLinks();
   person = { name: '', email: '' };
   find('#usage')?.replaceChildren();
   if (filled) beside.closePanel();
   forgetGithubAccount();
+  const instructions = document.querySelector<HTMLTextAreaElement>('#project-instructions');
+  if (instructions) instructions.value = '';
+  document.querySelector('#project-instructions-text')?.replaceChildren();
+  document.querySelector('#project-instructions-note')?.replaceChildren();
   document.querySelectorAll(':is(main > [data-panel], #side-panel) .page-rows').forEach((el) => el.replaceChildren());
   document.querySelectorAll<HTMLInputElement>('main > [data-panel] input[type="search"]').forEach((el) => (el.value = ''));
   if (host) drawPerson();
@@ -363,8 +373,14 @@ function drawUsage(): void {
   });
 }
 
+const refreshLinks = (): void => {
+  if (host) void refreshTaskLinks(host, host.strings().tasks, PAGE_STRINGS[host.lang()].taskAttention);
+};
+
 /** A chat, project or saved answer has changed: draw the page that lists it again. */
-export const refresh = (): void => void (host && filled && refreshWork());
+export const refresh = (): void => {
+  if (host && filled) { refreshLinks(); void refreshWork(); }
+};
 
 /** The panel beside the chat, from the top bar's button or a saved answer (panel.ts). */
 export async function besideChat(theHost: PagesHost, run: (p: typeof beside) => void): Promise<void> {
@@ -377,4 +393,7 @@ export async function besideChat(theHost: PagesHost, run: (p: typeof beside) => 
   run(beside);
 }
 /** The chat has come on the screen, or one of the pages has. */
-export const moved = (): void => void filled?.then(() => filled && beside.moved());
+export const moved = (): void => void filled?.then(() => {
+  refreshLinks();
+  if (filled) beside.moved();
+});

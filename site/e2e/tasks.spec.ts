@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { ask, makeProject, openChat, openChats, openSection } from './helpers';
+import { ask, makeProject, newChat, openChat, openChats, openSection } from './helpers';
 
 // A person's own tasks: write one, find it, finish it. They are kept on this device like the chats (src/chat/tasks-ui.ts).
 
@@ -96,6 +96,18 @@ test('a task made from a chat keeps the chat and its project, and outlives the p
   await expect(page.locator('#task-in')).toHaveText('Harvest');
   await page.locator('#task-chat a', { hasText: 'When should I plant maize?' }).click();
   await expect(page.locator('#thread')).toBeVisible();
+  const link = page.locator('#chat-task-links').getByRole('link', { name: 'Order seed' });
+  await expect(link).toBeVisible();
+  await link.click();
+  await expect(page.locator('#task-in')).toHaveText('Harvest');
+  await page.locator('#task-chat a', { hasText: 'When should I plant maize?' }).click();
+  await expect(page.locator('#thread')).toBeVisible();
+  await expect(link).toBeVisible();
+  await page.reload();
+  await page.waitForSelector('html[data-ready="true"]');
+  await expect(link).toBeVisible();
+  await newChat(page);
+  await expect(page.locator('#chat-task-links')).toBeHidden();
   await openSection(page, 'Projects');
   await page.locator('#project-list a').click();
   page.once('dialog', (d) => void d.accept());
@@ -104,6 +116,150 @@ test('a task made from a chat keeps the chat and its project, and outlives the p
   await openTasks(page);
   await row(page, 'Order seed').getByRole('link').click();
   await expect(page.locator('#task-in')).toHaveText('No project');
+});
+
+test('each task opens its own chat and a missing task cannot open one', async ({ page }) => {
+  await openChat(page);
+  await addTask(page, 'Order seed');
+  await row(page, 'Order seed').getByRole('link').click();
+  const task = page.url();
+  await page.getByRole('button', { name: 'Open task chat' }).click();
+  await expect(page.locator('#thread')).toBeVisible();
+  await ask(page, 'When should I plant maize?');
+  await expect(page.locator('article.msg.bot:not(.pending)')).toHaveCount(1);
+  await page.goto(task);
+  await page.reload();
+  await page.waitForSelector('html[data-ready="true"]');
+  await expect(page.locator('#task-transcript')).toContainText('When should I plant maize?');
+  await expect(page.locator('#task-transcript [data-from="assistant"]')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Reply in task chat' }).click();
+  await expect(page.locator('#thread')).toContainText('When should I plant maize?');
+  await addTask(page, 'Fix pump');
+  await row(page, 'Fix pump').getByRole('link').click();
+  await expect(page.locator('#task-transcript')).not.toContainText('When should I plant maize?');
+  await page.locator('#task-next').click();
+  await expect(page.locator('#task-transcript')).toContainText('When should I plant maize?');
+  await page.locator('#task-previous').click();
+  await expect(page.locator('#task-transcript')).not.toContainText('When should I plant maize?');
+  const detail = page.locator('[data-page="tasks/*"]');
+  await detail.dispatchEvent('pointerdown', { pointerType: 'touch', pointerId: 1, isPrimary: true, clientX: 220, clientY: 200 });
+  await detail.dispatchEvent('pointerup', { pointerType: 'touch', pointerId: 1, isPrimary: true, clientX: 80, clientY: 202 });
+  await expect(page.locator('#task-transcript')).toContainText('When should I plant maize?');
+  await page.locator('#task-previous').click();
+  await expect(page.locator('#task-transcript')).not.toContainText('When should I plant maize?');
+  await page.getByRole('button', { name: 'Open task chat' }).click();
+  await expect(page.locator('#thread')).not.toContainText('When should I plant maize?');
+  await page.evaluate(() => void (location.hash = '#tasks/missing'));
+  await expect(page.locator('#task-conversation')).toBeHidden();
+});
+
+test('opening a task chat cannot overwrite a newer workspace route', async ({ page }) => {
+  await openChat(page);
+  await addTask(page, 'Race seed');
+  await row(page, 'Race seed').getByRole('link').click();
+  await expect(page.locator('#task-conversation')).toBeVisible();
+  await page.evaluate(() => {
+    document.getElementById('task-conversation')!.click();
+    location.hash = '#tasks';
+  });
+  await expect(page.locator('#tasks-page [data-page="tasks"]')).toBeVisible();
+  await expect(row(page, 'Race seed')).toBeVisible();
+  await expect(page).toHaveURL(/#tasks$/);
+});
+
+test('attention dots use the project tone and real saved task state', async ({ page }) => {
+  await openChat(page);
+  await makeProject(page, 'Harvest');
+  await page.locator('#project-task-new').click();
+  await page.locator('#task-title').fill('Order seed');
+  await page.getByRole('button', { name: 'Save task' }).click();
+  await expect(page.locator('#project-tasks')).toContainText('Order seed');
+  // Seed an executor state in the test database only. Creating an ordinary task does not start an executor.
+  await page.evaluate(async () => {
+    const name = (await indexedDB.databases()).find((item) => item.name?.startsWith('shamwari-chat'))?.name;
+    if (!name) throw new Error('Task database missing');
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const req = indexedDB.open(name);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(['tasks', 'projects', 'threads'], 'readwrite');
+        tx.oncomplete = () => resolve();
+        tx.onabort = () => reject(tx.error);
+        const tasks = tx.objectStore('tasks');
+        const projects = tx.objectStore('projects');
+        const list = tasks.getAll();
+        list.onsuccess = () => {
+          const t = list.result.find((item) => item.title === 'Order seed');
+          if (!t) return tx.abort();
+          tasks.put({ ...t, notes: 'Evidence', status: 'needs_input' });
+          const threads = tx.objectStore('threads');
+          for (const [id, title, status, unread] of [['fixture-unread', 'Unread task', 'open', true], ['fixture-both', 'Both task', 'needs_input', true], ['fixture-none', 'No marker', 'open', false]] as const) {
+            tasks.put({ ...t, id, title, status, notes: unread ? 'Evidence' : undefined });
+            if (unread) threads.put({ id, title, updatedAt: 1, messages: [{ id: 'q', role: 'user', text: 'Question', at: 1 }, { id: 'm', role: 'assistant', text: 'Answer ' + 'Readable reply. '.repeat(160), at: 2 }], unreadReplyIds: ['m'], place: 'device' });
+          }
+          const project = projects.get(t.projectId);
+          project.onsuccess = () => {
+            if (!project.result) return tx.abort();
+            projects.put({ ...project.result, tone: 'malachite' });
+          };
+        };
+      });
+    } finally { db.close(); }
+  });
+  await page.reload();
+  await page.waitForSelector('html[data-ready="true"]');
+  await openTasks(page);
+  const dot = row(page, 'Order seed').getByRole('img', { name: 'Needs your attention' });
+  await expect(dot).toBeVisible();
+  await expect(dot).toHaveAttribute('data-tone', 'malachite');
+  await expect(dot).toHaveAttribute('data-attention', 'needs-attention');
+  await expect(row(page, 'Order seed').locator('[data-slot=task-description]')).toHaveText('Evidence');
+  await expect(row(page, 'Unread task').locator('[data-attention=unread]')).toHaveAttribute('aria-label', 'New messages');
+  await expect(row(page, 'Both task').locator('[data-attention=needs-attention]')).toHaveCount(1);
+  await expect(row(page, 'No marker').locator('[data-slot=task-attention], [data-slot=task-description]')).toHaveCount(0);
+  await expect(row(page, 'Unread task').getByRole('checkbox')).toBeVisible();
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme });
+    await expect.poll(() => dot.evaluate((el) => {
+      const actual = getComputedStyle(el).backgroundColor;
+      const probe = document.createElement('span');
+      probe.style.backgroundColor = 'var(--project-color-malachite)';
+      document.body.append(probe);
+      const expected = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return actual === expected;
+    })).toBe(true);
+  }
+  await page.evaluate(() => void (location.hash = 'search'));
+  await page.locator('#search-all').fill('Unread task');
+  await expect(page.locator('#found-tasks [data-attention=unread]')).toBeVisible();
+  await page.evaluate(() => void (location.hash = 'projects'));
+  await page.locator('#project-list a').click();
+  await expect(page.locator('#project-tasks [data-attention=unread]')).toBeVisible();
+  await openTasks(page);
+  await page.getByRole('navigation', { name: 'Tasks' }).getByRole('link', { name: 'Board' }).click();
+  const card = (title: string) => page.locator('#task-board [data-task]', { hasText: title });
+  await expect(card('Unread task').locator('[data-attention=unread]')).toBeVisible();
+  await expect(card('Both task').locator('[data-attention=needs-attention]')).toHaveCount(1);
+  await expect(card('No marker').locator('[data-slot=task-attention], [data-slot=task-description]')).toHaveCount(0);
+  await card('Unread task').getByRole('link').click();
+  await page.getByRole('button', { name: 'Reply in task chat' }).click();
+  await expect(page.locator('#thread')).toBeVisible();
+  await expect(page.locator('#thread')).toContainText('Answer');
+  const divider = page.getByRole('separator', { name: 'New messages' });
+  await expect(divider).toBeVisible();
+  await page.getByRole('button', { name: 'Jump to the latest message' }).click();
+  await expect(divider).toHaveCount(0);
+  await openChats(page);
+  await page.locator('.side-primary').getByRole('button', { name: 'Tasks' }).click();
+  await expect(row(page, 'Unread task').locator('[data-slot=task-attention]')).toHaveCount(0);
+  await page.reload();
+  await page.waitForSelector('html[data-ready="true"]');
+  await openTasks(page);
+  await expect(row(page, 'Unread task').locator('[data-slot=task-attention]')).toHaveCount(0);
 });
 
 test('what is being typed is not wiped by something else changing, and a task that cannot be saved keeps its words', async ({ page }) => {
@@ -190,15 +346,18 @@ test('a project says what it is for, can be renamed, and keeps what was typed wh
   await page.getByRole('link', { name: 'New project' }).click();
   await expect(page.locator('#project-name')).toBeFocused();
   await page.locator('#project-name').fill('  Maize   2026 ');
-  await page.locator('#project-purpose').fill('The north field');
+  await page.getByLabel('What do you want to achieve? (optional)').fill('The north field');
+  await page.getByRole('textbox', { name: 'Custom instructions', exact: true }).fill('Prefer measurements in metres.');
   await page.getByRole('button', { name: 'Create project' }).click();
   const project = page.locator('#projects-page [data-page="projects/*"]');
   await expect(project.getByRole('heading', { name: 'Maize 2026', exact: true })).toBeVisible();
   await expect(project).toContainText('The north field');
+  await expect(project.locator('#project-instructions-text')).toHaveText('Prefer measurements in metres.');
   await project.locator('#project-pin').click();
   await expect(project.locator('#project-pin')).toHaveText('Unpin project');
   await project.locator('#project-edit').click();
   await expect(page.locator('#project-name')).toHaveValue('Maize 2026');
+  await expect(page.locator('#project-instructions')).toHaveValue('Prefer measurements in metres.');
   await page.locator('#project-name').fill('Maize 2027');
   await page.locator('#project-purpose').fill('');
   await page.evaluate(() => {
