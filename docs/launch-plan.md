@@ -1,5 +1,11 @@
 # Launch plan: public Shamwari Chat, the tooling behind it, the first ten customers
 
+> **Current direction (30 December 2026):** [Product direction](./product-positioning.md)
+> supersedes geographic and law-first positioning in this dated record.
+> Zimbabwe is the first country, not the product boundary. Deployment,
+> corpus, commercial and architecture states below are historical unless
+> independently verified.
+
 Tracking issue: #103. Children: #104 to #114 (sprint 1). Written 2026-10-31.
 Current org map and gateway action plan: [`docs/roadmap.md`](./roadmap.md)
 (2026-12-26). This page stays the launch record; its status tables are dated

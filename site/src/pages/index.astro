@@ -8,24 +8,24 @@ import GuideCards from '../components/GuideCards.astro';
 import ProductStatusPanel from '../components/ProductStatusPanel.astro';
 import DataScopes from '../components/DataScopes.astro';
 const steps = [
-  { title: 'You ask', body: 'In English, Shona or Ndebele, on a phone, on a slow connection. The app is built for weak networks and keeps a question you wrote offline until it can send it.' },
-  { title: 'Shamwari finds the source', body: 'It looks the question up in Ground, the library of sources we have the right to use, before it answers. A question about you, your own data, is never sent to a cloud model: it is refused.' },
-  { title: 'You get the answer and its source', body: 'The answer comes with the document and section it was taken from, or says plainly that it could not find one. It is not legal advice.' },
+  { title: 'You ask', body: 'In your language, on a phone, on a slow connection; English, Shona and Ndebele are the first language priorities. The app is built for weak networks and keeps a question you wrote offline until it can send it.' },
+  { title: 'Shamwari finds the source', body: 'For current facts, it is designed to use live platform services and licensed knowledge. A question about you, your own data, is never sent to a cloud model: it is refused.' },
+  { title: 'You get the answer and its source', body: 'For a factual answer, see the relevant source and date, or be told plainly when evidence is unavailable.' },
 ];
 const phases = [
-  { when: 'First', title: 'Everyday information', body: 'Farming, weather, market prices, news and places, with rights and provenance reviewed.' },
-  { when: 'Second', title: 'The Constitution of Zimbabwe', body: 'Public, foundational and approved. The first place a legal answer can be traced to its section.' },
-  { when: 'After that', title: 'Law and tax', body: 'Once the Acts have a licence we can use. Some free legal libraries do not allow commercial use, so we ask first and wait for a yes.' },
+  { when: 'Everyday life', title: 'Weather and agriculture', body: 'Actual weather observations and forecasts from Mukoko Weather, combined with local agricultural knowledge where evidence is available.' },
+  { when: 'Local knowledge', title: 'News, places and trade', body: 'Relevant local data, African languages and the informal economy. Zimbabwe is the first country, not the limit.' },
+  { when: 'Work and create', title: 'Research, projects and building', body: 'Chat, organise work, follow agent tasks and create artifacts as those workflows reach verified readiness.' },
 ];
 ---
 <Layout
-  title="Shamwari AI — your AI companion for work and everyday life"
-  description="Shamwari is an AI workspace built in Zimbabwe for conversations, research and building. It is designed to show sources where available and keep personal-layer content away from third-party inference providers."
+  title="Shamwari AI — an AI companion for Africa and emerging markets"
+  description="Shamwari is an AI companion for Africa and emerging markets: conversations, weather and agricultural intelligence, local knowledge, research and building. Built in Zimbabwe."
 >
   <Hero
     subtitle="Community pillar of the Bundu Ecosystem"
     title="A friend that serves; a friend that does not control."
-    description="A workspace for everyday questions, research, projects and building with AI. Designed for slow connections and multilingual use, with sources where available. Shamwari Mind is the planned on-device layer for personal data."
+    description="A companion for everyday life, work and building, rooted in African languages and emerging markets. Zimbabwe is our first country. Designed for slow connections, with real platform data and sources where available. Shamwari Mind is the planned on-device layer for personal data."
     primaryCTA={{ text: 'Open Shamwari', href: 'https://shamwari.ai/chat/' }}
     secondaryCTA={{ text: 'See where things stand', href: '/project/' }}
     variant="showcase"
@@ -46,8 +46,8 @@ const phases = [
 
   <Section space="loose">
     <SectionHeader
-      eyebrow="What it starts with"
-      title="One trusted source at a time"
+      eyebrow="What you can work on"
+      title="Local knowledge, practical work"
       description="We review sources for rights and provenance. Coverage varies by topic, and Shamwari should say when evidence is unavailable."
       max="max-w-2xl"
     />
@@ -73,8 +73,8 @@ const phases = [
     <SectionHeader
       align="center"
       eyebrow="Get in touch"
-      title="Talk to us before you talk to a consultant"
-      description="We're bringing on the first customers by hand. If you work in farming or in compliance and need answers you can check, tell us what you need."
+      title="Tell us what you want to achieve"
+      description="Whether you are farming, trading, learning, collaborating or building, tell us what would make Shamwari useful."
       max="max-w-xl"
     />
     <div class="mt-8 flex justify-center">

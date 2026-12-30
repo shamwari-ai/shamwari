@@ -36,9 +36,15 @@ export const STATUS: StatusItem[] = [
   {
     state: 'building',
     title: 'The sources behind every answer',
-    body: 'Sources are reviewed for rights and provenance. Priorities include farming, weather, news and places, followed by legal sources where licensing allows. Source coverage and freshness vary; a cited answer is not a guarantee of complete coverage.',
-    issues: [17, 18],
+    body: 'Sources are reviewed for rights and provenance. Priorities include agriculture, weather, news, places, local trade and African-language knowledge across emerging markets, starting in Zimbabwe. Law is one evidence use case. Source coverage and freshness vary; a cited answer is not a guarantee of complete coverage.',
+    issues: [17, 18, 87, 267],
     highlight: true,
+  },
+  {
+    state: 'building',
+    title: 'Live platform intelligence',
+    body: 'The private live Worker includes Mukoko Weather, Kweli, events and news adapters. Weather uses actual source data, not guesses. The Weather MCP service-binding path and MCP Apps rendering require end-to-end verification.',
+    issues: [529, 436],
   },
   {
     state: 'building',
