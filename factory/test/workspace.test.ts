@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { opencodeEnv } from "../src/opencode";
+import { OPENCODE_VERSION, opencodeEnv } from "../src/opencode";
 import {
   INACTIVITY_TIMEOUT_MS,
   INSTANCE,
@@ -11,7 +11,7 @@ const ORIGIN = "https://factory.example.test";
 
 type Event = { kind: string; detail?: unknown };
 
-function fake(opts: { caFails?: boolean } = {}) {
+function fake(opts: { caFails?: boolean; healthResponses?: Response[] } = {}) {
   const events: Event[] = [];
   const store = new Map<string, unknown>();
   const portRequests: Request[] = [];
@@ -22,6 +22,9 @@ function fake(opts: { caFails?: boolean } = {}) {
     async fetch(input: RequestInfo, init?: RequestInit) {
       const r = input instanceof Request ? input : new Request(input, init);
       portRequests.push(r);
+      if (r.url === "http://opencode/global/health") {
+        return opts.healthResponses?.shift() ?? Response.json({ healthy: true, version: OPENCODE_VERSION });
+      }
       return new Response("from opencode", { status: 200 });
     },
   } as unknown as Fetcher;
@@ -179,6 +182,19 @@ describe("the OpenCode UI at the root of the hostname", () => {
     expect(new URL(r.headers.get("Location")!).searchParams.get("url")).toBe(
       ORIGIN,
     );
+  });
+
+  it("waits for the pinned native OpenCode API before serving the workspace", async () => {
+    const f = fake({ healthResponses: [
+      new Response("Starting", { status: 503 }),
+      new Response("<html>OpenCode web</html>"),
+      Response.json({ healthy: true, version: "2.0.0" }),
+      Response.json({ healthy: true, version: OPENCODE_VERSION }),
+    ] });
+    await f.core.openCode();
+    expect(f.portRequests.map((r) => r.url)).toEqual(Array(4).fill("http://opencode/global/health"));
+    await f.core.openCode();
+    expect(f.portRequests).toHaveLength(4);
   });
 
   it("everything else is proxied to the container's OpenCode port over http", async () => {
