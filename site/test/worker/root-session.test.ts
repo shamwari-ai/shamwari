@@ -4,7 +4,8 @@ import { SESSION_COOKIE } from '../../worker/session';
 
 // The root asks the session check about a cookie it is shown. The real check needs WorkOS, so it is replaced here.
 let result: CheckResult | Error = { status: 'invalid' };
-vi.mock('../../worker/workos-port', () => ({
+vi.mock('../../worker/workos-port', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../worker/workos-port')>(),
   makePort: async () => ({
     authorizationUrl: () => 'https://auth.example/authorize',
     exchangeCode: async () => null,

@@ -44,7 +44,7 @@ describe('failures are logged, safely', () => {
   it('a failed exchange logs the error name, status and WorkOS code, never the code, key or cookie password', async () => {
     const logs: string[] = [];
     const spy = vi.spyOn(console, 'error').mockImplementation((...a: unknown[]) => void logs.push(a.join(' ')));
-    const err = Object.assign(new Error('The code has expired or has already been used.'), {
+    const err = Object.assign(new Error('Provider echoed SECRETCODE SECRETKEY SEALED-COOKIE'), {
       name: 'OauthException',
       status: 400,
       error: 'invalid_grant',
@@ -61,7 +61,7 @@ describe('failures are logged, safely', () => {
     spy.mockRestore();
     const line = logs.join('\n');
     for (const want of ['OauthException', 'status 400', 'invalid_grant']) expect(line).toContain(want);
-    for (const secret of ['SECRETCODE', 'SECRETKEY', PASSWORD]) expect(line).not.toContain(secret);
+    for (const secret of ['SECRETCODE', 'SECRETKEY', 'SEALED-COOKIE', PASSWORD]) expect(line).not.toContain(secret);
   });
 
   it('a refresh that throws is logged too and stays a retry', async () => {
@@ -69,11 +69,12 @@ describe('failures are logged, safely', () => {
     const spy = vi.spyOn(console, 'error').mockImplementation((...a: unknown[]) => void logs.push(a.join(' ')));
     const f = fakeWorkos();
     f.session.refresh = async () => {
-      throw new Error('boom');
+      throw new Error('boom SEALED-COOKIE');
     };
     expect(await (await makePort(env, f.w)).refresh('SEALED-COOKIE')).toEqual({ status: 'retry' });
     spy.mockRestore();
-    expect(logs.join('\n')).toContain('boom');
+    expect(logs.join('\n')).toContain('Error');
+    expect(logs.join('\n')).not.toContain('boom');
     expect(logs.join('\n')).not.toContain('SEALED-COOKIE');
   });
 });

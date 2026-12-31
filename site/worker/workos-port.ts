@@ -35,21 +35,31 @@ export async function secret(b: SecretBinding): Promise<string | undefined> {
   return undefined;
 }
 
-/**
- * Why a WorkOS call failed, for the logs: the error's name, HTTP status and WorkOS error code or description
- * only. Never the authorization code, state, cookies, tokens or any key. Long text is cut.
- */
+/** Fixed SDK/OAuth diagnostic vocabulary. Never log provider-controlled descriptions, messages,
+ * arbitrary names/codes, identifiers, or error objects (which can contain credentials). */
+const errorNames = new Set([
+  'Error', 'TypeError', 'AbortError', 'TimeoutError', 'OauthException', 'AuthenticationException',
+  'BadRequestException', 'UnauthorizedException', 'RateLimitExceededException', 'GenericServerException',
+  'NotFoundException', 'ConflictException', 'UnprocessableEntityException',
+]);
+const errorCodes = new Set([
+  'invalid_request', 'invalid_client', 'invalid_grant', 'unauthorized_client', 'unsupported_grant_type',
+  'invalid_scope', 'access_denied', 'server_error', 'temporarily_unavailable', 'invalid_session_cookie',
+  'no_session_cookie_provided', 'mfa_enrollment', 'sso_required', 'rate_limit_exceeded', 'timeout', 'network_error',
+]);
+function safeCode(code: unknown): string {
+  return typeof code === 'string' && errorCodes.has(code) ? code : 'unknown';
+}
 export function reason(err: unknown): string {
   if (!(err instanceof Error)) return 'unknown error';
-  const e = err as Error & { status?: unknown; code?: unknown; error?: unknown; errorDescription?: unknown };
-  const parts = [
-    e.name,
-    typeof e.status === 'number' ? `status ${e.status}` : '',
-    typeof e.code === 'string' ? `code ${e.code}` : '',
-    typeof e.error === 'string' ? `error ${e.error}` : '',
-    typeof e.errorDescription === 'string' ? e.errorDescription : e.message,
-  ];
-  return parts.filter(Boolean).join(' | ').slice(0, 300);
+  const e = err as Error & { status?: unknown; code?: unknown; error?: unknown };
+  return [
+    errorNames.has(e.name) ? e.name : 'Error',
+    typeof e.status === 'number' && Number.isInteger(e.status) && e.status >= 100 && e.status <= 599
+      ? `status ${e.status}` : '',
+    e.code !== undefined ? `code ${safeCode(e.code)}` : '',
+    e.error !== undefined ? `error ${safeCode(e.error)}` : '',
+  ].filter(Boolean).join(' | ');
 }
 
 export type Port = AuthKitPort & {
@@ -96,7 +106,11 @@ export async function makePort(env: WorkerEnv, workosOverride?: WorkOS): Promise
           code,
           session: { sealSession: true, cookiePassword },
         });
-        return r.sealedSession ? { sealed: r.sealedSession } : null;
+        if (!r.sealedSession) {
+          console.warn('workos code exchange failed:', 'missing_sealed_session');
+          return null;
+        }
+        return { sealed: r.sealedSession };
       } catch (err) {
         console.error('workos code exchange failed:', reason(err));
         return null;
@@ -132,7 +146,7 @@ export async function makePort(env: WorkerEnv, workosOverride?: WorkOS): Promise
             accessToken: r.session.accessToken,
           };
         }
-        console.error('workos refresh refused:', String(r.reason).slice(0, 80), r.retryable ? '(retryable)' : '(terminal)');
+        console.error('workos refresh refused:', safeCode(r.reason), r.retryable ? '(retryable)' : '(terminal)');
         return r.retryable ? { status: 'retry', retryAfter: r.retryAfter } : { status: 'denied' };
       } catch (err) {
         console.error('workos refresh failed:', reason(err));

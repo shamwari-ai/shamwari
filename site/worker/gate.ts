@@ -126,6 +126,12 @@ export async function gate(req: Request, deps: GateDeps): Promise<Response> {
 
   // 'valid' or 'expired': there is a session. An expired access token is renewed by /auth/token
   // when the page asks for it, so it is not a reason to turn the page away.
+  // The user may have finished a different login while this callback was pending. Its failure marker
+  // must not linger on a verified session. Never do this for an unverified or absent cookie, and
+  // do not touch the GitHub handover query.
+  if ((url.pathname === '/chat/' || url.pathname === '/chat/index.html') && url.searchParams.get('signin') === 'failed') {
+    return new Response(null, { status: 302, headers: { ...noStore, Location: '/chat/', Vary: 'Cookie' } });
+  }
   // The shell under another name, asked for without the query, which is GitHub's code.
   const res = await deps.asset(url.pathname === GITHUB_RETURN ? new Request(new URL('/chat/', url), { method: req.method, headers: req.headers }) : req);
   const out = new Response(res.body, res);

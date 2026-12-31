@@ -15,7 +15,7 @@ import {
 import { rootResponse } from './root';
 import { gate, isGated, unavailable } from './gate';
 import { SIGNALS_PATH, signals, type Dataset } from './signals';
-import { makePort, secret, type Port, type WorkerEnv } from './workos-port';
+import { makePort, reason, secret, type Port, type WorkerEnv } from './workos-port';
 
 export { SessionRefresh } from './refresh-do';
 
@@ -104,8 +104,8 @@ async function root(req: Request, env: Env): Promise<Response> {
   try {
     if ((await findSession(await portFor(env), req))?.checked.status === 'invalid') return toSignIn(true);
   } catch (err) {
-    // Could not tell (see above). Said in the logs, message only: never the request, cookies or tokens.
-    console.error('root session check failed:', err instanceof Error ? err.message : 'unknown error');
+    // Could not tell (see above). Log a fixed error category, never the request, cookies or tokens.
+    console.error('root session check failed:', reason(err));
   }
   return rootResponse(req);
 }
@@ -184,8 +184,8 @@ export default {
       return await handle(req, deps);
     } catch (err) {
       // Misconfiguration (a secret not bound yet) or an unexpected fault. Say so in the logs, with
-      // the message only (never the request, cookies or tokens), and do not touch the cookie.
-      console.error('session worker failed:', err instanceof Error ? err.message : 'unknown error');
+      // a fixed error category only (never the request, cookies or tokens), and do not touch the cookie.
+      console.error('session worker failed:', reason(err));
       // Sign-in itself does NOT redirect back to the app on failure from here: the gate would send it straight
       // back to sign-in, a loop. It answers 503 with a Retry-After, like the two JSON routes.
       if (req.method === 'GET' && (pathname === AUTH_LOGIN || pathname === AUTH_CALLBACK)) {

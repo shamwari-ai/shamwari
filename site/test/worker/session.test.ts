@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { CheckResult } from '../../worker/session';
 import {
   AUTH_ACCOUNT,
@@ -81,7 +81,43 @@ describe('login and callback', () => {
     expect(res.headers.get('Location')).toBe('/chat/?signin=failed');
     expect(port.calls).toEqual([]);
     expect(setCookies(res).some((c) => c.startsWith(`${SESSION_COOKIE}=S`))).toBe(false);
-    expect(setCookies(res).some((c) => c.startsWith(`${STATE_COOKIE}=;`))).toBe(true);
+    // Only a callback carrying the expected state consumes the pending transaction.
+    expect(setCookies(res).some((c) => c.startsWith(`${STATE_COOKIE}=;`))).toBe(
+      path.includes('state=STATE123') && Boolean(cookie),
+    );
+  });
+
+  it('an older callback cannot erase the newer login attempt in a second tab', async () => {
+    const port = fakePort();
+    const mismatch = await handle(req('/callback?code=OLDSECRET&state=OLDSTATE', {
+      cookie: `${STATE_COOKIE}=STATE123`,
+    }), deps(port));
+    expect(mismatch.headers.get('Location')).toBe(SIGNIN_FAILED);
+    expect(setCookies(mismatch)).toEqual([]);
+    expect(port.calls).toEqual([]);
+    const next = await handle(req('/callback?code=c1&state=STATE123', { cookie: `${STATE_COOKIE}=STATE123` }), deps(port));
+    expect(next.headers.get('Location')).toBe('/');
+    expect(setCookies(next).some((c) => c.includes('Max-Age=0'))).toBe(true);
+  });
+
+  it('records fixed callback outcomes without logging any untrusted query, code, state or cookie', async () => {
+    const logs: string[] = [];
+    const spy = vi.spyOn(console, 'warn').mockImplementation((...a: unknown[]) => void logs.push(a.join(' ')));
+    try {
+      await handle(req('/callback?code=SECRET_CODE&state=OTHER', { cookie: `${STATE_COOKIE}=SECRET_STATE` }), deps(fakePort()));
+      await handle(req('/callback?error=SECRET_ERROR&state=STATE123', { cookie: `${STATE_COOKIE}=STATE123` }), deps(fakePort()));
+      await handle(req('/callback?state=STATE123', { cookie: `${STATE_COOKIE}=STATE123` }), deps(fakePort()));
+      const port = fakePort();
+      port.codeResult = null;
+      await handle(req('/callback?code=SECRET_CODE&state=STATE123', { cookie: `${STATE_COOKIE}=STATE123` }), deps(port));
+      expect(logs.join(' ')).toContain('state_mismatch');
+      expect(logs.join(' ')).toContain('provider_error');
+      expect(logs.join(' ')).toContain('missing_code');
+      expect(logs.join(' ')).toContain('exchange_failed');
+      expect(logs.join(' ')).not.toMatch(/SECRET_|STATE123|OTHER/);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('a refused code sets no session', async () => {
