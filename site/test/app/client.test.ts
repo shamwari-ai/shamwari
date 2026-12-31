@@ -165,6 +165,40 @@ describe('ask()', () => {
     expect(progress).toEqual(['Hel', 'Hello']);
   });
 
+  it('queues a fresh replay rather than committing a truncated stream, even with final metadata', async () => {
+    const progress: string[] = [];
+    const keys: string[] = [];
+    const delta = 'data: {"id":"s1","choices":[{"delta":{"content":"Hello"},"finish_reason":null}]}\n\n';
+    const final = 'data: {"id":"s1","choices":[{"delta":{},"finish_reason":"stop"}],"shamwari":{"scope":"platform"}}\n\n';
+    let attempts = 0;
+    const c = createClient({
+      baseUrl: base,
+      getKey: () => 'sk_shamwari_x',
+      fetch: (async (_u: string, init: RequestInit) => {
+        keys.push(new Headers(init.headers).get('Idempotency-Key')!);
+        return new Response(delta + final + (++attempts === 1 ? 'data: [DO' : 'data: [DONE]\n\n'), {
+          status: 200, headers: { 'Content-Type': 'text/event-stream' },
+        });
+      }) as typeof fetch,
+    });
+    const opts = { idempotencyKey: 'same-message', onProgress: (t: string) => progress.push(t) };
+    const first = await c.ask(q('hi'), opts);
+    expect(first).toMatchObject({ ok: false, error: { kind: 'offline' } });
+    const replay = await c.ask(q('hi'), opts);
+    expect(replay).toMatchObject({ ok: true, value: { id: 's1', text: 'Hello' } });
+    expect(keys).toEqual(['same-message', 'same-message']);
+    expect(progress).toEqual(['Hello', 'Hello']);
+  });
+
+  it('does not certify a completion marker without a finish reason', async () => {
+    const malformed = 'data: {"id":"s1","choices":[{"delta":{"content":"partial"},"finish_reason":null}],"shamwari":{"scope":"platform"}}\n\ndata: [DONE]\n\n';
+    const c = createClient({
+      baseUrl: base, getKey: () => 'sk_shamwari_x',
+      fetch: (async () => new Response(malformed, { headers: { 'Content-Type': 'text/event-stream' } })) as typeof fetch,
+    });
+    expect(await c.ask(q('hi'))).toMatchObject({ ok: false, error: { kind: 'unavailable' } });
+  });
+
   it('stops an in-flight SSE read when the caller aborts', async () => {
     const stream = new ReadableStream({
       start(controller) {

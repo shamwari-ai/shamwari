@@ -213,12 +213,13 @@ async function readChatStream(
   let buf = '';
   let id = '';
   let text = '';
-  let finish = 'stop';
+  let finish = '';
+  let complete = false;
   let shamwari: unknown = {};
   const onAbort = () => void reader.cancel().catch(() => undefined);
   opts.signal?.addEventListener('abort', onAbort, { once: true });
   try {
-    for (;;) {
+    while (!complete) {
       const { value, done } = await reader.read();
       if (done) {
         buf += dec.decode();
@@ -230,7 +231,11 @@ async function readChatStream(
       buf = taken.rest;
       for (const ev of taken.events) {
         const data = sseDataLines(ev);
-        if (!data || data === '[DONE]') continue;
+        if (!data) continue;
+        if (data === '[DONE]') {
+          complete = true;
+          break;
+        }
         let chunk: {
           id?: string;
           choices?: { delta?: { content?: string }; finish_reason?: string | null }[];
@@ -253,7 +258,10 @@ async function readChatStream(
         if (chunk.shamwari) shamwari = chunk.shamwari;
       }
     }
-    if (opts.signal?.aborted) return fail('offline');
+    // EOF is not completion. Keep the question queued under its existing
+    // idempotency key rather than persisting an unconfirmed partial answer.
+    if (opts.signal?.aborted || !complete) return fail('offline');
+    if (!finish) return fail('unavailable', res.status);
     const answer = parseAnswer({
       id,
       choices: [{ message: { role: 'assistant', content: text }, finish_reason: finish }],
