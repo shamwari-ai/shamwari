@@ -3,6 +3,7 @@ import type { AddedHost } from './added-plugins';
 import { fillRows, type Words } from './rows';
 import { partOf } from './task-item';
 import { drawMarketplaceGithubAccount } from './github-account-ui';
+import { pluginSearchText, refreshPluginFilter } from './plugin-filter';
 
 /**
  * Plugins: what a person can add to Shamwari. Skills are kept on this device (skills-ui.ts); the official servers are a fixed list
@@ -23,6 +24,7 @@ export async function drawPlugins(item: string, host: AddedHost, words: () => Wo
       // Mzizi's own row for a plugin. It shows no state and no button: chat does not call these servers yet.
       const row = partOf('plugin');
       row.dataset.plugin = p.id;
+      if (about === 'summary') row.dataset.pluginSearch = pluginSearchText(p.name, p.summary, p.url);
       const slot = (name: string) => row.querySelector<HTMLElement>(`[data-slot="plugin-${name}"]`)!;
       slot('name').textContent = p.name;
       slot('summary').textContent = p[about];
@@ -32,6 +34,9 @@ export async function drawPlugins(item: string, host: AddedHost, words: () => Wo
     });
   fillRows('plugin-list', list('summary'), s.pluginsEmpty);
   fillRows('mcp-list', list('url'), s.mcpEmpty);
+  const filter = document.getElementById('plugin-filter');
+  if (filter) filter.oninput = () => refreshPluginFilter(words().noMatch);
+  refreshPluginFilter(s.noMatch);
   if (item === 'plugins' && location.hash === '#plugins/plugins') drawMarketplaceGithubAccount();
   if (item === 'plugins' && document.getElementById('plugin-form')) await (await import('./added-plugins')).drawAddedPlugins(host, words);
 }

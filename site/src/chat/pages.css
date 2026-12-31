@@ -53,6 +53,8 @@
 .page-rows > .part-failed[data-look='plain'] { padding: var(--inset-floor); }
 #search-status { padding-inline: var(--inset-floor); }
 #search-status:empty { display: none; }
+#plugin-filter-status { padding-inline: var(--inset-floor); }
+#plugin-filter-status:empty, [data-plugin-search][hidden] { display: none; }
 .page-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 /* The top of a page: Mzizi's, with the same title as Settings and the profile card. */
 [data-slot='page-header'] { --fs-h3: var(--page-title); align-items: center; padding: var(--gap-floor) var(--inset-floor); }
