@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import worker, { OLD_SW, SESSION_PATHS, liteRedirect } from '../../worker/index';
 import { GATED_PREFIXES } from '../../worker/gate';
-import { AUTH_ROUTES, LEGACY_ROUTES, SESSION_COOKIE } from '../../worker/session';
+import { AUTH_ROUTES, LEGACY_ROUTES, SESSION_COOKIE, STATE_COOKIE } from '../../worker/session';
 import { CHAT, rootResponse } from '../../worker/root';
 
 const get = (headers: Record<string, string> = {}) => new Request('https://shamwari.ai/', { headers });
@@ -62,6 +62,39 @@ describe('the Worker', () => {
   const ctx = { waitUntil: () => {} };
   /** A visitor who carries a session cookie. With no secrets bound the Worker cannot check it and sends them on to the app (whose own gate decides). */
   const withCookie = (headers: Record<string, string> = {}) => get({ ...headers, Cookie: `${SESSION_COOKIE}=sealed` });
+
+  it('real Worker starts a new login, rejects unrelated callbacks, and never caches the failure or exposes app assets', async () => {
+    const env = {
+      WORKOS_CLIENT_ID: 'client_01M68PCT0T5ECHKDYH45ECT0GV',
+      WORKOS_REDIRECT_URI: 'https://shamwari.ai/callback',
+      WORKOS_API_KEY: 'sk_test_fixture',
+      COOKIE_PASSWORD: 'p'.repeat(40),
+      ASSETS: { fetch: async () => { throw new Error('unauthorized asset'); } },
+    };
+    const first = await worker.fetch(new Request('https://shamwari.ai/auth/login'), env, ctx);
+    const second = await worker.fetch(new Request('https://shamwari.ai/auth/login'), env, ctx);
+    expect(first.status).toBe(302);
+    expect(second.status).toBe(302);
+    const earlier = new URL(first.headers.get('Location')!).searchParams.get('state');
+    const current = new URL(second.headers.get('Location')!).searchParams.get('state');
+    expect(earlier).toBeTruthy();
+    expect(current).toBeTruthy();
+    expect(current).not.toBe(earlier);
+    expect(second.headers.getSetCookie()[0]).toContain(`${STATE_COOKIE}=${current}`);
+    const mismatch = await worker.fetch(new Request(`https://shamwari.ai/callback?state=${earlier}&code=fixture`, {
+      headers: { Cookie: `${STATE_COOKIE}=${current}` },
+    }), env, ctx);
+    expect(mismatch.status).toBe(302);
+    expect(mismatch.headers.getSetCookie()).toEqual([]);
+    expect(mismatch.headers.get('Location')).toBe('/chat/?signin=failed');
+    const page = await worker.fetch(new Request('https://shamwari.ai/chat/?signin=failed'), env, ctx);
+    expect(page.status).toBe(401);
+    expect(page.headers.get('Cache-Control')).toBe('no-store');
+    expect(await page.text()).toContain('href="/auth/login"');
+    const retry = await worker.fetch(new Request('https://shamwari.ai/auth/login'), env, ctx);
+    expect(retry.status).toBe(302);
+    expect(new URL(retry.headers.get('Location')!).searchParams.get('state')).not.toBe(current);
+  });
 
   it('sends a visitor with no session cookie straight to sign-in, before any secret or WorkOS is touched', async () => {
     const res = await worker.fetch(get(), {}, ctx);

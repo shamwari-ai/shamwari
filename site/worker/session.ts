@@ -326,12 +326,24 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
     const expected = readCookie(req, STATE_COOKIE);
     const got = url.searchParams.get('state');
     const code = url.searchParams.get('code');
-    // The state cookie is single-use whatever happens next.
+    const failed = (reason: 'missing_state_cookie' | 'missing_state' | 'state_mismatch' | 'provider_error' |
+      'missing_code' | 'exchange_failed' | 'session_too_large', cookies: string[] = []) => {
+      // Fixed categories only: never the request, OAuth parameters, cookie, tokens or provider text.
+      console.warn('auth.callback', reason);
+      return redirect(SIGNIN_FAILED, cookies);
+    };
+    // An unrelated/older callback must not erase a newer pending login in the same browser.
+    // No mismatch is accepted; only the matching transaction is consumed whatever happens next.
+    if (!expected) return failed('missing_state_cookie');
+    if (!got) return failed('missing_state');
+    if (!eq(expected, got)) return failed('state_mismatch');
     const spent = clearStateCookies();
-    if (!expected || !got || !eq(expected, got)) return redirect(SIGNIN_FAILED, spent);
-    if (url.searchParams.has('error') || !code) return redirect(SIGNIN_FAILED, spent);
+    if (url.searchParams.has('error')) return failed('provider_error', spent);
+    if (!code) return failed('missing_code', spent);
     const session = await deps.port.exchangeCode(code);
-    if (!session || session.sealed.length > MAX_COOKIE_VALUE) return redirect(SIGNIN_FAILED, spent);
+    if (!session) return failed('exchange_failed', spent);
+    if (session.sealed.length > MAX_COOKIE_VALUE) return failed('session_too_large', spent);
+    console.info('auth.callback', 'success');
     return redirect('/', [...spent, ...sessionCookies(session.sealed)]);
   }
 

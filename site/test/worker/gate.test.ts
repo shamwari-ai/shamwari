@@ -147,6 +147,20 @@ describe('the gate: no session, no app', () => {
     expect(res.headers.get('Cache-Control')).toBe('no-store');
   });
 
+  it('a successful concurrent login clears the stale failed-signin marker before serving the app', async () => {
+    for (const status of ['valid', 'expired'] as const) {
+      const { d, log } = deps(status === 'valid' ? { status, accessToken: 't', sid: 's' } : { status, sid: 's' });
+      const res = await gate(req('/chat/?signin=failed', 'GOOD'), d);
+      expect(res.status).toBe(302);
+      expect(res.headers.get('Location')).toBe('/chat/');
+      expect(res.headers.get('Cache-Control')).toBe('no-store');
+      expect(res.headers.getSetCookie()).toEqual([]);
+      expect(log).toEqual(['check:GOOD']);
+      const next = await gate(req('/chat/', 'GOOD'), d);
+      expect(next.status).toBe(200);
+    }
+  });
+
   it('refuses anything but GET and HEAD', async () => {
     for (const method of ['POST', 'PUT', 'DELETE', 'PATCH']) {
       const { d, log } = deps({ status: 'valid', accessToken: 't', sid: 's' });
