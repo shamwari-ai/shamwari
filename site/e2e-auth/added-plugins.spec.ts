@@ -51,7 +51,7 @@ const list = (page: Page) => page.locator('#added-list');
 const note = (page: Page) => page.locator('#plugin-note');
 async function look(page: Page, name = 'farm/kit') {
   await page.locator('#plugin-repository').fill(name);
-  await page.getByRole('button', { name: 'Look inside' }).click();
+  await page.getByRole('button', { name: 'Look inside', exact: true }).click();
 }
 async function add(page: Page) {
   await look(page);
