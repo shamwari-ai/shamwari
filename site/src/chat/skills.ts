@@ -110,7 +110,7 @@ export async function titlesFor(store: Pick<Store, 'skills'>, ids: readonly stri
 export async function skillsForAsk(store: SkillStore & Partial<Pick<Store, 'projects'>>, ids: readonly string[], projectId?: string): Promise<{ skills: string[]; ownInformation: boolean; ours: SkillRecord[] }> {
   try {
     const all = await enabledSkills(store);
-    const closed = projectId && (await store.projects?.())?.find((p) => p.id === projectId)?.repositories?.some((r) => r.private);
+    const closed = projectId && (await store.projects?.())?.find((p) => p.id === projectId)?.repositories?.some((r) => r.private || r.account);
     const on = ids.map((id) => all.find((k) => k.id === id)).filter((k): k is SkillRecord => !!k);
     return { skills: on.filter((k) => k.scope === 'platform').map((k) => k.id), ownInformation: on.some((k) => k.scope !== 'platform'), ours: closed ? [] : all.filter((k) => k.scope === 'platform' && isOurs(k.from)) };
   } catch {

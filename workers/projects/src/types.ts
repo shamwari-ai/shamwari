@@ -9,8 +9,10 @@ export interface Env {
 export interface Chosen {
   repository: string;
   repository_id: number;
-  /** Read with the person's own GitHub account, because it is not public. */
+  /** Private when chosen; older records implied account access. */
   private?: true;
+  /** Explicitly selected through the linked GitHub account. */
+  account?: true;
 }
 
 export interface Repository {

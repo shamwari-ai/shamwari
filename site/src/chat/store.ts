@@ -185,8 +185,10 @@ export interface ProjectRepository {
   id: number;
   name: string;
   description?: string;
-  /** Read with the person's own GitHub account. */
+  /** The repository was private when chosen. Older records imply account access. */
   private?: true;
+  /** Chosen from the linked GitHub account, even when the repository is public. */
+  account?: true;
 }
 
 /** A named group of chats. Kept on this device like the chats are. */

@@ -28,7 +28,7 @@ export interface ChatRequest {
   /** Skills of plugins the person added from GitHub: where each is, never its text (gateway/src/added-skills.ts). Signed-in people only. */
   added_skills?: { repository: string; commit: string; path: string; name: string }[];
   /** The GitHub repositories of the project this chat is in (gateway/src/repositories.ts). Signed-in people only. */
-  repositories?: { repository: string; repository_id: number; private?: true }[];
+  repositories?: { repository: string; repository_id: number; private?: true; account?: true }[];
 }
 
 /** One Ground source behind an answer (gateway `citationsOf`). */

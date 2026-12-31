@@ -16,7 +16,7 @@ function chosenOf(v: unknown): Chosen[] | null {
     const repository = typeof r?.repository === 'string' ? repositoryName(r.repository) : null;
     const id = r?.repository_id;
     if (!repository || !Number.isSafeInteger(id) || id! <= 0) return null;
-    out.set(id!, { repository, repository_id: id!, ...(r.private === true && { private: true }) });
+    out.set(id!, { repository, repository_id: id!, ...(r.private === true && { private: true }), ...(r.account === true && { account: true }) });
   }
   return [...out.values()];
 }

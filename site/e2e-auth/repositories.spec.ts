@@ -1,24 +1,27 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { devices, expect, test, type Page } from '@playwright/test';
 import { ask, makeProject, openAccount } from '../e2e/helpers';
 
 // A project's GitHub repositories: chosen on its page, sent with the questions asked in its chats, and nowhere else
 // (src/chat/repositories-ui.ts). The gateway's side is gateway/src/repositories.ts; here it is a stand-in.
 const STUB = 'http://127.0.0.1:4323/__stub/auth';
 const cors = { 'Access-Control-Allow-Origin': '*' };
-const known: Record<string, { id: number; full_name: string; description: string | null }> = {
-  'farm/maize': { id: 11, full_name: 'farm/maize', description: 'Planting <b>dates</b>' },
-  'https://github.com/farm/wells': { id: 12, full_name: 'farm/wells', description: null },
-  'farm/roads': { id: 13, full_name: 'farm/roads', description: null },
+const farm = {
+  json: {
+    repositories: [
+      { id: 11, full_name: 'farm/maize', description: 'Planting <b>dates</b>', private: false },
+      { id: 12, full_name: 'farm/wells', private: false },
+      { id: 13, full_name: 'farm/roads', private: false },
+      { id: 14, full_name: 'farm/tools', private: false },
+    ],
+    more: false,
+  },
 };
 
 /** Every body the app sends to answer a question. */
 async function start(page: Page, payload = 'valid-secret-payload') {
   await page.request.post(STUB, { data: { session: true, tokens: [`eyJhbGciOiJSUzI1NiJ9.${payload}.sig`] } });
-  await page.route('**/v1/projects/repositories', (route) => {
-    const found = known[(route.request().postDataJSON() as { repository: string }).repository];
-    return route.fulfill({ status: found ? 200 : 404, headers: cors, json: found ? { repository: found } : { error: 'repository_not_found' } });
-  });
+  await page.route('**/v1/projects/repositories', () => { throw new Error('Repository selection must not use manual public lookup'); });
   const sent: { repositories?: unknown }[] = [];
   page.on('request', (r) => {
     if (r.method() === 'POST' && r.url().endsWith('/v1/chat/completions')) sent.push(r.postDataJSON() as { repositories?: unknown });
@@ -28,28 +31,28 @@ async function start(page: Page, payload = 'valid-secret-payload') {
   return sent;
 }
 const group = (page: Page) => page.locator('#project-repositories');
-async function add(page: Page, name: string) {
-  await page.locator('#repository-name').fill(name);
-  await page.getByRole('button', { name: 'Add repository' }).click();
+async function add(page: Page, ...names: string[]) {
+  await box(page).getByRole('button', { name: 'Choose repositories from GitHub' }).click();
+  const picker = page.locator('#github-repository');
+  for (const name of names) await picker.getByRole('button', { name }).click();
+  await box(page).getByRole('button', { name: 'Add selected repositories' }).click();
 }
 
 test('a repository is chosen for a project and goes with the questions asked in it, and only those', async ({ page }) => {
+  await account(page, { status: linked, repositories: farm });
   const sent = await start(page);
   await makeProject(page, 'Harvest');
-  await add(page, 'nobody/nothing');
-  await expect(page.locator('#repository-note')).toHaveText('No public repository has that name.');
-  await expect(page.locator('#repository-name'), 'what was typed stays').toHaveValue('nobody/nothing');
+  await expect(page.locator('#repository-name')).toHaveCount(0);
   await add(page, 'farm/maize');
   await expect(group(page)).toContainText('farm/maize');
   await expect(group(page), 'the owner\'s words are text, never markup').toContainText('Planting <b>dates</b>');
-  await expect(page.locator('#repository-name')).toHaveValue('');
   const { violations } = await new AxeBuilder({ page }).include('#projects-page').analyze();
   expect(violations).toEqual([]);
 
   await page.getByRole('button', { name: 'New chat in this project' }).click();
   await ask(page, 'Is everyone equal under the law?');
   await expect(page.locator('.cite').first()).toBeVisible();
-  expect(sent.at(-1)!.repositories).toEqual([{ repository: 'farm/maize', repository_id: 11 }]);
+  expect(sent.at(-1)!.repositories).toEqual([{ repository: 'farm/maize', repository_id: 11, account: true }]);
 
   await page.locator('#new-chat').evaluate((b: HTMLElement) => b.click());
   await ask(page, 'Is everyone equal under the law?');
@@ -59,26 +62,40 @@ test('a repository is chosen for a project and goes with the questions asked in 
 });
 
 test('up to three, kept after a reload, and removed one by one', async ({ page }) => {
+  await account(page, { status: linked, repositories: farm });
   await start(page);
   await makeProject(page, 'Harvest');
-  for (const [name, shown] of [['farm/maize', 'farm/maize'], ['https://github.com/farm/wells', 'farm/wells'], ['farm/roads', 'farm/roads']] as const) {
-    await add(page, name);
-    await expect(group(page)).toContainText(shown);
-  }
-  await expect(page.locator('#repository-form')).toBeHidden();
-  await expect(group(page).getByRole('button', { name: 'Remove farm/roads' }), 'the focus is not lost with the field').toBeFocused();
+  await box(page).getByRole('button', { name: 'Choose repositories from GitHub' }).click();
+  const picker = page.locator('#github-repository');
+  await expect(picker.getByRole('button', { name: 'farm/maize' })).toBeFocused();
+  await page.keyboard.press('Space'); // select without typing or a mouse
+  await picker.getByRole('button', { name: 'farm/wells' }).click();
+  await picker.getByRole('button', { name: 'farm/roads' }).click();
+  await expect(picker.getByRole('button', { pressed: true })).toHaveCount(3);
+  await expect(picker.getByRole('button', { name: 'farm/tools' })).toBeDisabled();
+  await expect(box(page).getByRole('status')).toHaveText('3 of 3 selected');
+  await box(page).getByRole('button', { name: 'Add selected repositories' }).click();
+  await expect(group(page).getByRole('button')).toHaveCount(3);
+  await expect(box(page)).toContainText('This project has three repositories.');
+  await expect(box(page).getByRole('button', { name: 'Choose repositories from GitHub' })).toHaveCount(0);
+
   await page.reload();
   await expect(group(page).getByRole('button')).toHaveCount(3);
   await page.locator('#project-edit').click();
   await page.locator('#project-name').fill('Harvest 2027');
   await page.locator('#project-form [type="submit"]').click();
   await expect(group(page).getByRole('button'), 'editing the project keeps them').toHaveCount(3);
-  await group(page).getByRole('button', { name: 'Remove farm/wells' }).click();
+  const remove = group(page).getByRole('button', { name: 'Remove farm/wells' });
+  await expect(remove.locator('svg')).toHaveCount(1);
+  await expect(remove).toHaveText('');
+  await remove.click();
   await expect(group(page)).not.toContainText('farm/wells');
-  await expect(page.locator('#repository-name')).toBeFocused();
+  await expect(group(page).getByRole('button', { name: 'Remove farm/roads' })).toBeFocused();
+  await expect(box(page).getByRole('button', { name: 'Choose repositories from GitHub' })).toBeVisible();
 });
 
 test('an answer written without a repository says so', async ({ page }) => {
+  await account(page, { status: linked, repositories: farm });
   await start(page);
   await page.route('**/v1/chat/completions', (route) =>
     route.fulfill({
@@ -120,12 +137,16 @@ const mine = {
   },
 };
 
-test('nothing about an account shows while linking is off', async ({ page }) => {
+test('linking unavailable shows an honest state rather than manual entry', async ({ page }) => {
   const calls = await account(page, { status: { json: { available: false, linked: false } } });
   await start(page);
   await makeProject(page, 'Harvest');
   await expect.poll(() => calls.length).toBe(1);
-  await expect(box(page)).toBeHidden();
+  await expect(box(page)).toContainText('GitHub account linking is not available just now.');
+  await expect(box(page).getByRole('button', { name: 'Check connection again' })).toBeVisible();
+  await expect(page.locator('#repository-name')).toHaveCount(0);
+  await expect(box(page).getByRole('button', { name: 'Choose repositories from GitHub' })).toHaveCount(0);
+  expect(calls.filter(c => c.action === 'repositories')).toHaveLength(0);
 });
 
 test('linking goes to GitHub and comes back to the same project, with the code out of the address', async ({ page }) => {
@@ -166,7 +187,7 @@ test('what happens to a private repository is said before one can be chosen, and
   const sent = await start(page);
   await makeProject(page, 'Harvest');
   await expect(box(page)).toContainText('Linked to GitHub as tariro.');
-  await expect(box(page)).toContainText("go to Shamwari's Cloud AI, which runs on other companies' computers, to write the answer. They are never used for training.");
+  await expect(box(page)).toContainText("may go to Shamwari's Cloud AI on other companies' computers to answer questions. It is never used for training.");
   await box(page).getByRole('button', { name: 'Choose repositories from GitHub' }).click();
   const picker = page.locator('#github-repository');
   await expect(picker.getByRole('button')).toHaveCount(2);
@@ -184,8 +205,8 @@ test('what happens to a private repository is said before one can be chosen, and
   await ask(page, 'Is everyone equal under the law?');
   await expect(page.locator('.cite').first()).toBeVisible();
   expect(sent.at(-1)!.repositories).toEqual([
-    { repository: 'tariro/books', repository_id: 21, private: true },
-    { repository: 'tariro/open', repository_id: 22 },
+    { repository: 'tariro/books', repository_id: 21, private: true, account: true },
+    { repository: 'tariro/open', repository_id: 22, account: true },
   ]);
 });
 
@@ -315,4 +336,52 @@ test('an unlink completing after leaving the marketplace also clears the project
   finish();
   await expect(box(page).getByRole('button', { name: 'Link GitHub' })).toBeVisible();
   await expect(box(page)).not.toContainText('Linked to GitHub as tariro.');
+});
+
+test('optional filtering cannot admit an ungranted repository or lose earlier selections', async ({ page }) => {
+  await account(page, { status: linked, repositories: { json: {
+    repositories: [...farm.json.repositories, { id: 999, full_name: 'bad <b>name</b>', private: false }, { id: 998, full_name: 'internal/unknown' }],
+    more: false,
+  } } });
+  await start(page);
+  await makeProject(page, 'Harvest');
+  await box(page).getByRole('button', { name: 'Choose repositories from GitHub' }).click();
+  const picker = page.locator('#github-repository');
+  await expect(picker.getByRole('button')).toHaveCount(4);
+  await picker.getByRole('button', { name: 'farm/maize' }).click();
+  const search = box(page).getByRole('searchbox');
+  await search.fill('farm/wells');
+  await picker.getByRole('button', { name: 'farm/wells' }).click();
+  await search.fill('internal/not-granted');
+  await expect(box(page)).toContainText('No repositories match this filter.');
+  await expect(picker.getByRole('button')).toHaveCount(0);
+  await expect(box(page).getByRole('status')).toHaveText('2 of 3 selected');
+  await box(page).getByRole('button', { name: 'Add selected repositories' }).click();
+  await expect(group(page)).toContainText('farm/maize');
+  await expect(group(page)).toContainText('farm/wells');
+  await expect(group(page)).not.toContainText('internal/');
+  await makeProject(page, 'Different project');
+  await expect(group(page)).toBeEmpty();
+});
+
+test.describe('desktop repository picker', () => {
+  test.use({ viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false, deviceScaleFactor: 1, userAgent: devices['Desktop Chrome'].userAgent });
+  test('signed-in desktop can select repositories and use icon-only removal', async ({ page }) => {
+    await account(page, { status: linked, repositories: mine });
+    await start(page);
+    await page.locator('.side-primary').getByRole('button', { name: 'Projects', exact: true }).click();
+    await page.getByRole('link', { name: 'New project' }).click();
+    await page.locator('#project-name').fill('Harvest');
+    await page.getByRole('button', { name: 'Create project' }).click();
+    await expect(page.getByRole('main').getByRole('heading', { name: 'Harvest', exact: true })).toBeVisible();
+    await add(page, 'tariro/books', 'tariro/open');
+    const remove = group(page).getByRole('button', { name: 'Remove tariro/books' });
+    await expect(remove.locator('svg')).toHaveCount(1);
+    await expect(remove).toHaveText('');
+    await expect((await new AxeBuilder({ page }).include('#projects-page').analyze()).violations).toEqual([]);
+    await remove.focus();
+    await page.keyboard.press('Enter');
+    await expect(group(page)).not.toContainText('tariro/books');
+    await expect(group(page).getByRole('button', { name: 'Remove tariro/open' })).toBeFocused();
+  });
 });

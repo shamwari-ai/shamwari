@@ -62,8 +62,8 @@ describe("a person's own GitHub account", () => {
   });
 });
 
-describe('private repositories in an answer', () => {
-  const ask = { question: 'What is the limit?', repositories: [{ repository: 'acme/shop', repository_id: 42, private: true }] };
+describe.each([{ private: true }, { account: true }])('account repositories in an answer (%j)', (ownership) => {
+  const ask = { question: 'What is the limit?', repositories: [{ repository: 'acme/shop', repository_id: 42, ...ownership }] };
   const found = () => Response.json({ repository: shop, passages: [{ path: 'a.ts', text: 'LIMIT = 30', url: `${shop.url}/blob/abc/a.ts` }] });
 
   it("are read with the person's own account, and never cut off half way", async () => {

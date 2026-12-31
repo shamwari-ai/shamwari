@@ -1,12 +1,12 @@
 import type { PageStrings } from './page-strings';
 import type { RepositoriesHost } from './repositories-ui';
 import { GITHUB_FROM, githubReturn } from './github-return';
-import { h } from './render';
+import { glyph, h } from './render';
 import type { ProjectRepository } from './store';
 
 /**
- * A person's own GitHub account, on a project's page: link it, choose a private repository, unlink it. Nothing shows until the gateway
- * says linking is switched on. GitHub decides what the account may open, every time; no token ever reaches this page. What Shamwari
+ * A person's own GitHub account, on a project's page: link it, choose repositories, unlink it. Show the actual connection state
+ * even when linking is unavailable; never prompt to type an ungranted repository. GitHub decides what the account may open, every time; no token ever reaches this page. What Shamwari
  * does with a private repository is said beside the choice, before it is made. Names come from GitHub and are only set as text.
  */
 export interface AccountHost extends RepositoriesHost {
@@ -18,6 +18,7 @@ type State = { linked: boolean; login: string };
 /** GitHub is asked several things in turn; the gateway stops after 20 seconds. */
 const TIMEOUT_MS = 25_000;
 const AUTHORIZE = 'https://github.com/login/oauth/authorize?';
+const REPOSITORY_NAME = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}$/;
 
 let host: AccountHost;
 let words: () => PageStrings;
@@ -26,6 +27,7 @@ let known: { gen: number; state: State | null } | null = null;
 let project = { id: '', remaining: 0, repositories: [] as number[] };
 /** The language it is drawn in. */
 let spoken: PageStrings | null = null;
+let lastCanAsk = false;
 /** What the person may choose from, while the list is open. */
 let choice: { repositories: ProjectRepository[]; more: boolean; url: string } | null = null;
 const selected = new Set<number>();
@@ -89,7 +91,7 @@ async function run(work: (stillHere: () => boolean) => Promise<void>): Promise<v
 const learn = (state: State | null) => (known = { gen: host.store.generation, state });
 /** A refusal that means the link is gone is believed, so the page offers to link again. */
 function refused(why: string): void {
-  if (why === 'not_linked') learn({ linked: false, login: '' });
+  if (why === 'not_linked' || why === 'link_expired') learn({ linked: false, login: '' });
   choice = null;
   render();
   tell(sorry(why));
@@ -120,14 +122,16 @@ const choose = () =>
     const repositories = new Map<number, ProjectRepository>();
     for (const r of list) {
       const name = text(r?.full_name, 140);
-      if (!name || typeof r?.id !== 'number' || !Number.isSafeInteger(r.id) || r.id <= 0) continue;
-      repositories.set(r.id, { id: r.id, name, ...(r.private !== false && { private: true }) });
+      if (!REPOSITORY_NAME.test(name) || typeof r?.id !== 'number' || !Number.isSafeInteger(r.id) || r.id <= 0 || typeof r.private !== 'boolean') continue;
+      const description = text(r.description, 200);
+      const linked = { id: r.id, name, account: true as const, ...(r.private && { private: true as const }), ...(description && { description }) };
+      repositories.set(r.id, linked);
     }
     selected.clear();
     choice = { repositories: [...repositories.values()], more: got.body.more === true, url: onGithub(got.body.choose_url) };
     tell('');
     render();
-    box().querySelector<HTMLElement>('input, a')?.focus();
+    (box().querySelector<HTMLElement>('#github-repository button') ?? box().querySelector<HTMLElement>('a'))?.focus();
   });
 
 const unlink = () =>
@@ -157,6 +161,11 @@ const button = (label: string, act: () => unknown) => {
   b.addEventListener('click', () => void act());
   return b;
 };
+const primary = (label: string, act: () => unknown) => {
+  const b = button(label, act);
+  b.classList.add('primary');
+  return b;
+};
 const outside = (label: string, href: string) => h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, label);
 
 function chooser(): HTMLElement[] {
@@ -168,6 +177,8 @@ function chooser(): HTMLElement[] {
   if (!available.length) return [h('p', {}, s.githubNone), ...others];
   const search = h('input', { id: 'github-repository-search', type: 'search', autocomplete: 'off' });
   const list = h('div', { id: 'github-repository', class: 'project-repository-list', role: 'group', 'aria-label': s.repositories });
+  const count = h('p', { role: 'status' });
+  const noMatches = h('p', { hidden: true }, s.githubNoMatches);
   const add = button(s.githubAdd, () => run(async (here) => {
     add.disabled = true;
     try {
@@ -188,26 +199,36 @@ function chooser(): HTMLElement[] {
       else if (selected.size < project.remaining) selected.add(repo.id);
       update();
     });
+    const mark = h('span', { 'aria-hidden': 'true', hidden: true }, glyph('check'));
     if (repo.private) row.append(h('span', { class: 'project-repository-private' }, s.githubPrivate));
-    return { repo, row };
+    row.append(mark);
+    return { repo, row, mark };
   });
   const update = () => {
     const query = search.value.trim().toLowerCase();
-    for (const { repo, row } of rows) {
+    let visible = 0;
+    for (const { repo, row, mark } of rows) {
       const pressed = selected.has(repo.id);
       row.hidden = !repo.name.toLowerCase().includes(query);
+      if (!row.hidden) visible += 1;
       row.setAttribute('aria-pressed', String(pressed));
-      row.setAttribute('aria-disabled', String(!pressed && selected.size >= project.remaining));
+      row.disabled = !pressed && selected.size >= project.remaining;
+      mark.hidden = !pressed;
     }
+    noMatches.hidden = visible > 0;
+    count.textContent = s.githubPickCount.replace('{count}', String(selected.size)).replace('{max}', String(project.remaining));
     add.disabled = !selected.size || selected.size > project.remaining;
   };
   search.addEventListener('input', update);
   list.append(...rows.map(({ row }) => row));
   update();
   return [
+    h('p', {}, s.githubPickHelp),
     h('label', { for: search.id }, s.githubSearch),
     search,
     list,
+    noMatches,
+    count,
     add,
     ...(more ? [h('p', {}, s.githubNotAll)] : []),
     ...others,
@@ -216,16 +237,24 @@ function chooser(): HTMLElement[] {
 
 function render(): void {
   const s = (spoken = words());
-  const state = known?.gen === host.store.generation ? known.state : null;
+  lastCanAsk = host.canAsk();
+  if (!lastCanAsk) { choice = null; selected.clear(); }
+  const state = lastCanAsk && known?.gen === host.store.generation ? known.state : null;
   const el = box();
-  el.hidden = !state && !marketplace();
-  if (!state) return el.replaceChildren(...(marketplace() ? [h('p', {}, host.canAsk() ? s.githubPluginUnavailable : s.repositoryOffline)] : []));
-  if (!state.linked) return el.replaceChildren(h('p', {}, s.githubHelp), button(s.githubLink, link));
+  el.hidden = false;
+  if (!state) {
+    const checking = lastCanAsk && known?.gen !== host.store.generation;
+    return el.replaceChildren(
+      h('p', { role: 'status' }, !lastCanAsk ? s.repositoryOffline : checking ? s.githubCheckingAccount : s.githubPluginUnavailable),
+      ...(checking ? [] : [button(s.githubRetry, () => { known = null; render(); void look(); })]),
+    );
+  }
+  if (!state.linked) return el.replaceChildren(h('p', {}, s.githubHelp), primary(s.githubLink, link));
   el.replaceChildren(
     h('p', {}, s.githubLinkedAs.replace('{login}', state.login)),
     // Before anything private can be picked, always.
     h('p', {}, s.githubNotice),
-    ...(!project.remaining ? [] : choice ? chooser() : [button(s.githubChoose, choose)]),
+    ...(marketplace() ? [] : !project.remaining ? [h('p', {}, s.githubAtLimit)] : choice ? chooser() : [primary(s.githubChoose, choose)]),
     button(s.githubUnlink, unlink),
   );
 }
@@ -242,8 +271,13 @@ async function look(): Promise<void> {
     const done = back && back !== 'refused' ? await ask('finish', back) : null;
     const got = done?.ok ? done : await ask('status');
     if (mine !== turn || gen !== host.store.generation) return;
-    // Not known today, so nothing is offered. The next opening asks again.
-    if (!got.ok) return void (done && tell(sorry(done.ok ? '' : done.why)));
+    // Show an explicit retry when the service cannot establish a connection state.
+    if (!got.ok) {
+      learn(null);
+      render();
+      if (done) tell(sorry(done.ok ? '' : done.why));
+      return;
+    }
     const login = text(got.body.login, 60);
     learn(done?.ok || got.body.available === true ? { linked: got.body.linked === true, login } : null);
     render();
@@ -274,6 +308,7 @@ export function drawGithubAccount(id: string, remaining: number, repositories: n
   }
   for (const repo of repositories) selected.delete(repo);
   const same = project.id === id && project.remaining === remaining && project.repositories.every((repo, index) => repo === repositories[index])
+    && project.repositories.length === repositories.length && lastCanAsk === host.canAsk()
     && spoken?.githubLink === words().githubLink && spoken.name === words().name && known?.gen === host.store.generation && !!box().childElementCount;
   project = { id, remaining, repositories };
   if (!same) render();
