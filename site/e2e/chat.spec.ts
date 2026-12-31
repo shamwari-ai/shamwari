@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { backToChat, openPrivacy, openChatMenu, ask, closeChats, listRow, makeProject, openAccount, openChat, openChats, openSection, newChat, seedLegacyQuestion } from './helpers';
+import { backToChat, openPrivacy, openChatMenu, ask, closeChats, listRow, makeProject, openAccount, openChat, openChats, openSection, newChat, seedLegacyQuestion, resumeChat } from './helpers';
 
 test('asks a question and renders the answer with its citation card', async ({ page }) => {
   await openChat(page);
@@ -350,20 +350,20 @@ test('the drawer pins a chat, files it in a project, keeps a saved answer, and d
   await openChats(page);
   await makeProject(page, 'Know my rights');
   await expect(page.locator('#project-chats')).toHaveText('No chats in this project yet.');
-  await openSection(page, 'Chat');
-  await closeChats(page);
+  await resumeChat(page, 'Is everyone equal under the law?');
   await openChatMenu(page);
   await page.locator('#chat-project').selectOption({ label: 'Know my rights' });
   await openSection(page, 'Projects');
   await expect(listRow(page, 'project-list', 'Know my rights')).toContainText('1 chat');
 
-  // Pin the chat: it is listed under Pinned.
-  await openSection(page, 'Chat');
-  await closeChats(page);
+  // Pin the project chat: open it from its own project, then it is listed under Pinned.
+  await listRow(page, 'project-list', 'Know my rights').click();
+  await page.locator('#project-chats a', { hasText: 'Is everyone equal under the law?' }).click();
+  await expect(page.locator('#thread')).toBeVisible();
   await openChatMenu(page);
   await page.locator('#pin-chat').click();
   await expect(page.locator('#pin-chat')).toHaveAttribute('aria-pressed', 'true');
-  await openSection(page, 'Chat');
+  await openChats(page);
   await expect(page.locator('#side-pinned')).toBeVisible();
   await expect(page.locator('#pinned-list')).toContainText('Is everyone equal');
   await page.keyboard.press('Escape');

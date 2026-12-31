@@ -48,11 +48,23 @@ export async function openPrivacy(page: Page, item?: string) {
   await expect(page.locator(`#settings-page [data-page="settings/${item}"]`)).toBeVisible();
 }
 
-/** From Profile or Settings back to the chat, by the button that is on screen: the dock on a phone, the sidebar on a desktop. */
+/** Return to the active conversation when leaving Profile or Settings, not the sidebar's new-chat action. */
 export async function backToChat(page: Page) {
   const wide = await page.evaluate(() => matchMedia('(min-width: 64rem)').matches);
-  await page.locator(wide ? '.side-primary [data-section="chat"]' : 'main ~ nav a[href="#chat"], [data-slot="bottom-nav"] a[href="#chat"]').first().click();
+  if (wide) {
+    const current = page.locator('#chat-sidebar button.chat-row[aria-current="page"]').first();
+    if (await current.count()) await current.click();
+    else await page.locator('.side-primary [data-section="chat"]').click();
+  } else await page.locator('main ~ nav a[href="#chat"], [data-slot="bottom-nav"] a[href="#chat"]').first().click();
   await expect(page.locator('#thread')).toBeVisible();
+}
+
+/** Resume a saved chat explicitly from Recent, rather than starting a new one. */
+export async function resumeChat(page: Page, title: string) {
+  await openChats(page);
+  await page.locator('#history-list button.chat-row').filter({ hasText: title }).click();
+  await expect(page.locator('#thread')).toBeVisible();
+  if (await page.evaluate(() => matchMedia('(max-width: 63.999rem)').matches)) await closeChats(page);
 }
 
 async function openSettingsPage(page: Page) {
@@ -80,10 +92,9 @@ export async function makeProject(page: Page, name: string) {
 export async function openSection(page: Page, name: 'Chat' | 'Projects' | 'Artifacts' | 'Plugins') {
   await openChats(page);
   await page.locator('.side-primary').getByRole('button', { name }).click();
-  // Projects, Artifacts and Plugins are workspace panels: selecting one closes
-  // the reveal drawer. Measure the settled panel, not its translated position
-  // during the exit animation. Chat keeps the drawer open.
-  if (name !== 'Chat' && await page.evaluate(() => matchMedia('(max-width: 63.999rem)').matches)) {
+  // A primary section action (including a new independent chat) closes the reveal drawer.
+  // Measure the settled panel, not its translated position during the exit animation.
+  if (await page.evaluate(() => matchMedia('(max-width: 63.999rem)').matches)) {
     await closeChats(page);
   }
 }
