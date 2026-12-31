@@ -1058,16 +1058,16 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       // A skill from a stranger may have written into this chat: nothing private joins it again, and no link in it can be pressed.
       const heldBack: string[] = [];
       const unchecked = th.messages.some((x) => x.answer?.addedSkills);
-      const chosen = unchecked ? all?.filter((r) => !r.private || !heldBack.push(r.name)) : all;
+      const chosen = unchecked ? all?.filter((r) => !(r.private || r.account) || !heldBack.push(r.name)) : all;
       // The question's skills (chat/skills.ts). A personal one: the flag alone, and no skill text. Platform ones: read now, so
       // an edited skill goes as it is now. If they cannot be read, the question waits like one that did not arrive, rather
       // than going without them.
       const withSkills = m.ownInformation
         ? { own_information: true }
         : m.skills?.length
-          ? await import('./skills').then((k) => k.requestFields(store, m.skills!, chosen?.some((r) => r.private) ? heldBack : undefined)).catch(() => null)
+          ? await import('./skills').then((k) => k.requestFields(store, m.skills!, chosen?.some((r) => r.private || r.account) ? heldBack : undefined)).catch(() => null)
           : {};
-      const withRepositories = chosen?.length ? { repositories: chosen.map((r) => ({ repository: r.name, repository_id: r.id, ...(r.private && { private: true as const }) })) } : {};
+      const withRepositories = chosen?.length ? { repositories: chosen.map((r) => ({ repository: r.name, repository_id: r.id, ...(r.private && { private: true as const }), ...(r.account && { account: true as const }) })) } : {};
       let res: Awaited<ReturnType<typeof client.ask>> = withSkills
         ? await client.ask(
             { messages: saveData() ? contextFor(th.messages, m, CONTEXT_SAVER) : contextFor(th.messages, m, CONTEXT, { chars: memoryChars(th.messages), ...(th.summary ? { summary: th.summary } : {}) }), scope: m.scope === 'community' ? 'community' : GENERAL, ...(!m.ownInformation && m.model ? { model: m.model } : {}), ...withSkills, ...withRepositories },

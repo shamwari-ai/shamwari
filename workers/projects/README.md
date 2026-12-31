@@ -31,14 +31,16 @@ could not be read is listed in `unread`, as `not_found` or `unavailable`, and co
 | `remove`       | `linked: false`, `revoked`, `settings_url`                                      |
 
 It refuses with `not_linked` or `link_expired` (409, link again), `organisation_sign_in_required` (403), `linking_off`
-or `unavailable` (503). A repository in `context` with `"private": true` is read with the account of `person`, and is
-listed in `unread` as `not_linked` when there is none.
+or `unavailable` (503). A repository in `context` with `"account": true` (or the older `"private": true`) is read with the account of
+`person`, and is listed in `unread` as `not_linked` when there is none.
 
 ## Rules
 
 - **The person is named by the gateway**, from their checked sign-in, never from what a browser sent. It is always the
   person asking, never the owner of a project.
-- **Private only when marked.** An unmarked repository is read as public and never touches the account.
+- **Account access only when marked.** Public and private selections from the linked account carry `account: true`. A legacy
+  private selection also uses the account. An unmarked repository is read as public and never touches the account.
+  A failed or unlinked customer connection has no staff or public fallback.
 - **Read only.** `shamwari-github-mcp` checks with GitHub before it reads anything. Without the person's account, a
   private repository looks the same as one that doesn't exist.
 - **No keys or tokens here**, and nothing is stored.

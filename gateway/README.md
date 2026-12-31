@@ -268,7 +268,8 @@ most three, and the answer can draw on them. Both are for signed-in people; an
 API key gets 403. The reading is done by the Projects module
 (`workers/projects`).
 
-A repository with `"private": true` is read with the asking person's own GitHub account. They manage that account with
+A repository with `"account": true` (or the older `"private": true`) is read with the asking person's own GitHub account.
+The account marker applies to public and private repositories selected from GitHub; `private` records visibility, not authorization. They manage that account with
 `POST /v1/projects/github/<status|start|finish|repositories|remove>` (what each gives: `workers/projects/README.md`).
 The person is always the one in the checked sign-in; a request cannot name another. Linking is off until
 `shamwari-github-mcp` is set up for it, and `status` then answers `available: false`.
@@ -283,8 +284,8 @@ What holds it safe (`src/repositories.ts`, `test/repositories.test.ts`):
   that can call tools. It is never given word for word as a fallback answer.
 - An answer that used a repository is never training material, is not stored as a
   conversation, and AI Gateway is told to keep no copy of it.
-- A private repository is not read when Core could not be asked whether the
-  question is about the person.
+- An account-marked repository (or an older private-marked one) is not read when Core could not be asked whether the
+  question is about the person. Its question excludes externally authored skills and tools.
 - Each person has 6 repository reads a minute (`REPOSITORY_LIMITER`), and everybody
   together 9 (`REPOSITORY_TOTAL_LIMITER`). With no counter nothing is read, and
   the chat still answers.

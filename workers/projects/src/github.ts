@@ -80,7 +80,8 @@ function repositoryOf(v: unknown): Repository {
 export const describe = async (env: Env, repository: string): Promise<Repository> =>
   repositoryOf((await ask(env, { repository }, DESCRIBE_TIMEOUT_MS)).repository);
 
-async function readOne(env: Env, { private: own, ...chosen }: Chosen, question: string, keep: Keep, person: string | null): Promise<Passage[]> {
+async function readOne(env: Env, { private: sensitive, account, ...chosen }: Chosen, question: string, keep: Keep, person: string | null): Promise<Passage[]> {
+  const own = sensitive || account;
   if (own && !person) throw new Unread('not_linked');
   const got = await ask(env, { ...chosen, question }, READ_TIMEOUT_MS, own ? { person: person!, keep } : undefined);
   const { id, full_name } = repositoryOf(got.repository);

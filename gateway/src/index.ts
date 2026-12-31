@@ -68,7 +68,7 @@ import { isSavedChatsPath, savedChats } from './saved-chats';
 
 export { PersonUsage } from './allowance';
 import { handleMcpCall, handleMcpList } from './mcp';
-import { describeRepository, GITHUB_PATHS, githubAccount, isRepository, mayChoose, parseRepositories, REPOSITORIES_MAX, repositoryContext, type NotRead, type RepositoryContext } from './repositories';
+import { describeRepository, GITHUB_PATHS, githubAccount, isRepository, mayChoose, parseRepositories, REPOSITORIES_MAX, repositoryContext, usesAccount, type NotRead, type RepositoryContext } from './repositories';
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body, null, 2), {
@@ -685,7 +685,7 @@ const worker = {
     if (addedSkills.length && !mayChoose(auth)) return json({ error: 'sign_in_required' }, 403);
     // Nor may a skill somebody else wrote. It must not share a prompt with a private repository either: it could ask for the
     // repository's text to be put in a link. A summary is made without skills, and a compact answer could not say what was left out.
-    const never = agentic ? 'tools' : repositories.some((r) => r.private) ? 'private_repository' : summarise ? 'summary' : format === 'compact' ? 'compact' : null;
+    const never = agentic ? 'tools' : repositories.some(usesAccount) ? 'private_repository' : summarise ? 'summary' : format === 'compact' ? 'compact' : null;
     if (addedSkills.length && never) return json({ error: 'added_skills_not_allowed', with: never }, 400);
 
     let inferOpts: InferOptions | undefined;

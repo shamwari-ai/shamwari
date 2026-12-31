@@ -19,6 +19,8 @@ describe('the repositories field', () => {
     expect(parseRepositories(undefined)).toEqual([]);
     expect(parseRepositories([{ ...CHOSEN, extra: 1, private: 'yes' }])).toEqual([CHOSEN]);
     expect(parseRepositories([{ ...CHOSEN, private: true }])).toEqual([{ ...CHOSEN, private: true }]);
+    expect(parseRepositories([{ ...CHOSEN, account: true }])).toEqual([{ ...CHOSEN, account: true }]);
+    expect(parseRepositories([{ ...CHOSEN, account: "yes" }])).toEqual([CHOSEN]);
     for (const bad of [null, 'a/b', [null], [{ repository: 'a/b' }], [{ ...CHOSEN, repository_id: 0 }], [{ ...CHOSEN, repository: '../x/y' }], Array(4).fill(CHOSEN)]) {
       expect(parseRepositories(bad)).toBeNull();
     }
@@ -260,8 +262,7 @@ describe('through the gateway', () => {
     expect(asked).toEqual([]);
   });
 
-  describe('a private repository', () => {
-    const OWN = { ...CHOSEN, private: true };
+  describe.each([{ ...CHOSEN, private: true }, { ...CHOSEN, account: true }])('a linked repository %j', (OWN) => {
 
     it('is read as the person who is signed in, whoever the request names, and not out of what everybody shares', async () => {
       const env = makeEnv({ REPOSITORY_TOTAL_LIMITER: { limit: async () => ({ success: false }) } });

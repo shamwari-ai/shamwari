@@ -100,10 +100,10 @@
 /* The words a search was for, marked in the chat it opened (search.ts). */
 ::highlight(found) { background-color: var(--primary); color: var(--primary-foreground); }
 
-.project-repository-list { display: grid; gap: var(--gap-floor); max-block-size: 18rem; overflow-y: auto; }
-.project-repository-list > button { justify-content: space-between; text-align: start; white-space: normal; overflow-wrap: anywhere; }
+.project-repository-list { align-self: stretch; inline-size: 100%; display: grid; gap: var(--gap-floor); max-block-size: 18rem; overflow-y: auto; }
+.project-repository-list > button { inline-size: 100%; justify-content: space-between; text-align: start; white-space: normal; overflow-wrap: anywhere; }
 .project-repository-list > button[aria-pressed='true'] { background: var(--fill-on); border: var(--control-line); }
-.project-repository-list > button[aria-disabled='true'] { color: var(--quiet); cursor: default; }
+.project-repository-list > button:disabled { color: var(--quiet); cursor: default; }
 .project-repository-list > button[hidden] { display: none; }
 .project-repository-private { margin-inline-start: var(--gap-floor); }
 
