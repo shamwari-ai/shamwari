@@ -762,3 +762,55 @@ When premium tier is added, `licenseClass` stays `restricted` in
 Semantic caching, premium tier, self-serve billing, Shamwari Mind,
 `code.shamwari.ai` sandboxes. Meter usage now and invoice the first ten
 customers by hand — you want to be talking to them anyway.
+
+## Opt-in voice transcription (bounded pilot)
+
+[`#21`](https://github.com/shamwari-ai/shamwari/issues/21) implements the next
+speech-input slice on the live gateway contract. It is not a WebRTC session;
+TURN/SFU and live output remain [#432](https://github.com/shamwari-ai/shamwari/issues/432).
+Whisper is a **batch** model; a recorder may present incremental text from
+sequential, independently decodable pieces, but must not call it streaming ASR.
+
+`POST /v1/transcribe` accepts the user's own verified WorkOS bearer token
+(not an API key), `Content-Type: audio/wav`, and a recording-specific declaration
+`X-Shamwari-Audio-Scope: platform` (or `community`) and explicit user opt-in
+`X-Shamwari-Audio-Consent: true`. Unknown/missing scope, personal scope, missing
+consent, or nonmatching key grants are refused before audio is read; the
+server fixes the effective scope from the granted scopes and checks it again
+at the provider. The client must obtain that opt-in before any bytes leave the
+device, never enable it for personal-scope skills or private speech, and retain
+local recording only otherwise. The gateway cannot independently classify raw
+speech without inference: consent is not a classifier or permission to send
+personal information. This is a restricted pilot, disabled by default.
+
+Use canonical RIFF/WAVE PCM signed 16-bit mono, 8–48 kHz, at most 15 seconds
+and 1,440,044 bytes. The server checks actual headers, data length and duration;
+metadata, compressed codecs, trailing bytes and arbitrary uploads are not
+accepted. Send sequential nonoverlapping independent WAV clips (e.g. 10 s each),
+not MediaRecorder timeslices that lack a header, and assemble text in order.
+The server does not retain audio or results; it uses the direct Cloudflare
+Workers AI binding (no AI Gateway cache or prompt logging) with fixed
+[`@cf/openai/whisper-large-v3-turbo`](https://developers.cloudflare.com/workers-ai/models/whisper-large-v3-turbo),
+whose published model card states zero data retention and batch support.
+Response: `{text, model, scope, trainable:false}`. Empty text is valid silence.
+Transcription does not publish a chat message or authorize training; consent
+to speak does not imply consent to submit or train on the text.
+
+The existing edge rate limiters use distinct `voice:<person>` and `voice`
+keys for this feature (6 clips/person/minute and 9 total per location/minute,
+not a global budget guarantee). Missing/broken counters fail closed.
+The body is time/size bounded, model wait is capped, and there is no automatic
+retry/fallback. Aborting before dispatch stops the request; aborting during
+inference discards the output if detected, but the Workers AI binding has no
+guaranteed provider-side cancellation, so a dispatched call may still cost.
+The UI must ignore stale responses from discarded/changed recordings.
+Metrics record route/status/latency only (fixed model id on success);
+no transcript body is cloned or read for metrics. Successful and error
+responses are not cached.
+
+`VOICE_TRANSCRIPTION` defaults to `off`. A scoped owner-approved rollout may
+enable a comma-separated `sha256:<canonical person id digest>` allowlist; `on`
+is broad release and must be separately qualified. No live language benchmark
+or real speech-model call was used for the local tests. Verify actual
+Shona/Ndebele accuracy, device microphone lifecycle, model latency/cost and
+privacy approval before broad release. No claim of personal/local ASR.

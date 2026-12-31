@@ -1470,6 +1470,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     take: () => attachImpl?.take() ?? [],
     clear: () => attachImpl?.clear(),
     refresh: () => attachImpl?.refresh(),
+    voiceActive: () => attachImpl?.voiceActive() ?? false,
   };
   $('#mic').hidden = !(typeof MediaRecorder !== 'undefined' && !!navigator.mediaDevices?.getUserMedia);
   for (const id of ['#plus', '#mic']) {
@@ -1480,7 +1481,26 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
       e.preventDefault();
       button.removeEventListener('click', loadThenRepeat, true);
       const { initAttach } = await import('./attach');
-      attachImpl ??= initAttach(document, { strings, say: (text) => ($('#toast').textContent = text), newId, pick: () => void loadCommands().then((c) => c.startSlash(commandHost)) });
+      const cloudAllowed = () => auth.kind === 'mukoko' && auth.signedIn() && !offlineMode && navigator.onLine && !personalOn && !thread.skills?.length;
+      const voiceContext = () => `${thread.id}:${store.generation}`;
+      attachImpl ??= initAttach(document, {
+        strings, say: (text) => ($('#toast').textContent = text), newId,
+        pick: () => void loadCommands().then((c) => c.startSlash(commandHost)),
+        voice: {
+          context: voiceContext, cloudAllowed,
+          transcribe: async (audio, signal) => {
+            const context = voiceContext();
+            const { transcribeVoice } = await import('./voice-client');
+            const allowed = () => cloudAllowed() && voiceContext() === context && !signal.aborted;
+            return transcribeVoice(opts.apiBase, audio, signal, async () => {
+              if (!allowed()) return null;
+              const key = await auth.ensureKey();
+              return allowed() ? key : null;
+            });
+          },
+          submit: () => form.requestSubmit(),
+        },
+      });
       button.click(); // the tap that loaded it is now handled by it
     };
     button.addEventListener('click', loadThenRepeat, true);
@@ -1565,7 +1585,7 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
   });
   form.addEventListener('submit', (e) => {
     e.preventDefault();
-    void ask(input.value);
+    if (!attach.voiceActive()) void ask(input.value);
   });
 
   // One tap on the first-run line is the same as choosing it in Settings.
