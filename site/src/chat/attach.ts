@@ -2,12 +2,13 @@ import type { Strings } from './strings';
 import { sizeLabel } from './render';
 import { setBusy } from './busy';
 import { showMenuBeside } from './place-menu';
+import { initVoice, type VoiceOptions } from './voice';
 
 /**
- * Attachments, phase 1: a file or a voice note is kept ON THIS DEVICE and goes nowhere. Nothing here makes a network request:
+ * Files and local voice notes are kept ON THIS DEVICE and go nowhere:
  * the file is read with the browser's own picker, a recording is made with MediaRecorder, and both stay in memory until the
  * question is sent, when the app stores them in IndexedDB (store.ts) next to the question, labelled "not sent". The text of
- * the question is all that is ever sent. There is no transcription and no reading of a file's contents.
+ * the question is all that is ever sent. Separate, explicitly chosen cloud dictation uses the voice controller.
  */
 export interface Pending {
   id: string;
@@ -20,7 +21,6 @@ export interface Pending {
 
 const MAX_BYTES = 10 * 1024 * 1024;
 const MAX_FILES = 4;
-const MAX_VOICE_MS = 5 * 60_000;
 
 const clock = (ms: number): string => `${Math.floor(ms / 60_000)}:${String(Math.floor((ms % 60_000) / 1000)).padStart(2, '0')}`;
 
@@ -33,6 +33,7 @@ interface Options {
   pick: () => void;
   /** The pending list changed (the composer may need to resize). */
   changed?: () => void;
+  voice: Pick<VoiceOptions, 'context' | 'cloudAllowed' | 'transcribe' | 'submit'>;
 }
 
 export interface Attach {
@@ -43,6 +44,7 @@ export interface Attach {
   count(): number;
   /** Words changed (a language switch): redraw the chips. */
   refresh(): void;
+  voiceActive(): boolean;
 }
 
 export function initAttach(root: Document, o: Options): Attach {
@@ -53,17 +55,10 @@ export function initAttach(root: Document, o: Options): Attach {
   const mic = $('#mic');
   const fileInput = $<HTMLInputElement>('#file-input');
   const pending: Pending[] = [];
-  let recorder: MediaRecorder | null = null;
-  let stopTimer: ReturnType<typeof setTimeout> | undefined;
-  /** Waiting for the browser's microphone permission: a second tap must not start a second recording. */
-  let starting = false;
-  /** Set by clear(): the recording that is stopping is thrown away, not added. */
-  let discard = false;
-
   const draw = () => {
     const s = o.strings();
-    list.hidden = pending.length === 0 && !recorder;
-    setBusy('attachments', !list.hidden || starting);
+    list.hidden = pending.length === 0;
+    setBusy('attachments', !list.hidden);
     list.replaceChildren(
       ...pending.map((p) => {
         const li = root.createElement('li');
@@ -89,16 +84,6 @@ export function initAttach(root: Document, o: Options): Attach {
         return li;
       }),
     );
-    if (recorder) {
-      const li = root.createElement('li');
-      li.className = 'attach-chip attach-recording';
-      li.setAttribute('role', 'status');
-      li.textContent = s.recordingNow;
-      list.append(li);
-    }
-    const stop = recorder !== null;
-    mic.setAttribute('aria-pressed', String(stop));
-    mic.setAttribute('aria-label', stop ? s.stopRecording : s.recordVoice);
   };
 
   const add = (p: Pending): boolean => {
@@ -154,57 +139,21 @@ export function initAttach(root: Document, o: Options): Attach {
     $('#q').focus();
   });
 
-  // ---- the microphone: a voice note, recorded and kept here. Nothing transcribes it.
-  const supported = typeof MediaRecorder !== 'undefined' && !!navigator.mediaDevices?.getUserMedia;
-  mic.hidden = !supported;
-  const finish = (rec: MediaRecorder, chunks: Blob[], stream: MediaStream, started: number) => {
-    clearTimeout(stopTimer);
-    stream.getTracks().forEach((t) => t.stop());
-    recorder = null;
-    if (chunks.length && !discard) {
-      const type = rec.mimeType || chunks[0]!.type || 'audio/webm';
-      const blob = new Blob(chunks, { type });
-      add({ id: o.newId(), kind: 'voice', name: `${o.strings().voiceNote} ${clock(Date.now() - started)}`, type, size: blob.size, blob });
-    }
-    discard = false;
-    draw();
-    o.changed?.();
-  };
-  mic.addEventListener('click', async () => {
-    if (recorder) {
-      recorder.stop();
-      return;
-    }
-    if (starting) return;
-    // No room for another: say so before recording, not after.
-    if (pending.length >= MAX_FILES) {
-      o.say(o.strings().tooManyFiles);
-      return;
-    }
-    starting = true;
-    setBusy('attachments', true);
-    let stream: MediaStream | null = null;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const chunks: Blob[] = [];
-      const rec = new MediaRecorder(stream);
-      const started = Date.now();
-      const mine = stream;
-      rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
-      rec.onstop = () => finish(rec, chunks, mine, started);
-      discard = false;
-      recorder = rec;
-      rec.start();
-      stopTimer = setTimeout(() => rec.state !== 'inactive' && rec.stop(), MAX_VOICE_MS);
+  // Both modes are deliberate: local recording sends nothing, while cloud dictation requires a non-personal opt-in.
+  mic.hidden = !(typeof MediaRecorder !== 'undefined' && !!navigator.mediaDevices?.getUserMedia);
+  const voice = initVoice(root, {
+    ...o.voice,
+    strings: o.strings,
+    say: o.say,
+    keepAllowed: () => pending.length < MAX_FILES,
+    keep(audio, duration) {
+      add({ id: o.newId(), kind: 'voice', name: `${o.strings().voiceNote} ${clock(duration)}`, type: audio.type, size: audio.size, blob: audio });
       draw();
-    } catch {
-      stream?.getTracks().forEach((t) => t.stop()); // never leave the microphone on
-      recorder = null;
-      o.say(o.strings().micDenied);
-    } finally {
-      starting = false;
-      draw();
-    }
+      o.changed?.();
+    },
+  });
+  mic.addEventListener('click', () => {
+    if (!voice.active()) voice.open();
   });
 
   return {
@@ -215,13 +164,11 @@ export function initAttach(root: Document, o: Options): Attach {
     },
     clear: () => {
       pending.length = 0;
-      if (recorder && recorder.state !== 'inactive') {
-        discard = true;
-        recorder.stop();
-      }
+      if (voice.active()) voice.cancel();
       draw();
     },
     count: () => pending.length,
-    refresh: draw,
+    refresh: () => { draw(); voice.refresh(); },
+    voiceActive: voice.active,
   };
 }

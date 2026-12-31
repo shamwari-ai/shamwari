@@ -1,5 +1,6 @@
 import { sseDataLines, takeSseEvents } from './sse';
 import type { Env } from './types';
+import { TRANSCRIBE_MODEL, TRANSCRIBE_PATH } from './transcribe';
 
 /**
  * Privacy-safe request metrics for Workers Analytics Engine (#427).
@@ -33,6 +34,7 @@ export const METRIC_ROUTES = [
   '/health',
   '/ready',
   '/v1/models',
+  TRANSCRIBE_PATH,
   '/v1/usage',
   '/v1/profile/missing',
   '/v1/ground/context',
@@ -202,6 +204,11 @@ export async function recordResponse(
   ttfbMs: number,
 ): Promise<void> {
   if (!env.METRICS) return;
+  if (pathname === TRANSCRIBE_PATH) {
+    // Speech results are deliberately never cloned or parsed for observability.
+    emitMetric(env, { route: pathname, model: res.ok ? TRANSCRIBE_MODEL : null, status: res.status, latencyMs: Date.now() - started, ttfbMs });
+    return;
+  }
   const latencyMs = Date.now() - started;
   const ctype = res.headers.get('Content-Type') ?? '';
   let model: string | null = null;

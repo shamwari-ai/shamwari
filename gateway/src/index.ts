@@ -49,6 +49,7 @@ import { askPluginSkills } from './plugin-skills';
 import { parseSkills, SKILLS_MAX, skillsNeedOwnInformation, withSkills } from './skills';
 import type { AppliedSkill } from './skills';
 import { fromError, InferenceFailed, publicReasons } from './failure';
+import { TRANSCRIBE_PATH, transcribe } from './transcribe';
 import { boundMessages, MAX_MESSAGE_CHARS } from './limits';
 import {
   chatAffinity,
@@ -538,6 +539,13 @@ const worker = {
     if (url.pathname === '/ready' && req.method === 'GET') {
       const ready = await serversApiReady(env);
       return json({ status: ready ? 'ready' : 'not_ready' }, ready ? 200 : 503, { 'Cache-Control': 'no-store' });
+    }
+    if (url.pathname === TRANSCRIBE_PATH && req.method === 'POST') {
+      const authed = await authenticate(req, env);
+      if (authed.ok) return transcribe(req, env, authed.auth);
+      const denied = authFailure(authed);
+      denied.headers.set('Cache-Control', 'private, no-store');
+      return denied;
     }
     // The model ids a caller may name (src/models.ts). Authenticated like the rest
     // of /v1, but not metered and not quota-checked: listing costs nothing to serve.

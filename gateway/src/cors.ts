@@ -34,7 +34,7 @@ export const DEFAULT_CORS_ORIGINS = ['https://shamwari.ai'];
  * only withhold its own traffic from training, never add to it, so allowing it is
  * the conservative direction.
  */
-const ALLOW_HEADERS = 'authorization, content-type, idempotency-key, x-shamwari-channel';
+const ALLOW_HEADERS = 'authorization, content-type, idempotency-key, x-shamwari-channel, x-shamwari-audio-scope, x-shamwari-audio-consent';
 
 /**
  * Response headers the page may read. Without `Retry-After` a browser hides it,
@@ -45,7 +45,7 @@ const ALLOW_HEADERS = 'authorization, content-type, idempotency-key, x-shamwari-
 const EXPOSE_HEADERS = 'Retry-After, Idempotent-Replayed';
 
 /** The chat endpoint, Open Responses (the same chat path in another wire shape), and what the project page asks about repositories. */
-const POST_PATHS = new Set(['/v1/chat/completions', '/v1/responses', '/v1/projects/repositories', '/v1/plugins/read', ...GITHUB_PATHS]);
+const POST_PATHS = new Set(['/v1/transcribe', '/v1/chat/completions', '/v1/responses', '/v1/projects/repositories', '/v1/plugins/read', ...GITHUB_PATHS]);
 /** What the signed-in person has used (the usage page), the models they may choose (the picker), what their profile lacks, and the plugins we checked. */
 const GET_PATHS = new Set(['/v1/usage', '/v1/models', '/v1/profile/missing', '/v1/plugins/checked']);
 export const CORS_PATHS = new Set([...POST_PATHS, ...GET_PATHS]);

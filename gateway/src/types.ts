@@ -1,5 +1,7 @@
 export interface Env {
   AI: Ai;
+  /** Non-personal cloud transcription: off unless enabled for explicit pilot/person digests or everyone. */
+  VOICE_TRANSCRIPTION?: string;
   AUTH_CACHE: KVNamespace;
   SINK: Queue<SinkMessage>;
   /**

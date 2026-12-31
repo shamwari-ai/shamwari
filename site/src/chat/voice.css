@@ -1,0 +1,97 @@
+/* Product-specific recording row. Shared Bundu/Mzizi control, spacing, typography and colour tokens. */
+.composer[data-voice] {
+  display: flex !important;
+  flex-direction: column;
+  align-items: stretch;
+  border-radius: var(--radius-xl) !important;
+}
+.voice-composer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-floor);
+  min-width: 0;
+}
+.voice-choice {
+  display: grid;
+  gap: var(--gap-floor);
+  color: var(--foreground);
+  padding: var(--gap-floor);
+  font-size: var(--ui);
+}
+.voice-choice p { margin: 0; }
+.voice-cloud-choice,
+.voice-local-choice {
+  min-height: var(--ctl);
+  border-radius: var(--radius-md);
+  padding: var(--gap-floor) var(--inset-floor);
+  text-align: start;
+}
+.voice-cloud-choice {
+  color: var(--primary-foreground);
+  background: var(--primary);
+}
+.voice-cloud-choice:disabled {
+  color: var(--quiet);
+  background: var(--fill);
+}
+.voice-local-choice {
+  background: var(--fill);
+  color: var(--foreground);
+}
+.voice-transcript {
+  font-size: var(--fs-body);
+  line-height: var(--leading-floor);
+  color: var(--foreground);
+  padding-inline: var(--gap-floor);
+  max-block-size: 8rem;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.voice-transcript > span { display: inline; }
+.voice-status {
+  margin: 0;
+  color: var(--quiet);
+  font-size: var(--meta);
+  padding-inline: var(--gap-floor);
+}
+.voice-row {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-floor);
+  min-width: 0;
+}
+.voice-row > button {
+  flex: none;
+  inline-size: var(--ctl);
+}
+.voice-row > .voice-control {
+  background: var(--fill);
+  color: var(--foreground);
+}
+.voice-row > .voice-control:disabled,
+.voice-row > .voice-send:disabled {
+  opacity: 0.55;
+}
+.voice-row > .voice-send {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.voice-meter {
+  display: flex;
+  flex: 1 1 0;
+  gap: clamp(1px, 0.4vw, 4px);
+  min-width: 0;
+  block-size: var(--ctl);
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.voice-meter > span {
+  flex: 0 1 4px;
+  min-inline-size: 1px;
+  block-size: 1.5rem;
+  border-radius: var(--radius-full);
+  background: var(--foreground);
+  transform: scaleY(var(--level, 0.15));
+}

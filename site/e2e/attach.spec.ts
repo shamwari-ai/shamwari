@@ -107,11 +107,13 @@ test('the microphone records a voice note that is kept here, with no request and
   const seen = watch(page);
   await expect(page.locator('#mic')).toBeVisible();
   await page.locator('#mic').click();
+  await expect(page.getByRole('button', { name: 'Transcribe with Shamwari Cloud' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Keep a voice note on this device' }).click();
   await expect(page.locator('#mic')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('#mic')).toHaveAccessibleName('Stop recording');
-  await expect(page.locator('#attach-list [role="status"]')).toHaveText('Recording…');
+  await expect(page.locator('#voice-stop')).toHaveAccessibleName('Stop recording');
+  await expect(page.locator('#voice-status')).toHaveText('Recording…');
   await page.waitForTimeout(600);
-  await page.locator('#mic').click();
+  await page.locator('#voice-stop').click();
   await expect(page.locator('#attach-list .attach-chip')).toContainText('Voice note');
   await expect(page.locator('#attach-list .attach-chip')).toContainText('Kept on this device. Not sent.');
   expect(seen, 'recording makes no request').toEqual([]);
@@ -156,7 +158,9 @@ test('a second tap on the microphone while the permission is pending does not st
     };
   });
   await openChat(page);
-  await page.locator('#mic').dblclick();
+  await page.locator('#mic').click();
+  const local = page.getByRole('button', { name: 'Keep a voice note on this device' });
+  await local.evaluate((node: HTMLButtonElement) => { node.click(); node.click(); });
   await expect(page.locator('#mic')).toHaveAttribute('aria-pressed', 'true');
   expect(await page.evaluate(() => (window as unknown as { calls: number }).calls)).toBe(1);
 });

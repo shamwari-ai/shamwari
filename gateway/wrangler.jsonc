@@ -155,6 +155,8 @@
     "OWN_SITES": "on",
     // Off until the public-docs AI Search instance is provisioned and bound.
     "AI_SEARCH": "off",
+    // No automatic paid speech rollout. Enable only for approved person digests after local QA.
+    "VOICE_TRANSCRIPTION": "off",
     "EMBEDDING_MODEL": "@cf/baai/bge-m3",
     "GROUND_TOP_K": "6",
     "AUTH_CACHE_TTL": "60",
