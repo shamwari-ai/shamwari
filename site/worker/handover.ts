@@ -11,6 +11,8 @@
  * leaves this Worker. session.ts has the route.
  */
 
+/** This app's address, exactly as the account site's own list has it. */
+const APP_URL = 'https://shamwari.ai';
 /** The account site, live and preview. A browser is sent back nowhere else. */
 const SITES = ['https://identity.mukoko.com', 'https://id-worker.mukoko.com'];
 const CALLBACK = '/auth/callback/app';
@@ -48,10 +50,11 @@ export function readAsk(params: URLSearchParams): Ask | null {
   return SITES.includes(site) && STATE.test(state) && CHALLENGE.test(challenge) ? { site, state, challenge } : null;
 }
 
-/** Back to the account site: with a code, or without one when nobody is signed in. */
+/** Back to the account site, saying which app answers: with a code, or without one when nobody is signed in. */
 export function backTo(ask: Ask, code: string | null): string {
   const url = new URL(CALLBACK, ask.site);
   url.searchParams.set('state', ask.state);
+  url.searchParams.set('iss', APP_URL);
   if (code) url.searchParams.set('code', code);
   return url.href;
 }

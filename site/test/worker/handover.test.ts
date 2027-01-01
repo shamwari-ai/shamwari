@@ -36,6 +36,7 @@ describe('/auth/account, where the Mukoko account site asks who is signed in her
     const to = new URL(res.headers.get('Location')!);
     expect(to.origin + to.pathname).toBe(`${SITE}/auth/callback/app`);
     expect(to.searchParams.get('state')).toBe(STATE);
+    expect(to.searchParams.getAll('iss')).toEqual(['https://shamwari.ai']); // as the account site lists this app
     expect(to.href).not.toContain(token(3000).split('.')[1]!); // no token anybody can read in the address
     const answer = await handle(post({ code: codeIn(res), code_verifier: VERIFIER }), deps(fakePort()));
     expect(answer.status).toBe(200);
@@ -74,7 +75,9 @@ describe('/auth/account, where the Mukoko account site asks who is signed in her
     for (const [port, sent] of [[out, undefined], [out, cookie], [cannotTell, cookie], [noPerson, cookie]] as const) {
       const res = await handle(req(askPath(), { cookie: sent, site }), deps(port));
       expect(res.status).toBe(302);
-      expect(new URL(res.headers.get('Location')!).searchParams.get('state')).toBe(STATE);
+      const back = new URL(res.headers.get('Location')!).searchParams;
+      expect(back.get('state')).toBe(STATE);
+      expect(back.getAll('iss')).toEqual(['https://shamwari.ai']);
       expect(codeIn(res)).toBeNull();
       expect(setCookies(res)).toEqual([]);
     }
