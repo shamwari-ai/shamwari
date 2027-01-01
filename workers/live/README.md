@@ -16,6 +16,7 @@ It is a Worker of its own so that a fault in a service, or a release of this cod
 | ------- | ----------------------- | ------------------------------------------------------------------------------------------ |
 | Weather | `mukoko-weather-api`    | present conditions and the next 7 days for a town, by name                                 |
 | Events  | `mukoko-events-gateway` | up to 6 public listings for a town, by date and kind, soonest first                        |
+| Both    | `mukoko-weather-api`    | with events for a named town and time, the forecast for those days                         |
 | Places  | `kweli-mcp`             | up to 5 clinics, schools, shops and so on in a town, with how far each is verified         |
 | News    | `mukoko-news-gateway`   | up to 8 recent headlines from Zimbabwe, by subject or town, from headlines collected ahead |
 
@@ -47,6 +48,8 @@ fact to give: ask which town, say the place is not known, or say the weather can
 - **Personal questions never arrive.** The gateway sends only questions a cloud model may already see, and only the
   last two. The service is sent the town's name and nothing else.
 - **Each service has its own time limit**, and they run side by side. A slow one costs its own fact only.
+- The forecast beside events (`src/weather-for-events.ts`) is an extra. It's dropped when no event is found, and when it
+  fails the answer doesn't mention it. It needs a town and a time within the 7 days Weather forecasts.
 - Logs hold a service's name and the kind of fault, never a question or a place.
 - A question about "my area" counts as personal, so it is not sent here and gets no live weather.
 - The Shona and Ndebele words in `src/weather.ts`, `src/events.ts`, `src/kweli.ts`,

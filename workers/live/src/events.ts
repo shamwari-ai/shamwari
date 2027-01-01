@@ -1,6 +1,6 @@
 import { asWritten, isZimbabwe } from './places';
 import { topicOf, W } from './topic';
-import type { Env, LiveService } from './types';
+import type { Env, LiveQuestion, LiveService } from './types';
 import { line } from './untrusted';
 
 /**
@@ -45,7 +45,7 @@ const KINDS: [RegExp, string][] = [
 const DAY = 86_400_000;
 const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 /** Zimbabwe keeps UTC+2 all year. */
-const HARARE = 2 * 3_600_000;
+export const HARARE = 2 * 3_600_000;
 
 /** The time the question names, as [from, to) in ms; null when it names none. Days are Zimbabwe's. */
 export function windowOf(text: string, now: number): [number, number] | null {
@@ -101,6 +101,12 @@ function when(e: Listed): string {
   return `${start}, ${time}${long ? `, until ${show(day, e.endDate!).replace(',', '')}` : ''}`;
 }
 
+/** What an events question is about, and null when it isn't one. */
+export const eventsTopic = (q: LiveQuestion) => topicOf(q, asksEvents, NOT_WHATS_ON);
+
+/** The towns an events question names. Empty when it names none, or only the country. */
+export const eventTowns = (places: string[]) => places.filter((p) => !isZimbabwe(p)).map(asWritten);
+
 export const MAX_EVENTS = 6;
 /** With no town named: Zimbabwe's towns with the most listings. The whole list is too slow to read and sort. */
 const DEFAULT_TOWNS = ['Harare', 'Bulawayo', 'Victoria Falls'];
@@ -130,9 +136,9 @@ export const events: LiveService = {
   unavailable:
     "Mukoko Events did not answer just now. Say the events list can't be checked at the moment and that it is at https://events.mukoko.com. Do not name any event.",
   plan(q) {
-    const topic = topicOf(q, asksEvents, NOT_WHATS_ON);
+    const topic = eventsTopic(q);
     if (!topic) return null;
-    const named = topic.places.filter((p) => !isZimbabwe(p)).map(asWritten);
+    const named = eventTowns(topic.places);
     const towns = named.length ? named : DEFAULT_TOWNS;
     const range = windowOf(topic.when, Date.now());
     const kind = KINDS.find(([r]) => r.test(topic.subject))?.[1];

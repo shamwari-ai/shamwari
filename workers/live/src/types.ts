@@ -39,6 +39,8 @@ export interface LiveService {
   timeoutMs: number;
   /** Null when the question is not for this service: no call is made. */
   plan(q: LiveQuestion): ((env: Env, signal: AbortSignal) => Promise<LiveAnswer>) | null;
-  /** Said to the model when the service was needed and failed or was too slow. */
+  /** Said to the model when the service was needed and failed or was too slow. Empty when the answer is whole without it. */
   unavailable: string;
+  /** Extra to another service: kept only when that one found something. */
+  onlyWith?: string;
 }

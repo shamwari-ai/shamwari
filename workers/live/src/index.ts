@@ -3,9 +3,10 @@ import { events } from './events';
 import { kweli } from './kweli';
 import { news, refresh } from './news';
 import { weather } from './weather';
+import { weatherForEvents } from './weather-for-events';
 
 /** Each one is asked only when the question is for it. Add the next service here. */
-export const SERVICES: readonly LiveService[] = [weather, events, kweli, news];
+export const SERVICES: readonly LiveService[] = [weather, events, weatherForEvents, kweli, news];
 
 /** The gateway caps a question well above this; past it a question is not one of ours. */
 const MAX_BODY = 16_384;
@@ -22,13 +23,15 @@ async function ask(service: LiveService, q: LiveQuestion, env: Env): Promise<Liv
   } catch (e) {
     // The service's name and the kind of fault only: never the question or the place.
     console.warn('live service unavailable', service.name, e instanceof Error ? e.message : 'error');
-    return { items: [], notes: [service.unavailable] };
+    return { items: [], notes: service.unavailable ? [service.unavailable] : [] };
   }
 }
 
 export async function answer(q: LiveQuestion, env: Env, services = SERVICES): Promise<LiveAnswer> {
   const all = await Promise.all(services.map((s) => ask(s, q, env)));
-  return { items: all.flatMap((a) => a.items), notes: all.flatMap((a) => a.notes) };
+  const found = new Set(services.filter((_, i) => all[i]!.items.length > 0).map((s) => s.name));
+  const kept = all.filter((_, i) => !services[i]!.onlyWith || found.has(services[i]!.onlyWith!));
+  return { items: kept.flatMap((a) => a.items), notes: kept.flatMap((a) => a.notes) };
 }
 
 function parse(text: string): LiveQuestion | null {
