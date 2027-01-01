@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { ask, openChat } from './helpers';
 
 // On a phone the content gets the width (owner, 2027-01-01; the numbers are Mzizi's, mzizi-dev/mzizi-registry#973): the words in
-// a row with an icon get 155px at 320 and 200px at 390, and whatever stands beside them moves under them first.
+// a row with an icon get 155px at 320 and 200px at 390, and whatever stands beside them gives way first.
 for (const [width, words] of [[320, 155], [390, 200]] as const) {
   test(`at ${width}px a source's title is not squeezed by its link`, async ({ page }) => {
     await page.setViewportSize({ width, height: 740 });
@@ -14,7 +14,8 @@ for (const [width, words] of [[320, 155], [390, 200]] as const) {
     const chevron = (await cite.locator('.chev').boundingBox())!;
     expect(more.x + more.width - (chevron.x + chevron.width)).toBeGreaterThanOrEqual(words);
     const link = (await cite.locator('.cite-link').boundingBox())!;
-    expect(link.height, 'the link keeps its tap area').toBeGreaterThanOrEqual(45);
+    expect(Math.min(link.width, link.height), 'the link keeps its tap area').toBeGreaterThanOrEqual(45);
+    await expect(cite.getByRole('link', { name: 'Open source' }), 'drawn as an arrow, it keeps its name').toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   });
 }

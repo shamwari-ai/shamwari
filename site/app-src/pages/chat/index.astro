@@ -177,7 +177,7 @@ const profileCard = profileCardEnabled(import.meta.env.PUBLIC_CHAT_PROFILE_CARD)
         <noscript>Shamwari Chat needs JavaScript to run. Your questions go only to the Shamwari API.</noscript>
         {/* The icons the answers are drawn with (render.ts `glyph`): Mzizi's own glyphs, cloned at run time, so no SVG path is ever
             written by hand in the script and none of it adds to the first-load JavaScript. */}
-        <template id="glyphs">{(['copy', 'share-up', 'bookmark', 'check', 'list-ordered', 'search', 'shield', 'sparkles', 'book', 'sparkle', 'chevron-right', 'alert-circle', 'clock', 'smartphone', 'loader', 'eye'] as const).map((n) => <Icon name={n} class="gl" />)}</template>
+        <template id="glyphs">{(['copy', 'share-up', 'bookmark', 'check', 'list-ordered', 'search', 'shield', 'sparkles', 'book', 'sparkle', 'chevron-right', 'arrow-up-right', 'alert-circle', 'clock', 'smartphone', 'loader', 'eye'] as const).map((n) => <Icon name={n} class="gl" />)}</template>
       </div>
 
       {/* "A new version is available" (main.ts, update-reload.ts): kept until the person answers. It stands outside the dock, which

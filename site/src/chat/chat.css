@@ -983,18 +983,16 @@ main:focus,
   display: flex;
   flex-direction: column;
   gap: var(--gap-floor);
+  container-type: inline-size;
 }
-/* The title keeps 14rem. Where the row has no room for that and the link, the link goes under it, so a title is never squeezed
-   into a column of single words: on a phone, and in a narrow panel on a desktop. */
 .cite {
   display: flex;
-  flex-wrap: wrap;
   align-items: flex-start;
-  column-gap: var(--gap-floor);
+  gap: var(--gap-floor);
   min-width: 0;
 }
 .cite-more {
-  flex: 1 1 14rem;
+  flex: 1 1 0;
   min-width: 0;
 }
 .cite-more > summary {
@@ -1063,10 +1061,24 @@ summary > .cite-title {
 .cite-link:hover {
   color: var(--foreground);
 }
-/* Under the title, the link starts where the title's words do. Up to this width it is always under it. */
-@media (max-width: 26.5rem) {
+/* The title gets the width: in a narrow row, on a phone or in a panel, the link is its arrow alone. Its words stay its name. */
+.cite-link .gl {
+  display: none;
+}
+@container (max-width: 26.5rem) {
   .cite-link {
-    padding-inline-start: calc(var(--space-pill-x-dense) + var(--icon-note) + var(--gap-floor));
+    min-width: var(--ctl);
+    justify-content: center;
+  }
+  .cite-link .gl {
+    display: block;
+  }
+  .cite-link span {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 }
 .attach-chip {
