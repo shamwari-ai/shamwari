@@ -59,6 +59,15 @@ test('an iPhone gets the taps instead of an install button, and an update takes 
   await context.close();
 });
 
+test('the install card never stands beside an answer', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('shamwari.installCard', 'visited'));
+  await openChat(page);
+  await offerInstall(page);
+  await expect(page.locator('#install-note')).toBeVisible();
+  await ask(page, 'Does everyone have equal rights before the law?');
+  await expect(page.locator('#install-note')).toBeHidden();
+});
+
 test('the receipt hangs off the corner of the question and adds no height to it', async ({ page }) => {
   await openChat(page);
   await ask(page, 'Does everyone have equal rights before the law?');

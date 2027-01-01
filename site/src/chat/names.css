@@ -24,6 +24,8 @@
   --fill: var(--container);
   --fill-on: var(--overlay);
   --tint: var(--container);
+  /* A quiet button or chip lying on a card: a step above it in both themes, so it never looks like a hole. */
+  --on-card: color-mix(in oklab, var(--foreground) 9%, var(--card));
   --line: var(--border);
   /* A control's size: the floor's hit region on touch (45px), the density size (33px) only with a mouse and nothing coarse,
      the same test Mzizi's own density layer uses, so a touch laptop or a tablet with a mouse keeps the touch size. */
@@ -39,11 +41,10 @@
   --side-w: min(85vw, calc(100vw - var(--ctl) - var(--inset-floor)));
   --rail-w: 5rem; /* the sidebar collapsed to icons: 52px of room between the 14px page insets, enough for a 49px control */
   --col: 46rem;
-  /* Lines: a hairline round or between things, a bar beside a note, the ring on what has the keyboard. */
+  /* Lines: a hairline round or between things, the ring on what has the keyboard. Never a line down one side of a card. */
   --hairline: 1px solid var(--line);
   --control-line: 1px solid var(--border-control);
-  --quote-bar: 2px solid var(--line);
-  --note-bar: 2px solid var(--info);
+  --error-line: 1px solid var(--destructive-text);
   --focus-ring: 2px solid var(--ring);
   /* The brand colour laid lightly over the page, and the brand button under a pointer. */
   --primary-tint: color-mix(in oklab, var(--primary) 15%, var(--background));

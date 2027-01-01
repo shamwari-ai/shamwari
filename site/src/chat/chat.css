@@ -255,7 +255,7 @@ input[type='checkbox'] {
 .notice {
   font-size: var(--ui);
   padding: var(--gap-floor) var(--inset-floor);
-  border-inline-start: var(--note-bar);
+  border-radius: var(--radius-lg);
   background: var(--tint);
 }
 .footer-link {
@@ -635,6 +635,12 @@ html:not([data-titled]) #panel-open {
     display: none;
   }
 }
+/* On the smallest phones the title takes the menu button's place: a tap on the title opens the same menu. */
+@media (max-width: 21.999rem) {
+  html[data-titled] #chat-menu {
+    display: none;
+  }
+}
 @media (max-width: 30rem) {
   [data-slot='app-topbar'] #new-chat {
     display: none;
@@ -827,8 +833,7 @@ main:focus,
   flex-direction: column;
   gap: var(--gap-floor);
   margin: var(--gap-floor) 0 0;
-  padding: 0 0 0 calc(0.5rem - 1px);
-  border-inline-start: var(--hairline);
+  padding: 0 0 0 0.5rem;
   list-style: none;
 }
 .steps li {
@@ -841,15 +846,15 @@ main:focus,
 .steps li .gl {
   margin-block-start: 0.2em;
 }
-/* Notices (the personal-scope explanation, an error): a rule at the left, not a box. */
+/* Notices (the personal-scope explanation, an error): a quiet fill with the card's corners. An error adds a thin edge all round. */
 .msg.refusal,
 .msg.error {
   padding: var(--gap-floor) var(--inset-floor);
-  border-inline-start: var(--note-bar);
+  border-radius: var(--radius-lg);
   background: var(--tint);
 }
 .msg.error {
-  border-color: var(--destructive-text);
+  border: var(--error-line);
 }
 /* What went wrong, step by step, and the request id (renderWhy): quiet, small, always shown. */
 .why {
@@ -978,17 +983,18 @@ main:focus,
   display: flex;
   flex-direction: column;
   gap: var(--gap-floor);
-  padding-inline-start: var(--gap-floor);
-  border-inline-start: var(--hairline);
 }
+/* The title keeps 14rem. Where the row has no room for that and the link, the link goes under it, so a title is never squeezed
+   into a column of single words: on a phone, and in a narrow panel on a desktop. */
 .cite {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
-  gap: var(--gap-floor);
+  column-gap: var(--gap-floor);
   min-width: 0;
 }
 .cite-more {
-  flex: 1 1 0;
+  flex: 1 1 14rem;
   min-width: 0;
 }
 .cite-more > summary {
@@ -1028,6 +1034,7 @@ summary > .cite-title {
     white-space: normal;
   }
   .cite-more > summary {
+    align-items: flex-start;
     padding-inline: var(--space-pill-x-dense);
   }
   .badge {
@@ -1055,6 +1062,12 @@ summary > .cite-title {
 }
 .cite-link:hover {
   color: var(--foreground);
+}
+/* Under the title, the link starts where the title's words do. Up to this width it is always under it. */
+@media (max-width: 26.5rem) {
+  .cite-link {
+    padding-inline-start: calc(var(--space-pill-x-dense) + var(--icon-note) + var(--gap-floor));
+  }
 }
 .attach-chip {
   min-width: 0;
@@ -1129,9 +1142,9 @@ summary > .cite-title {
   font-weight: 700;
 }
 .md blockquote {
-  padding-inline-start: var(--inset-floor);
-  border-inline-start: var(--quote-bar);
-  color: var(--quiet);
+  padding: var(--gap-floor) var(--inset-floor);
+  border-radius: var(--radius-lg);
+  background: var(--tint);
 }
 .md hr {
   border: 0;
@@ -1656,6 +1669,7 @@ html[data-keyboard] .top-note { display: none; }
   margin: 0 auto var(--gap-floor);
   padding: var(--inset-floor);
   border-radius: var(--radius-lg);
+  background: var(--card);
   font-size: var(--ui);
 }
 #update-note::before,
@@ -1679,11 +1693,13 @@ html[data-keyboard] .top-note { display: none; }
 :is(#update-note, #install-note) [data-slot='update-prompt-actions'] button {
   flex: 1 1 auto;
   padding: var(--gap-floor) var(--inset-floor);
-  background: var(--container);
+  background: var(--on-card);
   text-align: center;
 }
 #update-note[data-state='closed'],
-#install-note[data-state='closed'] { display: none; }
+#install-note[data-state='closed'],
+/* The install card is for the start of a chat. Beside an answer it would take the room the answer needs, on a phone most of it. */
+body:has(#empty[hidden]) #install-note { display: none; }
 #install-note [data-slot='update-prompt-body'],
 #update-note [data-slot='update-prompt-body'] { color: var(--quiet); }
 #install-note button:not([hidden]),
@@ -1786,6 +1802,12 @@ html[data-keyboard] .top-note { display: none; }
   .composer:not(:focus-within):not([data-draft]):not(:has(.status-chips > :not([hidden]), #attach-list:not([hidden]))) #mic { grid-column: 3; grid-row: 1; }
   .composer:not(:focus-within):not([data-draft]):not(:has(.status-chips > :not([hidden]), #attach-list:not([hidden]))) :is(#send, #stop-current) { grid-column: 4; grid-row: 1; }
   .composer:not(:focus-within):not([data-draft]):not(:has(.status-chips > :not([hidden]), #attach-list:not([hidden]))) :is(.model-chip, .composer-gap) { display: none; }
+  }
+  /* On the smallest phones an empty box has no use for Send, which is off until something is written. Its place goes to the
+     box's own words. It is back with the first letter, and as soon as the box is being written in. */
+  @container (min-width: 17rem) and (max-width: 19rem) {
+  .composer:not(:focus-within):not([data-draft]):not(:has(.status-chips > :not([hidden]), #attach-list:not([hidden]))) { grid-template-columns: var(--ctl) minmax(0, 1fr) auto auto; }
+  .composer:not(:focus-within):not([data-draft]):not(:has(.status-chips > :not([hidden]), #attach-list:not([hidden]))) #send:disabled { display: none; }
   }
   /* Only a real keyboard shrinks the dock; a focus change between controls must
      never move a button between pointerdown and click. */
