@@ -1,5 +1,7 @@
 import { h } from './render';
 import { pluginEnabled, pluginSetting, setPluginEnabled } from './plugin-state';
+import { pluginSearchText, refreshPluginFilter } from './plugin-filter';
+import { parseSkillMd } from './skill';
 import type { RepositoriesHost } from './repositories-ui';
 import { fillRows, type Words } from './rows';
 import { isOurs } from './skills';
@@ -52,6 +54,7 @@ let drawnFor = -1;
 let listed: Listed[] | null = null;
 /** The list is on its way: the page is drawn more than once as it opens. */
 let asking = false;
+let listDraw = 0;
 /** Where the person was, to go back to. */
 let asker: HTMLElement;
 
@@ -221,6 +224,7 @@ function pluginSwitch(from: Found['from'], name: string, skills: SkillRecord[]):
 function checkedRow(p: Listed, added?: SkillRecord[]): HTMLElement {
   const s = words();
   const el = blankRow(p.name, [p.description, added && s.pluginIsAdded].filter(Boolean).join(' · '));
+  el.dataset.pluginSearch = pluginSearchText(p.name, p.description, p.repository, p.path, ...((added ?? []).map((k) => k.from?.name)));
   const button = el.querySelector('button')!;
   if (added) {
     button.replaceWith(pluginSwitch(p, p.name, added));
@@ -236,10 +240,13 @@ function checkedRow(p: Listed, added?: SkillRecord[]): HTMLElement {
 async function drawListed() {
   const gen = host.store.generation;
   asking = true;
+  $('checked-list')?.setAttribute('aria-busy', 'true');
+  refreshPluginFilter(words().noMatch);
   const res = await call('checked').catch(() => null);
   const body = res?.ok ? ((await res.json().catch(() => null)) as { plugins?: unknown } | null) : null;
   if (gen !== host.store.generation) return;
   asking = false;
+  $('checked-list')?.removeAttribute('aria-busy');
   listed = Array.isArray(body?.plugins) ? list(body.plugins).flatMap((p) => {
     const [repository, name] = [line(p.repository, 140), line(p.name, 80)];
     return repository && name && typeof p.path === 'string' && typeof p.commit === 'string' && COMMIT.test(p.commit) ? [{ repository, name, path: p.path, commit: p.commit, description: line(p.description, 300) }] : [];
@@ -253,6 +260,11 @@ function row(f: Found['from'], skills: SkillRecord[]): HTMLElement {
   const now = listed?.find((c) => sameOne(c, f));
   const known = listed ? [now && skills.every((k) => k.from!.commit === now.commit) ? s.skillChecked : now && isOurs(f) ? s.pluginNewer : s.skillUnchecked] : [];
   const el = blankRow(nameOf(f), `${[...known, ''].join(' · ')}${skills.map((k) => k.from!.name).join(', ')}`);
+  const descriptions = skills.map((k) => {
+    const parsed = parseSkillMd(k.skillMd);
+    return parsed.ok ? parsed.skill.description : parsed.partial?.description;
+  });
+  el.dataset.pluginSearch = pluginSearchText(nameOf(f), f.repository, f.path, ...skills.map((k) => k.from?.name), ...descriptions);
   const remove = el.querySelector('button')!;
   remove.before(pluginSwitch(f, nameOf(f), skills));
   remove.setAttribute('aria-label', put(s.repositoryRemove, { name: nameOf(f) }));
@@ -273,8 +285,13 @@ function row(f: Found['from'], skills: SkillRecord[]): HTMLElement {
 
 async function drawAdded() {
   const gen = host.store.generation;
-  const kept = (await host.store.skills().catch(() => [])).filter((k) => k.from);
-  if (gen !== host.store.generation) return;
+  const mine = ++listDraw;
+  $('added-list').setAttribute('aria-busy', 'true');
+  refreshPluginFilter(words().noMatch);
+  const records = await host.store.skills().catch(() => null);
+  const kept = records?.filter((k) => k.from) ?? [];
+  if (gen !== host.store.generation || mine !== listDraw) return;
+  $('added-list').removeAttribute('aria-busy');
   const plugins: { from: Found['from']; skills: SkillRecord[] }[] = [];
   for (const k of kept) {
     const p = plugins.find((x) => sameOne(x.from, k.from!));
@@ -282,12 +299,14 @@ async function drawAdded() {
     else plugins.push({ from: k.from!, skills: [k] });
   }
   plugins.sort((a, b) => nameOf(a.from).localeCompare(nameOf(b.from)));
-  fillRows('added-list', plugins.map((p) => row(p.from, p.skills.sort((a, b) => a.from!.name.localeCompare(b.from!.name)))), words().addedEmpty);
+  fillRows('added-list', plugins.map((p) => row(p.from, p.skills.sort((a, b) => a.from!.name.localeCompare(b.from!.name)))), records === null ? words().storageFailed : words().addedEmpty);
   const ours = listed ?? [];
   // A page kept for offline use can be older than this script.
-  if (!$('checked-plugins')) return;
-  $('checked-plugins').hidden = !ours.length;
-  fillRows('checked-list', ours.map((c) => checkedRow(c, plugins.find((p) => sameOne(p.from, c) && p.from.commit === c.commit)?.skills)), '');
+  if ($('checked-plugins')) {
+    $('checked-plugins').hidden = !ours.length;
+    fillRows('checked-list', ours.map((c) => checkedRow(c, plugins.find((p) => sameOne(p.from, c) && p.from.commit === c.commit)?.skills)), '');
+  }
+  refreshPluginFilter(words().noMatch);
 }
 
 async function ask(repository: string, path?: string, commit?: string, by: HTMLElement = $('plugin-repository')) {
@@ -327,6 +346,11 @@ export async function drawAddedPlugins(theHost: AddedHost, theWords: () => Words
     drawnFor = host.store.generation;
     listed = null;
     asking = false;
+    // Remove account-specific rows before awaiting any new account reads.
+    $('added-list').replaceChildren();
+    $('checked-list')?.replaceChildren();
+    $('checked-list')?.removeAttribute('aria-busy');
+    if ($('checked-plugins')) $('checked-plugins').hidden = true;
     shut();
     tell('');
   }

@@ -51,7 +51,7 @@ const list = (page: Page) => page.locator('#added-list');
 const note = (page: Page) => page.locator('#plugin-note');
 async function look(page: Page, name = 'farm/kit') {
   await page.locator('#plugin-repository').fill(name);
-  await page.getByRole('button', { name: 'Look inside' }).click();
+  await page.getByRole('button', { name: 'Look inside', exact: true }).click();
 }
 async function add(page: Page) {
   await look(page);
@@ -287,4 +287,43 @@ test('it never goes beside a private repository, and a chat it has helped in get
   await expect(answers.nth(1)).toContainText('Answered without reading tariro/books.');
   expect(sent[2]).toHaveProperty('added_skills');
   expect(sent[2]).not.toHaveProperty('repositories');
+});
+
+test('plugin catalog searches official, checked and installed metadata locally without changing plugin state', async ({ page }) => {
+  await start(page, () => ({ json: plugin() }), () => [{ name: 'Garden help', description: 'Plans garden beds.', repository: 'farm/kit', commit: COMMIT, path: 'plugins/two' }]);
+  await add(page);
+  const field = page.locator('#plugin-filter');
+  const checked = page.locator('#checked-list').getByText('Garden help', { exact: true });
+  const weather = page.locator('#plugin-list').getByText('Mukoko Weather', { exact: true });
+  const installed = list(page).getByRole('switch', { name: 'farm/kit' });
+  await expect(checked).toBeVisible();
+  await expect(weather).toBeVisible();
+  await expect(installed).toBeVisible();
+  const asked: string[] = [];
+  page.on('request', (r) => {
+    if (r.url().includes('/v1/plugins/')) asked.push(r.url());
+  });
+
+  await field.fill('water-it');
+  await expect(installed).toBeVisible();
+  await expect(checked).toBeHidden();
+  await expect(weather).toBeHidden();
+  await expect(installed).toHaveAttribute('aria-checked', 'true');
+
+  await field.fill('garden beds');
+  await expect(checked).toBeVisible();
+  await expect(installed).toBeHidden();
+  await field.fill('MUKOKO weather');
+  await expect(weather).toBeVisible();
+  await expect(checked).toBeHidden();
+
+  await field.fill('no-such-plugin-123');
+  await expect(page.locator('#plugin-filter-status')).toHaveText('Nothing matches.');
+  await field.fill('');
+  await expect(page.locator('#plugin-filter-status')).toBeEmpty();
+  await expect(installed).toBeVisible();
+  await expect(checked).toBeVisible();
+  await expect(weather).toBeVisible();
+  await expect(installed).toHaveAttribute('aria-checked', 'true');
+  expect(asked).toEqual([]);
 });

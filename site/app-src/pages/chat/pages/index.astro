@@ -322,6 +322,8 @@ const themes = [
       }
       <div data-page="plugins/plugins">
         <ProfileTabs label="t:navPlugins" tabs={pluginTabs} current="#plugins/plugins">
+          <SearchField id="plugin-filter" label="t:search" placeholder="t:searchAll" />
+          <p id="plugin-filter-status" class="note" role="status"></p>
           <SettingsGroup title="t:pluginsOfficial" description="t:pluginsIntro" rows><div id="plugin-list" class="page-rows" /></SettingsGroup>
           <SettingsGroup title="GitHub" description="t:githubPluginHelp">
             <div id="github-marketplace-account" class="page-stack" />
