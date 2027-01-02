@@ -652,7 +652,9 @@ export async function startApp(opts: { apiBase: string; authMode?: AuthMode }): 
     if (name !== 'chat') void showPage(name, item);
     void pagesCode?.then((p) => p?.moved());
   };
-  document.querySelectorAll<HTMLElement>('[data-section]').forEach((b) => b.addEventListener('click', () => showSection(b.dataset.section as Section)));
+  // Chat in the sidebar is the same independent, unsent conversation as New chat.
+  // The existing new-chat handler protects drafts; only a Recent row resumes a saved thread.
+  document.querySelectorAll<HTMLElement>('[data-section]').forEach((b) => b.addEventListener('click', () => b.dataset.section === 'chat' ? $('#side-new').click() : showSection(b.dataset.section as Section)));
   const syncWorkspaceLocation = () => {
     const [name, ...rest] = location.hash.slice(1).split('/');
     let item = rest.join('/');

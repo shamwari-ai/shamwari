@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { listRow, makeProject, openChat, openChats, openSection } from './helpers';
+import { ask, listRow, makeProject, openChat, openChats, openSection, resumeChat } from './helpers';
 
 // The drawer's sections, at the top: Chat, Projects, Factory (coming soon), Artifacts, Plugins (Skills, Plugins, MCP).
 
@@ -223,4 +223,54 @@ test('a fresh companion session opens directly in Chat without choosing a projec
   await expect(page.locator('#projects-page')).toBeHidden();
   await page.locator('#q').fill('Help me plan my next build');
   await expect(page.locator('#q')).toHaveValue('Help me plan my next build');
+});
+
+test('sidebar Chat creates a new conversation while Recent resumes the saved chat and its draft', async ({ page }) => {
+  await openChat(page);
+  await ask(page, 'Is everyone equal under the law?');
+  await expect(page.locator('article.msg.bot:not(.pending)')).toHaveCount(1);
+  await page.locator('#q').fill('Draft in first chat');
+
+  await openSection(page, 'Chat');
+  await expect(page.locator('#q')).toBeVisible();
+  await expect(page.locator('#q')).toHaveValue('');
+  await expect(page.locator('article.msg.user')).toHaveCount(0);
+  // An empty conversation does not create a history record.
+  await openChats(page);
+  await expect(page.locator('#history-list button.chat-row')).toHaveCount(1);
+  await nav(page).getByRole('button', { name: 'Chat' }).click();
+  await expect(page.locator('#q')).toHaveValue('');
+
+  await resumeChat(page, 'Is everyone equal under the law?');
+  await expect(page.locator('article.msg.user')).toContainText('Is everyone equal under the law?');
+  await expect(page.locator('#q')).toHaveValue('Draft in first chat');
+});
+
+test('sidebar Chat leaves the project scope and keeps the project conversation separate', async ({ page }) => {
+  await openChat(page);
+  await makeProject(page, 'Harvest');
+  await page.getByRole('button', { name: 'New chat in this project' }).click();
+  await ask(page, 'Is everyone equal under the law?');
+  await expect(page.locator('article.msg.bot:not(.pending)')).toHaveCount(1);
+  await page.locator('#q').fill('Draft in Harvest');
+
+  await openSection(page, 'Chat');
+  await expect(page.locator('#q')).toHaveValue('');
+  await expect(page.locator('article.msg.user')).toHaveCount(0);
+  await ask(page, 'A separate standalone conversation');
+  await expect(page.locator('article.msg.bot:not(.pending)')).toHaveCount(1);
+  await openSection(page, 'Projects');
+  await expect(listRow(page, 'project-list', 'Harvest')).toContainText('1 chat');
+  await listRow(page, 'project-list', 'Harvest').click();
+  await page.locator('#project-chats a', { hasText: 'Is everyone equal under the law?' }).click();
+  await expect(page.locator('article.msg.user')).toContainText('Is everyone equal under the law?');
+  await expect(page.locator('#q')).toHaveValue('Draft in Harvest');
+});
+
+test('sidebar Chat does not discard an unsent independent draft with no history row', async ({ page }) => {
+  await openChat(page);
+  await page.locator('#q').fill('My unsent note');
+  await openSection(page, 'Chat');
+  await expect(page.locator('#q')).toHaveValue('My unsent note');
+  await expect(page.locator('article.msg.user')).toHaveCount(0);
 });
