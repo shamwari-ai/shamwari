@@ -139,8 +139,8 @@ const href = (id: string) => (id === 'index' ? '/' : `/${id}/`);
   .prose :global(ul), .prose :global(ol) { padding-left: 1.1rem; }
   .prose :global(li) { margin-bottom: 0.5rem; }
   .prose :global(blockquote) {
-    margin: 0 0 1.25rem; padding-left: 1.1rem;
-    border-left: 2px solid var(--sodalite);
+    margin: 0 0 1.25rem; padding: 0.875rem 1.1rem; border-radius: 14px;
+    background: color-mix(in oklab, var(--ink) 6%, transparent);
     font-family: var(--serif); font-style: italic; color: var(--sodalite);
     max-width: var(--measure);
   }

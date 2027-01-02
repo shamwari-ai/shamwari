@@ -160,9 +160,9 @@ export async function seedLegacyQuestion(
   await page.waitForSelector('html[data-ready="true"]');
 }
 
-/** Open the chat's "..." menu beside its title (pin, project, delete). */
+/** Open the chat's "..." menu beside its title (pin, project, delete). On the smallest phones the title is the button. */
 export async function openChatMenu(page: Page) {
-  if (!(await page.locator('#chat-tools').evaluate((el) => el.matches(':popover-open')))) await page.locator('#chat-menu').click();
+  if (!(await page.locator('#chat-tools').evaluate((el) => el.matches(':popover-open')))) await page.locator('#chat-menu:visible, #chat-title-hit:visible').first().click();
 }
 
 /**

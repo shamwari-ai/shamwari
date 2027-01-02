@@ -114,7 +114,7 @@ export function renderCitation(c: Citation, s: Strings, lang: Language): HTMLEle
       meta ? h('span', { class: 'cite-meta' }, meta) : null,
     ),
     c.url
-      ? h('a', { class: 'cite-link', href: c.url, target: '_blank', rel: 'noopener noreferrer' }, s.openSource)
+      ? h('a', { class: 'cite-link', href: c.url, target: '_blank', rel: 'noopener noreferrer', title: s.openSource }, glyph('arrow-up-right'), h('span', {}, s.openSource))
       : null,
   );
 }
