@@ -201,7 +201,8 @@ browser                    shamwari-app Worker (worker/)         WorkOS
 - **Telling the account site who is signed in** (`GET` and `POST /auth/account`, `site/worker/handover.ts`): links to
   `identity.mukoko.com` carry `?app=shamwari`, and that site asks here before it asks anybody to sign in again. The browser goes back
   with a code, which is the current access token sealed for one minute and for that site's PKCE challenge; the site posts it back with
-  the verifier and gets the token and the person's id, name and email. Only `identity.mukoko.com` and its preview are answered, and the
+  the verifier and gets the token and the person's id, name and email. The answer names this app by its address (`iss`), as that site's
+  own list has it. Only `identity.mukoko.com` and its preview are answered, and the
   refresh token never leaves the Worker. Nobody signed in, or any fault, sends the browser back without a code, and the person signs in
   there. Events, News and Weather do the same.
 - **What the gateway expects of the token** (unchanged, `gateway/src/workos.ts`): `iss`, `client_id`,
