@@ -252,6 +252,16 @@ describe('the web chat keeps no content on the server', () => {
     expect(stored).not.toContain('generated');
   });
 
+  it('keeps nothing of a question asked from the Mukoko app either', async () => {
+    const { env, calls } = setup();
+    const r = ask({});
+    r.headers.set('X-Shamwari-Channel', 'Mukoko');
+    expect((await worker.fetch(r, env, ctx)).status).toBe(200);
+    await Promise.resolve();
+    expect(calls.sink.map((m) => m.collection)).toEqual(['usageEvents']);
+    expect(JSON.stringify(calls.sink)).not.toContain('Do I have a right to life?');
+  });
+
   it('never asks the queue to send an empty batch', async () => {
     const { env } = setup();
     const sendBatch = vi.spyOn(env.SINK, 'sendBatch');

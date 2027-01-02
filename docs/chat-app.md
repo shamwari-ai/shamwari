@@ -249,6 +249,8 @@ use `plainText()`, so the clipboard and a WhatsApp message get plain words. Refs
   **no message or answer text**; the app sends `X-Shamwari-Channel: pwa` and the
   gateway then writes no `conversations` document (so nothing is trainable),
   only the usage event (request id, scope, model, token counts, path, time).
+  The `mukoko` channel, for asking from inside the Mukoko app, follows the same rule
+  under its own name, so a change to what this chat keeps doesn't change it.
   Built in #125. One exception is disclosed in the app (Settings, Privacy, What Shamwari keeps): so a retry is
   never charged twice, the idempotent-replay path holds the answer in KV for up to
   10 minutes and then deletes it. The footer says exactly this and nothing more.

@@ -77,8 +77,13 @@ const json = (body: unknown, status = 200, headers: Record<string, string> = {})
     headers: { 'Content-Type': 'application/json', ...headers },
   });
 
-/** Web chat traffic. The marker is the channel name, so SMS and USSD are not caught by it. */
-const isPwa = (req: Request): boolean => req.headers.get('X-Shamwari-Channel')?.toLowerCase() === 'pwa';
+/**
+ * The apps whose questions and answers are never kept here: our web chat, and asking from inside the Mukoko app.
+ * The marker is the channel name, so SMS and USSD are not caught by it. Mukoko has a name of its own so that a later
+ * change to what the web chat keeps (docs/saved-chats.md) can't change what Mukoko promised.
+ */
+const KEEPS_NO_CONTENT: readonly string[] = ['pwa', 'mukoko'];
+const keepsNoContent = (req: Request): boolean => KEEPS_NO_CONTENT.includes(req.headers.get('X-Shamwari-Channel')?.toLowerCase() ?? '');
 
 /** Factory / OpenCode traffic. People's code is not stored as a conversation (docs/factory.md). */
 const isFactory = isFactoryChannel;
@@ -1030,14 +1035,14 @@ const worker = {
           },
         ];
 
-        // The web chat (X-Shamwari-Channel: pwa) keeps no content on the server
+        // The web chat (X-Shamwari-Channel: pwa), and asking from the Mukoko app (mukoko), keep no content on the server
         // (owner decision, 2026-10-31): no conversation document, so no message or
         // answer text is stored and nothing from it can become training material.
         // What remains is the usage event, which already carries the request id,
         // scope, model, token counts, path and time, and never any text.
         // Nor is an answer kept that was written with a repository or an added skill chosen, whoever asked: it may quote a
         // private repository, or a stranger's text.
-        if (isPwa(req) || isFactory(req) || summarise || repositories.length || addedSkills.length) {
+        if (keepsNoContent(req) || isFactory(req) || summarise || repositories.length || addedSkills.length) {
           for (let i = sink.length - 1; i >= 0; i--) if (sink[i]?.collection === 'conversations') sink.splice(i, 1);
         }
 

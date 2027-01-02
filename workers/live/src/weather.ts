@@ -92,7 +92,16 @@ async function currentAt(env: Env, lat: number, lon: number, signal: AbortSignal
 /** Present conditions get this long after the forecast is in hand; the answer does not wait for more. */
 export const CURRENT_TIMEOUT_MS = 500;
 
-async function lookUp(env: Env, place: string, signal: AbortSignal): Promise<LiveItem | 'unknown'> {
+interface Day {
+  date: string;
+  description?: string;
+  high: number;
+  low: number;
+  precipitation_probability?: number | null;
+}
+
+/** The next seven days for a place, soonest first, or "unknown" when the service has no such place. */
+export async function forecastFor(env: Env, place: string, signal: AbortSignal): Promise<{ forecast: Forecast; days: Day[] } | 'unknown'> {
   const res = await env.WEATHER_API!.fetch(`${BASE}/forecast?location=${encodeURIComponent(place)}&days=7`, { signal });
   if (res.status === 404) {
     await res.body?.cancel();
@@ -102,14 +111,34 @@ async function lookUp(env: Env, place: string, signal: AbortSignal): Promise<Liv
     await res.body?.cancel();
     throw new Error(`weather_http_${res.status}`);
   }
-  const f = (await res.json()) as Forecast;
-  const days = (f.data ?? []).filter((d) => /^\d{4}-\d\d-\d\d$/.test(d.date ?? '') && num(d.high) && num(d.low));
+  const forecast = (await res.json()) as Forecast;
+  const days = (forecast.data ?? []).filter((d): d is Day => /^\d{4}-\d\d-\d\d$/.test(d.date ?? '') && num(d.high) && num(d.low));
   if (!days.length) throw new Error('weather_empty');
+  return { forecast, days };
+}
 
+/** "Tue 29 Dec 2026: Light rain, 17°C to 27°C, 60% chance of rain." */
+export function dayLine(d: Day): string {
+  const rain = num(d.precipitation_probability) ? `, ${Math.round(d.precipitation_probability)}% chance of rain` : '';
+  return `${day(d.date)}: ${d.description ?? 'Forecast'}, ${deg(d.low)} to ${deg(d.high)}${rain}.`;
+}
+
+/** The forecast as a source: its page, and the credit its licence asks for on the last line. */
+export const asItem = (f: Forecast, place: string, lines: string[]): LiveItem => ({
+  service: 'weather',
+  title: `Weather in ${f.location?.name || place}`,
+  content: [...lines, f.attribution ?? 'Weather data by Open-Meteo.com (CC BY 4.0).'].join('\n'),
+  authority: 'Mukoko Weather',
+  url: `https://weather.mukoko.com/${encodeURIComponent(f.location?.slug ?? '')}`,
+});
+
+async function lookUp(env: Env, place: string, signal: AbortSignal): Promise<LiveItem | 'unknown'> {
+  const got = await forecastFor(env, place, signal);
+  if (got === 'unknown') return got;
+  const { forecast: f, days } = got;
   const { lat, lon } = f.location ?? {};
   const now =
     num(lat) && num(lon) ? await currentAt(env, lat, lon, AbortSignal.any([signal, AbortSignal.timeout(CURRENT_TIMEOUT_MS)])) : null;
-  const name = f.location?.name || place;
   const lines: string[] = [];
   const localTime = /^(\d{4}-\d\d-\d\d)T(\d\d:\d\d)/.exec(now?.time ?? '');
   if (now && num(now.temperature_2m)) {
@@ -121,23 +150,15 @@ async function lookUp(env: Env, place: string, signal: AbortSignal): Promise<Liv
     lines.push(`Now${localTime ? ` (${localTime[2]} local time)` : ''}: ${bits.join(', ')}.`);
   }
   // The service's first day is the place's own today, unless the reading's local date says a kept copy is a day old.
-  const today = localTime?.[1] ?? days[0]!.date!;
-  const from = days.filter((d) => d.date! >= today);
+  const today = localTime?.[1] ?? days[0]!.date;
+  const from = days.filter((d) => d.date >= today);
   if (!from.length) throw new Error('weather_stale');
   const tomorrow = new Date(Date.parse(`${today}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
   for (const d of from) {
     const label = d.date === today ? 'Today, ' : d.date === tomorrow ? 'Tomorrow, ' : '';
-    const rain = num(d.precipitation_probability) ? `, ${Math.round(d.precipitation_probability)}% chance of rain` : '';
-    lines.push(`${label}${day(d.date!)}: ${d.description ?? 'Forecast'}, ${deg(d.low!)} to ${deg(d.high!)}${rain}.`);
+    lines.push(`${label}${dayLine(d)}`);
   }
-  lines.push(f.attribution ?? 'Weather data by Open-Meteo.com (CC BY 4.0).');
-  return {
-    service: 'weather',
-    title: `Weather in ${name}`,
-    content: lines.join('\n'),
-    authority: 'Mukoko Weather',
-    url: `https://weather.mukoko.com/${encodeURIComponent(f.location?.slug ?? '')}`,
-  };
+  return asItem(f, place, lines);
 }
 
 export const ASK_WHICH_TOWN =
